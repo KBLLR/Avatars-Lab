@@ -9,19 +9,27 @@
   </head>
   <body>
     <main class="a2f-shell">
-      <section class="facial-stage" aria-label="Audio2Face browser preview stage">
+      <section class="facial-stage" aria-label="Audio2Face portrait stage">
         <div id="portraitStage" class="facial-stage__canvas"></div>
         <output id="stageStatus" class="facial-stage__status">Loading portrait</output>
-        <span class="facial-stage__provenance">Core-X head / Browser preview</span>
+        <span id="motionProvenance" class="facial-stage__provenance">Core-X head / Browser preview</span>
       </section>
 
       <aside class="facial-panel">
         <p class="facial-panel__summary">
-          <strong>Browser preview.</strong> Audio level and frequency cues drive approximate facial motion on a shared Core-X head. NVIDIA Audio2Face inference is unavailable in this case.
+          Generate facial motion from audio and play it on a shared Core-X head.
         </p>
 
         <section class="facial-section">
-          <h2>Performer & Bust</h2>
+          <h2>Performer</h2>
+          <label class="facial-field">
+            <span>Motion source</span>
+            <select id="motionSource">
+              <option value="browser">Browser preview</option>
+              <option value="claire">NVIDIA Claire MLX</option>
+            </select>
+          </label>
+          <p id="motionDescription" class="facial-panel__summary">The browser preview uses audio level and frequency cues to approximate facial motion.</p>
           <label class="facial-field">
             <span>Core-X Head</span>
             <select id="headSelect" aria-label="Select Core-X Head"></select>
@@ -32,7 +40,7 @@
           </dl>
         </section>
 
-        <section class="facial-section">
+        <section id="previewControls" class="facial-section">
           <h2>Expression and Gaze</h2>
           <div class="facial-field">
             <span id="expressionPresetLabel">Expression preset</span>
@@ -73,7 +81,7 @@
           </div>
           <div class="facial-actions">
             <button id="generateButton" class="facial-command facial-command--primary" type="button" disabled>
-              <i data-lucide="Cpu"></i>Generate Preview
+              <i data-lucide="Cpu"></i><span id="generateLabel">Generate Preview</span>
             </button>
             <button id="playButton" class="facial-command" type="button" disabled>
               <i data-lucide="Play"></i>Play
@@ -88,7 +96,7 @@
         </section>
 
         <section class="facial-section">
-          <h2>Preview Output</h2>
+          <h2>Motion Output</h2>
           <dl class="facial-metrics">
             <div class="facial-metric"><dt>Frames</dt><dd id="framesMetric">—</dd></div>
             <div class="facial-metric"><dt>Audio Duration</dt><dd id="durationMetric">—</dd></div>
@@ -98,7 +106,7 @@
         </section>
 
         <section class="facial-section">
-          <h2>Preview Blendshape Channels</h2>
+          <h2>Blendshape Channels</h2>
           <div id="channelMeters" class="a2f-channel-meters">
             <!-- Dynamically populated meters -->
           </div>
