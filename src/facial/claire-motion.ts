@@ -1,8 +1,11 @@
+import type { SpeechArticulation } from "../performance-engine/room";
+
 export const CLAIRE_RIG = "head:rosalia";
 
 interface ClaireRecord {
   time_s: number;
   weights: Record<string, number>;
+  articulation?: SpeechArticulation;
 }
 
 interface ClaireResponse {
@@ -45,12 +48,21 @@ export async function fetchClaireMotion(wav: Blob, signal: AbortSignal) {
   }))) {
     throw new Error("Gateway returned invalid Rosalia blendshape weights.");
   }
+  const articulation = payload.frames.map((frame) => frame.articulation);
+  if (articulation.some((pose) => pose !== undefined) && articulation.some((pose) =>
+    !pose || !Array.isArray(pose.tongue) || pose.tongue.length !== 10
+    || pose.tongue.some((value) => !Number.isFinite(value) || Math.abs(value) > 1)
+    || (["left", "right"] as const).some((side) =>
+      !Number.isFinite(pose.eyes?.[side]?.pitch) || !Number.isFinite(pose.eyes?.[side]?.yaw)))) {
+    throw new Error("Gateway returned invalid Claire tongue or eye motion.");
+  }
 
   return {
     timestamps,
     durationSeconds: payload.duration_s,
     fps: (timestamps.length - 1) / (timestamps[timestamps.length - 1] - timestamps[0]),
     frames: payload.frames.map(({ weights }) => weights),
+    articulation: articulation.every((pose) => pose !== undefined) ? articulation : undefined,
     channelCount: payload.channels.length,
     timings: payload.timings_ms,
   };
@@ -60,11 +72,12 @@ export function sampleClaireMotion(
   frames: Record<string, number>[],
   timestamps: number[],
   time: number,
-): Record<string, number> {
+  articulation?: SpeechArticulation[],
+): { weights: Record<string, number>; pose: SpeechArticulation | null } {
   let left = 0;
   let right = timestamps.length - 1;
-  if (time <= timestamps[left]) return frames[left];
-  if (time >= timestamps[right]) return frames[right];
+  if (time <= timestamps[left]) return { weights: frames[left], pose: articulation?.[left] ?? null };
+  if (time >= timestamps[right]) return { weights: frames[right], pose: articulation?.[right] ?? null };
 
   while (right - left > 1) {
     const mid = Math.floor((left + right) / 2);
@@ -72,7 +85,19 @@ export function sampleClaireMotion(
     else right = mid;
   }
   const weight = (time - timestamps[left]) / (timestamps[right] - timestamps[left]);
-  return Object.fromEntries(Object.entries(frames[left]).map(([name, value]) => [
-    name, value + (frames[right][name] - value) * weight,
-  ]));
+  const lerp = (first: number, last: number) => first + (last - first) * weight;
+  const from = articulation?.[left], to = articulation?.[right];
+  const eye = (first: SpeechArticulation["eyes"]["left"], last: SpeechArticulation["eyes"]["left"]) => ({
+    pitch: lerp(first.pitch, last.pitch),
+    yaw: lerp(first.yaw, last.yaw),
+  });
+  return {
+    weights: Object.fromEntries(Object.entries(frames[left]).map(([name, value]) => [
+      name, lerp(value, frames[right][name]),
+    ])),
+    pose: from && to ? {
+      tongue: from.tongue.map((value, index) => lerp(value, to.tongue[index])),
+      eyes: { left: eye(from.eyes.left, to.eyes.left), right: eye(from.eyes.right, to.eyes.right) },
+    } : null,
+  };
 }

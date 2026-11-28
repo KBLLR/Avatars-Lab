@@ -1,5 +1,5 @@
 import { loadPerformanceCatalog } from "../performance-engine/catalog";
-import { PerformanceRoom } from "../performance-engine/room";
+import { PerformanceRoom, type SpeechArticulation } from "../performance-engine/room";
 import type {
   ActorAsset,
   ActorRuntimeCapabilities,
@@ -84,10 +84,11 @@ export class FacialPortraitRuntime {
     return this.catalog.actors.filter((asset) => asset.kind === "head");
   }
 
-  async loadHead(assetId: string): Promise<FacialPortraitSnapshot> {
+  async loadHead(assetId: string, overrideUrl?: string): Promise<FacialPortraitSnapshot> {
     const head = this.headOptions().find((asset) => asset.id === assetId);
     if (!head) throw new Error(`Unknown Core-X head: ${assetId}`);
-    const capabilities = await this.room.loadActor(FacialPortraitRuntime.actorDefinition(head));
+    const asset = overrideUrl ? { ...head, url: overrideUrl } : head;
+    const capabilities = await this.room.loadActor(FacialPortraitRuntime.actorDefinition(asset));
     if (!capabilities) throw new Error(`Head load was superseded: ${head.label}`);
     this.currentHead = head;
     this.capabilities = capabilities;
@@ -101,6 +102,14 @@ export class FacialPortraitRuntime {
 
   resetExpression(): void {
     this.room.resetExpression(ACTOR_ID);
+  }
+
+  setSpeechArticulation(pose: SpeechArticulation | null): void {
+    this.room.setSpeechArticulation(ACTOR_ID, pose);
+  }
+
+  speechArticulationSnapshot() {
+    return this.room.speechArticulationSnapshot(ACTOR_ID);
   }
 
   setHeadPose(pose: { pitch?: number; yaw?: number; roll?: number }): void {

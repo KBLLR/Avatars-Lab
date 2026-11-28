@@ -7,6 +7,7 @@ import {
 } from "lucide";
 import { FacialPortraitRuntime } from "./facial/portrait-runtime";
 import { CLAIRE_RIG, fetchClaireMotion, sampleClaireMotion } from "./facial/claire-motion";
+import type { SpeechArticulation } from "./performance-engine/room";
 
 type EmotionPreset = "neutral" | "happy" | "surprised" | "angry" | "empathic";
 
@@ -19,7 +20,10 @@ interface MotionPreview {
   durationSeconds: number;
   frames: Record<string, number>[];
   timestamps?: number[];
+  articulation?: SpeechArticulation[];
 }
+
+const CLAIRE_RIG_URL = "/claire-rig/rosalia.glb";
 
 const MONITORED_CHANNELS = [
   { key: "jawOpen", label: "Jaw Open", class: "" },
@@ -87,6 +91,12 @@ let playbackRaf = 0;
 let audioElement: HTMLAudioElement | null = null;
 let audioUrl: string | null = null;
 let audioContext: AudioContext | null = null;
+let claireAudioBuffer: AudioBuffer | null = null;
+let claireAudio: { node: AudioBufferSourceNode; startTime: number; context: AudioContext } | null = null;
+
+const playbackTime = (): number => claireAudio
+  ? claireAudio.context.currentTime - claireAudio.startTime
+  : audioElement?.currentTime ?? 0;
 
 const result = {
   ready: false,
@@ -94,6 +104,10 @@ const result = {
   framesGenerated: 0,
   source: "browser",
   maxPlayedJawOpen: 0,
+  articulationSnapshot: () => ({
+    ...runtime?.speechArticulationSnapshot(),
+    audioTime: playbackTime(),
+  }),
   isPlaying: false,
   errors: [] as string[],
 };
@@ -375,6 +389,13 @@ const updateMeters = (frame: Record<string, number>): void => {
 };
 
 const stopPlayback = (): void => {
+  if (claireAudio) {
+    const { node } = claireAudio;
+    claireAudio = null;
+    node.onended = null;
+    node.stop();
+    node.disconnect();
+  }
   if (audioElement) {
     audioElement.pause();
     audioElement.currentTime = 0;
@@ -385,26 +406,34 @@ const stopPlayback = (): void => {
   dom.stopButton.disabled = true;
   dom.playButton.disabled = !currentPreview;
   runtime?.resetExpression();
+  if (currentPreview?.articulation) {
+    runtime?.setExpression(Object.fromEntries(Object.keys(currentPreview.frames[0]).map((name) => [name, 0])));
+  }
+  runtime?.setSpeechArticulation(null);
   updateMeters({});
 };
 
 const animatePlayback = (): void => {
-  if (!runtime || !audioElement || !currentPreview || audioElement.paused || audioElement.ended) {
+  if (!runtime || !currentPreview) return;
+  if (!claireAudio && (!audioElement || audioElement.paused || audioElement.ended)) {
     if (audioElement?.ended) {
       stopPlayback();
       setStatus(currentPreview?.timestamps ? "Claire MLX playback complete." : "Preview playback complete.");
     }
     return;
   }
+  const time = playbackTime();
   const frameIdx = Math.min(
     currentPreview.frames.length - 1,
-    Math.floor(audioElement.currentTime * currentPreview.fps)
+    Math.floor(time * currentPreview.fps)
   );
-  const frame = currentPreview.timestamps
-    ? sampleClaireMotion(currentPreview.frames, currentPreview.timestamps, audioElement.currentTime)
-    : currentPreview.frames[frameIdx];
+  const native = currentPreview.timestamps
+    ? sampleClaireMotion(currentPreview.frames, currentPreview.timestamps, time, currentPreview.articulation)
+    : null;
+  const frame = native?.weights ?? currentPreview.frames[frameIdx];
   if (frame) {
     runtime.setExpression(frame);
+    if (native) runtime.setSpeechArticulation(native.pose);
     result.maxPlayedJawOpen = Math.max(result.maxPlayedJawOpen, frame.jawOpen || 0);
     updateMeters(frame);
   }
@@ -414,11 +443,13 @@ const animatePlayback = (): void => {
 const clearPreview = (): void => {
   previewRevision++;
   motionRequest?.abort();
-  currentPreview = null;
   stopPlayback();
+  currentPreview = null;
+  dom.playButton.disabled = true;
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   audioUrl = null;
   audioElement = null;
+  claireAudioBuffer = null;
   result.framesGenerated = 0;
   result.maxPlayedJawOpen = 0;
   for (const metric of [dom.framesMetric, dom.durationMetric, dom.channelsMetric, dom.fpsMetric]) {
@@ -456,10 +487,17 @@ const generateMotion = async (): Promise<void> => {
     motionRequest = request;
     const claire = useClaire ? await fetchClaireMotion(wav, request.signal) : null;
     if (revision !== previewRevision) return;
+    if (claire?.articulation && runtime?.speechArticulationSnapshot()?.tongue.length !== 10) {
+      throw new Error("Configure AVATAR_LABS_CLAIRE_ROSALIA_GLB in the local preview and reload to play Claire tongue motion.");
+    }
     const preview = claire ?? generatePreviewFrames(buffer, activeEmotion, activeIntensity, dom.eyeballToggle.checked);
-    audioUrl = URL.createObjectURL(wav);
-    audioElement = new Audio(audioUrl);
-    audioElement.preload = "auto";
+    if (claire) {
+      claireAudioBuffer = buffer;
+    } else {
+      audioUrl = URL.createObjectURL(wav);
+      audioElement = new Audio(audioUrl);
+      audioElement.preload = "auto";
+    }
 
     currentPreview = preview;
     result.framesGenerated = preview.frames.length;
@@ -483,19 +521,39 @@ const generateMotion = async (): Promise<void> => {
 
 const playMotion = async (): Promise<void> => {
   const audio = audioElement;
-  if (!audio || !currentPreview) return;
+  const buffer = claireAudioBuffer;
+  const preview = currentPreview;
+  if ((!audio && !buffer) || !preview) return;
   stopPlayback();
   dom.playButton.disabled = true;
   try {
-    await audio.play();
+    if (buffer) {
+      audioContext ??= new AudioContext();
+      const context = audioContext;
+      await context.resume();
+      if (preview !== currentPreview) return;
+      const node = context.createBufferSource();
+      node.buffer = buffer;
+      node.connect(context.destination);
+      const startTime = context.currentTime;
+      node.start(startTime);
+      claireAudio = { node, startTime, context };
+      node.onended = () => {
+        if (claireAudio?.node !== node) return;
+        stopPlayback();
+        setStatus("Claire MLX playback complete.");
+      };
+    } else {
+      await audio?.play();
+    }
   } catch (err) {
-    if (audio === audioElement) {
+    if (preview === currentPreview) {
       dom.playButton.disabled = false;
       setStatus(`Preview playback failed: ${String(err)}`, true);
     }
     return;
   }
-  if (audio !== audioElement) return;
+  if (preview !== currentPreview) return;
 
   result.isPlaying = true;
   dom.stopButton.disabled = false;
@@ -532,6 +590,7 @@ const init = async (): Promise<void> => {
   updateMetrics();
 
   result.ready = true;
+  dom.motionSource.disabled = false;
   updateGenerate();
   setStatus(`${runtime.snapshot().headLabel} ready / browser preview`);
 };
@@ -582,7 +641,7 @@ dom.resetButton.addEventListener("click", () => {
   setStatus("Face reset to resting state.");
 });
 
-const loadSelectedHead = async (headId: string): Promise<void> => {
+const loadSelectedHead = async (headId: string, loadClaireRig = false): Promise<void> => {
   if (!runtime) return;
   stopPlayback();
   loadingHead = true;
@@ -590,7 +649,14 @@ const loadSelectedHead = async (headId: string): Promise<void> => {
   dom.headSelect.disabled = true;
   try {
     setStatus("Loading head performer...");
-    await runtime.loadHead(headId);
+    let overrideUrl: string | undefined;
+    if (loadClaireRig) {
+      const response = await fetch(CLAIRE_RIG_URL, { method: "HEAD", cache: "no-store" });
+      if (response.ok && response.headers.get("content-type") === "model/gltf-binary") {
+        overrideUrl = CLAIRE_RIG_URL;
+      }
+    }
+    await runtime.loadHead(headId, overrideUrl);
     updateMetrics();
     result.head = headId;
     setStatus(`${runtime.snapshot().headLabel} loaded and ready.`);
@@ -612,6 +678,7 @@ dom.headSelect.addEventListener("change", () => {
 dom.motionSource.addEventListener("change", async () => {
   clearPreview();
   const claire = isClaire();
+  const wasClaire = result.source === "claire";
   result.source = dom.motionSource.value;
   dom.previewControls.hidden = claire;
   dom.headSelect.disabled = claire;
@@ -621,9 +688,9 @@ dom.motionSource.addEventListener("change", async () => {
     ? "NVIDIA Claire runs locally through Core-X Gateway. Use up to 20 seconds of audio."
     : "The browser preview uses audio level and frequency cues to approximate facial motion.";
   updateGenerate();
-  if (claire && result.head !== CLAIRE_RIG) {
+  if (claire || (wasClaire && result.head === CLAIRE_RIG)) {
     dom.motionSource.disabled = true;
-    await loadSelectedHead(CLAIRE_RIG);
+    await loadSelectedHead(CLAIRE_RIG, claire);
     dom.motionSource.disabled = false;
   } else {
     setStatus(claire ? "Rosalia ready for Claire MLX." : "Browser preview ready for audio.");

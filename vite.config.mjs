@@ -1,6 +1,6 @@
 import { registerMuseTalkChat } from "./scripts/musetalk/live-chat.mjs";
 import { defineConfig, loadEnv } from "vite";
-import { basename, extname, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, relative, resolve, sep } from "node:path";
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 
 const root = process.cwd();
@@ -404,6 +404,15 @@ const registerB3Preview = (middlewares, mode) => {
   });
 };
 
+const registerClaireRig = (middlewares, mode) => {
+  const key = "AVATAR_LABS_CLAIRE_ROSALIA_GLB";
+  const configured = process.env[key] ?? loadEnv(mode, root, key)[key];
+  if (!configured || extname(configured).toLowerCase() !== ".glb") return;
+  const file = resolve(configured);
+  registerStaticRoot(middlewares, "/claire-rig", dirname(file), (req, path) =>
+    isLocalReviewRequest(req) && path === "/rosalia.glb" ? `/${basename(file)}` : null);
+};
+
 // Large canonical binaries stay in their owning surfaces. Avatar Labs exposes
 // read-only local bridges in dev/preview rather than copying them into this repo.
 const ecosystemAssetsPlugin = () => ({
@@ -411,6 +420,7 @@ const ecosystemAssetsPlugin = () => ({
   configureServer(server) {
     registerHealthCheck(server.middlewares);
     registerB3Preview(server.middlewares, server.config.mode);
+    registerClaireRig(server.middlewares, server.config.mode);
     const stopMuseTalkChat = registerMuseTalkChat(server.middlewares, {
       env: (key) => process.env[key] ?? loadEnv(server.config.mode, root, key)[key],
       gateway: corexGatewayUrl,
@@ -437,6 +447,7 @@ const ecosystemAssetsPlugin = () => ({
   configurePreviewServer(server) {
     registerHealthCheck(server.middlewares);
     registerB3Preview(server.middlewares, server.config.mode);
+    registerClaireRig(server.middlewares, server.config.mode);
     const stopMuseTalkChat = registerMuseTalkChat(server.middlewares, {
       env: (key) => process.env[key] ?? loadEnv(server.config.mode, root, key)[key],
       gateway: corexGatewayUrl,

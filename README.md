@@ -14,6 +14,10 @@ A Vite-based house that validates TalkingHead + HeadAudio integration against lo
 | `info.html` | System info display |
 | `settings.html` | Configuration panel |
 
+## Claire MLX preview
+
+Audio2Face Lab (`audio2face.html`) can play Claire’s per-eye rotation and tongue motion on Rosalia. Generate the local rig with Core-X’s `core-x/scripts/avatar/rig-rosalia-claire-tongue.py` using the pinned Claire geometry. Set `AVATAR_LABS_CLAIRE_ROSALIA_GLB` to the generated file’s absolute path in the preview process environment or `.env.local`, then open the preview on `127.0.0.1`. Keep the rig and model files outside the checkout. The SAiD Face case uses its own Gateway route.
+
 ## Technical State (2025-12-28)
 - **Performance engines**: `stage.html` uses the legacy action scheduler; `engine-lab.html` opts into the new timeline engine.
 - **Timeline layers**: `viseme`, `dance`, `blendshape`, `emoji`, `lighting`, `camera`, `fx` blocks with per-layer property editors.
