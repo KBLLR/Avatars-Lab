@@ -6,6 +6,7 @@ import {
   createIcons,
 } from "lucide";
 import { FacialPortraitRuntime } from "./facial/portrait-runtime";
+import { CLAIRE_RIG, fetchClaireMotion, sampleClaireMotion } from "./facial/claire-motion";
 
 type EmotionPreset = "neutral" | "happy" | "surprised" | "angry" | "empathic";
 
@@ -16,7 +17,8 @@ interface PreviewFrame extends Record<string, number> {
 interface MotionPreview {
   fps: number;
   durationSeconds: number;
-  frames: PreviewFrame[];
+  frames: Record<string, number>[];
+  timestamps?: number[];
 }
 
 const MONITORED_CHANNELS = [
@@ -46,6 +48,10 @@ const byId = <T extends HTMLElement>(id: string): T => {
 const dom = {
   stage: byId<HTMLElement>("portraitStage"),
   stageStatus: byId<HTMLOutputElement>("stageStatus"),
+  motionSource: byId<HTMLSelectElement>("motionSource"),
+  motionProvenance: byId<HTMLElement>("motionProvenance"),
+  motionDescription: byId<HTMLElement>("motionDescription"),
+  previewControls: byId<HTMLElement>("previewControls"),
   headSelect: byId<HTMLSelectElement>("headSelect"),
   rendererMetric: byId<HTMLElement>("rendererMetric"),
   pedestalMetric: byId<HTMLElement>("pedestalMetric"),
@@ -57,6 +63,7 @@ const dom = {
   customAudioContainer: byId<HTMLElement>("customAudioContainer"),
   audioFile: byId<HTMLInputElement>("audioFile"),
   generateButton: byId<HTMLButtonElement>("generateButton"),
+  generateLabel: byId<HTMLElement>("generateLabel"),
   playButton: byId<HTMLButtonElement>("playButton"),
   stopButton: byId<HTMLButtonElement>("stopButton"),
   resetButton: byId<HTMLButtonElement>("resetButton"),
@@ -73,6 +80,9 @@ let activeIntensity = 0.75;
 let runtime: FacialPortraitRuntime | null = null;
 let currentPreview: MotionPreview | null = null;
 let previewRevision = 0;
+let motionRequest: AbortController | null = null;
+let loadingHead = false;
+let generating = false;
 let playbackRaf = 0;
 let audioElement: HTMLAudioElement | null = null;
 let audioUrl: string | null = null;
@@ -82,6 +92,8 @@ const result = {
   ready: false,
   head: "",
   framesGenerated: 0,
+  source: "browser",
+  maxPlayedJawOpen: 0,
   isPlaying: false,
   errors: [] as string[],
 };
@@ -92,11 +104,14 @@ const setStatus = (msg: string, isError = false): void => {
   dom.stageStatus.classList.toggle("facial-error", isError);
 };
 
+const isClaire = (): boolean => dom.motionSource.value === "claire";
+const updateGenerate = (): void => {
+  dom.generateButton.disabled = !runtime || loadingHead || generating || (isClaire() && result.head !== CLAIRE_RIG);
+};
+
 // Procedural audio synthesizer for built-in test speech signals
 const synthesizeProceduralSpeech = (sampleId: string): AudioBuffer => {
-  const ctx = audioContext || new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)({ sampleRate: 16000 });
-  audioContext = ctx;
-
+  const sampleRate = 16_000;
   let duration = 3.5;
   let baseFreq = 120;
   let modulationFreq = 4.2;
@@ -111,13 +126,13 @@ const synthesizeProceduralSpeech = (sampleId: string): AudioBuffer => {
     modulationFreq = 3.8;
   }
 
-  const length = Math.floor(ctx.sampleRate * duration);
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const length = Math.floor(sampleRate * duration);
+  const buffer = new AudioBuffer({ numberOfChannels: 1, length, sampleRate });
   const channelData = buffer.getChannelData(0);
 
   // Synthesize formant-filtered speech-like waveform (vowels, phoneme bursts)
   for (let i = 0; i < length; i++) {
-    const t = i / ctx.sampleRate;
+    const t = i / sampleRate;
     // Envelope: speech cadence with pauses
     const envelope = Math.max(0, Math.sin(t * Math.PI * modulationFreq) * 0.85 + 0.15);
     // Glottal pulse fundamental
@@ -136,8 +151,8 @@ const synthesizeProceduralSpeech = (sampleId: string): AudioBuffer => {
 };
 
 // Convert AudioBuffer to WAV blob for playback in HTMLAudioElement
-const bufferToWavBlob = (buffer: AudioBuffer): Blob => {
-  const numOfChan = buffer.numberOfChannels;
+const bufferToWavBlob = (buffer: AudioBuffer, mono: boolean): Blob => {
+  const numOfChan = mono ? 1 : buffer.numberOfChannels;
   const length = buffer.length * numOfChan * 2 + 44;
   const out = new DataView(new ArrayBuffer(length));
   const channels: Float32Array[] = [];
@@ -169,7 +184,10 @@ const bufferToWavBlob = (buffer: AudioBuffer): Blob => {
 
   while (offset < buffer.length) {
     for (let i = 0; i < numOfChan; i++) {
-      const sample = Math.max(-1, Math.min(1, channels[i][offset]));
+      const value = mono
+        ? channels.reduce((sum, channel) => sum + channel[offset], 0) / channels.length
+        : channels[i][offset];
+      const sample = Math.max(-1, Math.min(1, value));
       out.setInt16(pos, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
       pos += 2;
     }
@@ -345,7 +363,7 @@ const renderMetersLayout = (): void => {
   `).join("");
 };
 
-const updateMeters = (frame: PreviewFrame): void => {
+const updateMeters = (frame: Record<string, number>): void => {
   for (const ch of MONITORED_CHANNELS) {
     const rawVal = frame[ch.key] || 0;
     const clamped = Math.max(0, Math.min(1, rawVal));
@@ -367,14 +385,14 @@ const stopPlayback = (): void => {
   dom.stopButton.disabled = true;
   dom.playButton.disabled = !currentPreview;
   runtime?.resetExpression();
-  updateMeters({ frame: 0 });
+  updateMeters({});
 };
 
 const animatePlayback = (): void => {
   if (!runtime || !audioElement || !currentPreview || audioElement.paused || audioElement.ended) {
     if (audioElement?.ended) {
       stopPlayback();
-      setStatus("Preview playback complete.");
+      setStatus(currentPreview?.timestamps ? "Claire MLX playback complete." : "Preview playback complete.");
     }
     return;
   }
@@ -382,9 +400,12 @@ const animatePlayback = (): void => {
     currentPreview.frames.length - 1,
     Math.floor(audioElement.currentTime * currentPreview.fps)
   );
-  const frame = currentPreview.frames[frameIdx];
+  const frame = currentPreview.timestamps
+    ? sampleClaireMotion(currentPreview.frames, currentPreview.timestamps, audioElement.currentTime)
+    : currentPreview.frames[frameIdx];
   if (frame) {
     runtime.setExpression(frame);
+    result.maxPlayedJawOpen = Math.max(result.maxPlayedJawOpen, frame.jawOpen || 0);
     updateMeters(frame);
   }
   playbackRaf = requestAnimationFrame(animatePlayback);
@@ -392,12 +413,14 @@ const animatePlayback = (): void => {
 
 const clearPreview = (): void => {
   previewRevision++;
+  motionRequest?.abort();
   currentPreview = null;
   stopPlayback();
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   audioUrl = null;
   audioElement = null;
   result.framesGenerated = 0;
+  result.maxPlayedJawOpen = 0;
   for (const metric of [dom.framesMetric, dom.durationMetric, dom.channelsMetric, dom.fpsMetric]) {
     metric.textContent = "—";
   }
@@ -406,23 +429,35 @@ const clearPreview = (): void => {
 const generateMotion = async (): Promise<void> => {
   clearPreview();
   const revision = previewRevision;
-  dom.generateButton.disabled = true;
-  setStatus("Generating browser preview…");
+  const useClaire = isClaire();
+  generating = true;
+  updateGenerate();
+  setStatus(useClaire ? "Generating Claire MLX motion through Gateway…" : "Generating browser preview…");
 
   try {
     let buffer: AudioBuffer;
     if (dom.audioSampleSelect.value === "custom") {
       const file = dom.audioFile.files?.[0];
       if (!file) throw new Error("Choose a local audio file.");
-      audioContext ??= new AudioContext();
-      buffer = await audioContext.decodeAudioData(await file.arrayBuffer());
+      if (useClaire) {
+        const decoder = new OfflineAudioContext(1, 1, 16_000);
+        buffer = await decoder.decodeAudioData(await file.arrayBuffer());
+      } else {
+        audioContext ??= new AudioContext();
+        buffer = await audioContext.decodeAudioData(await file.arrayBuffer());
+      }
     } else {
       buffer = synthesizeProceduralSpeech(dom.audioSampleSelect.value);
     }
     if (revision !== previewRevision) return;
 
-    const preview = generatePreviewFrames(buffer, activeEmotion, activeIntensity, dom.eyeballToggle.checked);
-    audioUrl = URL.createObjectURL(bufferToWavBlob(buffer));
+    const wav = bufferToWavBlob(buffer, useClaire);
+    const request = new AbortController();
+    motionRequest = request;
+    const claire = useClaire ? await fetchClaireMotion(wav, request.signal) : null;
+    if (revision !== previewRevision) return;
+    const preview = claire ?? generatePreviewFrames(buffer, activeEmotion, activeIntensity, dom.eyeballToggle.checked);
+    audioUrl = URL.createObjectURL(wav);
     audioElement = new Audio(audioUrl);
     audioElement.preload = "auto";
 
@@ -430,17 +465,19 @@ const generateMotion = async (): Promise<void> => {
     result.framesGenerated = preview.frames.length;
     dom.framesMetric.textContent = String(preview.frames.length);
     dom.durationMetric.textContent = `${preview.durationSeconds.toFixed(2)} s`;
-    dom.channelsMetric.textContent = String(Object.keys(preview.frames[0]).length - 1);
-    dom.fpsMetric.textContent = `${preview.fps} fps`;
+    dom.channelsMetric.textContent = String(claire?.channelCount ?? Object.keys(preview.frames[0]).length - 1);
+    dom.fpsMetric.textContent = `${Number(preview.fps.toFixed(2))} fps`;
     dom.playButton.disabled = false;
-    setStatus("Browser preview ready. Press Play.");
+    setStatus(useClaire ? "Claire MLX motion ready. Press Play." : "Browser preview ready. Press Play.");
   } catch (err) {
     if (revision !== previewRevision) return;
     const message = err instanceof Error ? err.message : String(err);
     result.errors.push(message);
     setStatus(message, true);
   } finally {
-    dom.generateButton.disabled = false;
+    motionRequest = null;
+    generating = false;
+    updateGenerate();
   }
 };
 
@@ -462,7 +499,7 @@ const playMotion = async (): Promise<void> => {
 
   result.isPlaying = true;
   dom.stopButton.disabled = false;
-  setStatus("Playing browser preview.");
+  setStatus(currentPreview?.timestamps ? "Playing Claire MLX on Rosalia." : "Playing browser preview.");
   animatePlayback();
 };
 
@@ -495,7 +532,7 @@ const init = async (): Promise<void> => {
   updateMetrics();
 
   result.ready = true;
-  dom.generateButton.disabled = false;
+  updateGenerate();
   setStatus(`${runtime.snapshot().headLabel} ready / browser preview`);
 };
 
@@ -538,31 +575,63 @@ dom.generateButton.addEventListener("click", () => void generateMotion());
 dom.playButton.addEventListener("click", () => void playMotion());
 dom.stopButton.addEventListener("click", () => {
   stopPlayback();
-  setStatus("Browser preview ready. Press Play.");
+  setStatus(isClaire() ? "Claire MLX motion ready. Press Play." : "Browser preview ready. Press Play.");
 });
 dom.resetButton.addEventListener("click", () => {
   stopPlayback();
   setStatus("Face reset to resting state.");
 });
 
-dom.headSelect.addEventListener("change", async () => {
+const loadSelectedHead = async (headId: string): Promise<void> => {
   if (!runtime) return;
   stopPlayback();
+  loadingHead = true;
+  updateGenerate();
   dom.headSelect.disabled = true;
   try {
     setStatus("Loading head performer...");
-    await runtime.loadHead(dom.headSelect.value);
+    await runtime.loadHead(headId);
     updateMetrics();
-    result.head = dom.headSelect.value;
+    result.head = headId;
     setStatus(`${runtime.snapshot().headLabel} loaded and ready.`);
   } catch (err) {
     setStatus(err instanceof Error ? err.message : String(err), true);
   } finally {
-    dom.headSelect.disabled = false;
+    loadingHead = false;
+    dom.headSelect.value = result.head;
+    dom.headSelect.disabled = isClaire();
+    updateGenerate();
+  }
+};
+
+dom.headSelect.addEventListener("change", () => {
+  dom.motionSource.disabled = true;
+  void loadSelectedHead(dom.headSelect.value).finally(() => { dom.motionSource.disabled = false; });
+});
+
+dom.motionSource.addEventListener("change", async () => {
+  clearPreview();
+  const claire = isClaire();
+  result.source = dom.motionSource.value;
+  dom.previewControls.hidden = claire;
+  dom.headSelect.disabled = claire;
+  dom.generateLabel.textContent = claire ? "Generate Claire Motion" : "Generate Preview";
+  dom.motionProvenance.textContent = claire ? "Rosalia / NVIDIA Claire MLX" : "Core-X head / Browser preview";
+  dom.motionDescription.textContent = claire
+    ? "NVIDIA Claire runs locally through Core-X Gateway. Use up to 20 seconds of audio."
+    : "The browser preview uses audio level and frequency cues to approximate facial motion.";
+  updateGenerate();
+  if (claire && result.head !== CLAIRE_RIG) {
+    dom.motionSource.disabled = true;
+    await loadSelectedHead(CLAIRE_RIG);
+    dom.motionSource.disabled = false;
+  } else {
+    setStatus(claire ? "Rosalia ready for Claire MLX." : "Browser preview ready for audio.");
   }
 });
 
 window.addEventListener("beforeunload", () => {
+  motionRequest?.abort();
   stopPlayback();
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   runtime?.dispose();

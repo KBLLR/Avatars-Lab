@@ -75,7 +75,7 @@ test("Audio2Face Lab plays a browser preview without simulated backend benchmark
   const panel = page.locator(".facial-panel");
   const generate = page.getByRole("button", { name: "Generate Preview" });
   const play = page.getByRole("button", { name: "Play", exact: true });
-  await expect(panel).toContainText("NVIDIA Audio2Face inference is unavailable in this case.");
+  await expect(panel).toContainText("The browser preview uses audio level and frequency cues");
   await expect(panel).not.toContainText(/benchmark|ONNX|CoreML|PyTorch|Native MLX/i);
 
   await page.locator("#audioSampleSelect").selectOption("custom");
@@ -93,6 +93,28 @@ test("Audio2Face Lab plays a browser preview without simulated backend benchmark
   await page.locator("#audioSampleSelect").selectOption("builtin:intro");
   await expect(play).toBeDisabled();
   await expect(page.locator("#framesMetric")).toHaveText("—");
+});
+
+test("Audio2Face Claire selects Rosalia and reports a Gateway failure without falling back", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api/audio/v1/audio/audio2face/rosalia", async (route) => {
+    calls += 1;
+    const wav = route.request().postDataBuffer();
+    expect(wav.subarray(0, 4).toString()).toBe("RIFF");
+    expect(wav.readUInt16LE(22)).toBe(1);
+    expect(wav.readUInt32LE(24)).toBe(16000);
+    await route.fulfill({ status: 503, json: { detail: "Claire is offline." } });
+  });
+  await page.goto("/audio2face.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#generateButton")).toBeEnabled();
+  await page.getByLabel("Motion source").selectOption("claire");
+  await expect(page.locator("#headSelect")).toHaveValue("head:rosalia");
+  await expect(page.locator("#headSelect")).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Expression and Gaze" })).toBeHidden();
+  await page.getByRole("button", { name: "Generate Claire Motion" }).click();
+  await expect(page.locator("#stageStatus")).toHaveText("Claire is offline.");
+  await expect(page.locator("#playButton")).toBeDisabled();
+  expect(calls).toBe(1);
 });
 
 test("Face Mirror loads the local Google model and keeps camera capture opt-in", async ({ page }) => {
