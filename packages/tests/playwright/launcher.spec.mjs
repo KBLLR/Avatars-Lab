@@ -7,6 +7,8 @@ test("launcher exposes the canonical harness roster and runtime state", async ({
   await page.goto("/");
   await expect(page.locator(".wordmark")).toContainText("Avatar Labs");
   await expect(page.locator(".case-tile")).toHaveCount(13);
+  await expect(page.getByRole("navigation", { name: "Avatar Labs navigation" })
+    .getByRole("link", { name: "All Avatar Labs cases" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator('[data-case-id="gemma-avatar"]')).toBeVisible();
   await expect(page.locator('[data-case-id="corex-head"]')).toBeVisible();
   await expect(page.locator('[data-case-id="musetalk-chat"]')).toHaveAttribute("href", "/musetalk-chat.html");
@@ -20,13 +22,17 @@ test("launcher exposes the canonical harness roster and runtime state", async ({
 });
 
 test("launcher remains contained at desktop and mobile widths", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 620 });
   await page.goto("/");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([1440, 620]);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to harnesses" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".case-tile").first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([390, 844]);
 });
 
 test("review galleries open from their parent cases", async ({ page }) => {

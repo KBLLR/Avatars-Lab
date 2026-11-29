@@ -16,7 +16,8 @@ const currentGallery = galleries.find((item) => item.href === currentPath);
 const gallery = galleries.find((item) => item.caseId === currentCase?.id);
 const parentCase = AVATAR_LAB_CASES.find((item) => item.id === currentGallery?.caseId);
 
-document.body.dataset.avatarLabsWorkbench = "true";
+const labHeaderActions = document.getElementById("lab-header-actions");
+if (!labHeaderActions) document.body.dataset.avatarLabsWorkbench = "true";
 if (currentCase) document.body.dataset.avatarLabsCase = currentCase.id;
 
 const bar = document.createElement("header");
@@ -85,8 +86,14 @@ runtime.innerHTML = `
   <span>${currentCase?.renderer || "dom"}</span>
 `;
 
-bar.append(launcherLink, identity, routePicker, vaultBtn, runtime);
-document.body.prepend(bar);
+if (labHeaderActions) {
+  vaultBtn.setAttribute("aria-controls", "caseVaultDrawer");
+  vaultBtn.setAttribute("aria-expanded", "false");
+  labHeaderActions.append(vaultBtn);
+} else {
+  bar.append(launcherLink, identity, routePicker, vaultBtn, runtime);
+  document.body.prepend(bar);
+}
 
 // Floating cross-case Rigging Portal Armature Gallery drawer
 const vaultDrawer = document.createElement("aside");
@@ -156,6 +163,10 @@ function renderVaultList(filter = "") {
 async function openVaultDrawer() {
   vaultDrawer.hidden = !vaultDrawer.hidden;
   vaultBtn.classList.toggle("is-active", !vaultDrawer.hidden);
+  if (labHeaderActions) {
+    vaultBtn.setAttribute("aria-expanded", String(!vaultDrawer.hidden));
+    if (!vaultDrawer.hidden) document.getElementById("caseVaultClose")?.focus();
+  }
   if (!vaultDrawer.hidden && !vaultLoaded) {
     vaultLoaded = true;
     const { online, characters } = await fetchRiggingPortalCharacters();
@@ -170,10 +181,21 @@ vaultBtn.addEventListener("click", () => {
   void openVaultDrawer();
 });
 
-document.getElementById("caseVaultClose")?.addEventListener("click", () => {
+function closeVaultDrawer() {
   vaultDrawer.hidden = true;
   vaultBtn.classList.remove("is-active");
-});
+  if (labHeaderActions) {
+    vaultBtn.setAttribute("aria-expanded", "false");
+    vaultBtn.focus();
+  }
+}
+
+document.getElementById("caseVaultClose")?.addEventListener("click", closeVaultDrawer);
+if (labHeaderActions) {
+  vaultDrawer.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeVaultDrawer();
+  });
+}
 
 document.getElementById("caseVaultSearch")?.addEventListener("input", (event) => {
   renderVaultList((event.target as HTMLInputElement).value);
@@ -185,8 +207,7 @@ document.getElementById("caseVaultList")?.addEventListener("click", (event) => {
   const char = vaultCharacters.find((c) => c.id === btn.dataset.vaultSelect);
   if (!char) return;
   saveSelectedRiggingCharacter(char);
-  vaultDrawer.hidden = true;
-  vaultBtn.classList.remove("is-active");
+  closeVaultDrawer();
   if (currentCase?.id !== "mocap-lab" && currentGallery?.href !== "/gallery.html") {
     window.location.assign(`/mocap-lab.html?avatar=${encodeURIComponent(char.id)}`);
   }

@@ -599,6 +599,7 @@ dom.emotionBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
     dom.emotionBtns.forEach((b) => b.classList.remove("is-active"));
     btn.classList.add("is-active");
+    dom.emotionBtns.forEach((option) => option.setAttribute("aria-pressed", String(option === btn)));
     activeEmotion = btn.dataset.emotion as EmotionPreset;
     clearPreview();
     setStatus("Expression preset changed. Generate a new preview.");
