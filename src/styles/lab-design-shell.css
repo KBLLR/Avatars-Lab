@@ -31,7 +31,7 @@ body[data-corex-shell] {
 
 [data-corex-shell], [data-corex-shell] * { box-sizing: border-box; }
 [data-corex-shell] :is(button, select, input) { font: inherit; }
-[data-corex-shell] :is(a, button, input, select, aside):focus-visible {
+[data-corex-shell] :is(a, button, input, select, textarea, aside, summary):focus-visible {
   outline: 2px solid var(--status-blue);
   outline-offset: 2px;
 }

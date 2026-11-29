@@ -33,8 +33,8 @@ test("Core-X head exposes a deterministic WebGL fallback", async ({ page }) => {
   expect(result.errors).toEqual([]);
   await expect(page.locator("#stage canvas")).toBeVisible();
   await expect(page.locator("#renderer-status")).toHaveText("WebGL2");
-  await expect(page.locator('#case-nav [aria-current="page"]')).toHaveText("CXH");
-  await expect(page.locator('#case-nav a[href="/musetalk-chat.html"]')).toHaveText("MCH");
+  await expect(page.locator('#lab-rail [aria-current="page"]')).toHaveText("CXH");
+  await expect(page.locator('#lab-rail a[href="/musetalk-chat.html"]')).toHaveText("MCH");
 
   let releaseHead;
   const headGate = new Promise((resolve) => { releaseHead = resolve; });

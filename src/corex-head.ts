@@ -14,13 +14,10 @@
 import {
   ACESFilmicToneMapping,
   AmbientLight,
-  Box3,
   Color,
   DirectionalLight,
-  FrontSide,
   Group,
   Mesh,
-  Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
@@ -36,7 +33,6 @@ import { GLTFLoader } from "three-stdlib";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PMREMGenerator } from "three";
-import { AVATAR_LAB_CASES } from "./cases/registry";
 import {
   createArchitecturalPlinth,
   applyStudioMaterialRealism,
@@ -85,7 +81,6 @@ const els = {
   stop: document.getElementById("stop") as HTMLButtonElement,
   micMeterBox: document.getElementById("mic-meter-box") as HTMLElement,
   micVuBar: document.getElementById("mic-vu-bar") as HTMLElement,
-  micLatencyVal: document.getElementById("mic-latency-val") as HTMLElement,
   timelineContainer: document.getElementById("timeline-container") as HTMLElement,
   timelineTrack: document.getElementById("timeline-track") as HTMLElement,
   promptTagPills: document.getElementById("prompt-tag-pills") as HTMLElement,
@@ -101,16 +96,6 @@ const els = {
 
 export { HEAD_ROSTER, resolveHeadDefinition, type HeadDefinition };
 
-const caseNav = document.getElementById("case-nav")!;
-for (const item of AVATAR_LAB_CASES) {
-  const link = document.createElement("a");
-  link.className = "runtime-nav__item";
-  link.href = item.href;
-  link.title = item.title;
-  link.textContent = item.code;
-  if (item.id === "corex-head") link.setAttribute("aria-current", "page");
-  caseNav.appendChild(link);
-}
 for (const head of Object.values(HEAD_ROSTER)) els.headSelect.add(new Option(head.label, head.id));
 
 const result = {
@@ -126,6 +111,7 @@ const result = {
 
 const setStatus = (text: string) => {
   els.status.textContent = text;
+  els.status.classList.toggle("facial-error", /^(error|mic error|head load failed):/i.test(text));
 };
 const log = (text: string) => {
   const ts = new Date().toISOString().slice(11, 23);
@@ -900,6 +886,8 @@ async function run() {
     return;
   }
   els.headSelect.disabled = false;
+  els.btnLiveMic.disabled = false;
+  setBusy(false);
 
   els.speakStream.addEventListener("click", () => void speakStreaming());
   els.speakBlob.addEventListener("click", () => void speakBlob());
@@ -1008,8 +996,9 @@ async function run() {
     btn.addEventListener("click", () => {
       const em = btn.dataset.emotion as EmotionState;
       if (!em) return;
-      els.liveEmotionPills.querySelectorAll("button").forEach((b) => b.classList.remove("is-active"));
-      btn.classList.add("is-active");
+      els.liveEmotionPills.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button === btn));
+      });
       emotionEngine.setEmotion(em, 0.85);
       const gesture = motionForEmotion(em);
       if (speechGestures.checked && gesture && !neckMotion) {
