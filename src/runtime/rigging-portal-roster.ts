@@ -4,6 +4,7 @@ export interface RiggingPortalCharacter {
   status: string;
   sourceType: "actionforge-mia" | "rigging-model";
   viewerUrl: string;
+  motionManifestUrl?: string;
   thumbnailUrl?: string;
   motionsCount: number;
   armatureVerified: true;
@@ -43,6 +44,7 @@ interface RawBindingsPayload {
     string,
     {
       viewerRuntimeUrl?: string;
+      runtimeMotionManifestUrl?: string;
       thumbnailUrl?: string;
       motions?: string[];
       actionforgeSource?: { characterId: string; viewerRuntimeUrl: string };
@@ -110,6 +112,8 @@ export async function fetchRiggingPortalCharacters(): Promise<{
         status: c.status || "review",
         sourceType: hasActionforgeOwn || rawRuntime ? "actionforge-mia" : "rigging-model",
         viewerUrl,
+        motionManifestUrl: binding?.runtimeMotionManifestUrl && !binding.actionforgeSource
+          ? toRiggingPortalProxyUrl(binding.runtimeMotionManifestUrl) : undefined,
         thumbnailUrl: rawThumb ? toRiggingPortalProxyUrl(rawThumb) : undefined,
         motionsCount: Array.isArray(binding?.motions) ? binding.motions.length : 0,
         armatureVerified: true,
@@ -127,6 +131,8 @@ export async function fetchRiggingPortalCharacters(): Promise<{
         status: "ready",
         sourceType: "actionforge-mia",
         viewerUrl: toRiggingPortalProxyUrl(binding.viewerRuntimeUrl),
+        motionManifestUrl: binding.runtimeMotionManifestUrl && !binding.actionforgeSource
+          ? toRiggingPortalProxyUrl(binding.runtimeMotionManifestUrl) : undefined,
         thumbnailUrl: binding.thumbnailUrl ? toRiggingPortalProxyUrl(binding.thumbnailUrl) : undefined,
         motionsCount: Array.isArray(binding.motions) ? binding.motions.length : 0,
         armatureVerified: true,

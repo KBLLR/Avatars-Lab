@@ -1,14 +1,5 @@
-/**
- * Motion Capture Lab — Motion2MixamoRig Genuine Workbench Controller
- *
- * Implements genuine video-to-3D animation playback, real local neural extraction
- * via Apple Silicon MPS (port 8104), synchronized HTML5 video + Three.js WebGL dual
- * viewports, and automated headless Blender character retargeting.
- *
- * Strictly adheres to Core-X Design System workbench tokens and specifications.
- */
-
 import * as THREE from "three";
+import { WebGPURenderer } from "three/webgpu";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { applyStudioMaterialRealism } from "./scene/studio-scene-template";
@@ -19,6 +10,7 @@ import {
   readSelectedRiggingCharacter,
   type RiggingPortalCharacter,
 } from "./runtime/rigging-portal-roster";
+import { fetchPortalMotions, loadPortalMotion, type PortalMotion } from "./runtime/rigging-portal-motion";
 
 const MOTION_SERVICE_URL = (
   import.meta.env.VITE_AVATAR_LABS_MOTION_API_URL || "/api/motion"
@@ -44,12 +36,15 @@ const selectedVideoName = document.getElementById("selectedVideoName") as HTMLEl
 
 const targetRigSelect = document.getElementById("targetRigSelect") as HTMLSelectElement;
 const lockFeetToggle = document.getElementById("lockFeetToggle") as HTMLInputElement;
-const detectHandsToggle = document.getElementById("detectHandsToggle") as HTMLInputElement;
+const portalMotionSelect = document.querySelector<HTMLSelectElement>("#portalMotionSelect")!;
+const portalMotionStatus = document.querySelector<HTMLElement>("#portalMotionStatus")!;
+const rendererStatus = document.querySelector<HTMLElement>("#rendererStatus")!;
+const rigSkins = document.querySelector<HTMLElement>("#rigSkins")!;
+const rigBones = document.querySelector<HTMLElement>("#rigBones")!;
 
-const preflightStatusBadge = document.getElementById("preflightStatusBadge") as HTMLElement;
+const motionServiceStatus = document.querySelector<HTMLElement>("#motionServiceStatus")!;
 const pipelineStageText = document.getElementById("pipelineStageText") as HTMLElement;
-const pipelineProgressPercent = document.getElementById("pipelineProgressPercent") as HTMLElement;
-const pipelineFill = document.getElementById("pipelineFill") as HTMLElement;
+const pipelineProgress = document.querySelector<HTMLProgressElement>("#pipelineProgress")!;
 const stage1 = document.getElementById("stage1") as HTMLElement;
 const stage2 = document.getElementById("stage2") as HTMLElement;
 const stage3 = document.getElementById("stage3") as HTMLElement;
@@ -63,44 +58,28 @@ const downloadMotionJsonBtn = document.getElementById("downloadMotionJsonBtn") a
 const exportReviewBtn = document.getElementById("exportReviewBtn") as HTMLButtonElement;
 const reviewPacketJson = document.getElementById("reviewPacketJson") as HTMLElement;
 
-const executionModeSelect = document.getElementById("executionModeSelect") as HTMLSelectElement | null;
-const blockerBanner = document.getElementById("blockerBanner") as HTMLElement | null;
-const blockerBannerTitle = document.getElementById("blockerBannerTitle") as HTMLElement | null;
-const blockerBannerText = document.getElementById("blockerBannerText") as HTMLElement | null;
-const viewportModelSelect = document.getElementById("viewportModelSelect") as HTMLSelectElement | null;
-
 const meshLoadStatusTag = document.getElementById("meshLoadStatusTag") as HTMLElement | null;
-const rigStatusTag = document.getElementById("rigStatusTag") as HTMLElement | null;
-const fingersStatusTag = document.getElementById("fingersStatusTag") as HTMLElement | null;
 const videoResolutionTag = document.getElementById("videoResolutionTag") as HTMLElement | null;
-const videoSourceTag = document.getElementById("videoSourceTag") as HTMLElement | null;
-const videoServiceTag = document.getElementById("videoServiceTag") as HTMLElement | null;
 
-const qaRootGround = document.getElementById("qaRootGround") as HTMLElement | null;
-const qaFootSlide = document.getElementById("qaFootSlide") as HTMLElement | null;
-const qaContinuity = document.getElementById("qaContinuity") as HTMLElement | null;
-const qaPenetration = document.getElementById("qaPenetration") as HTMLElement | null;
-const qaMpjpe = document.getElementById("qaMpjpe") as HTMLElement | null;
-
-const inputVideoHashTag = document.getElementById("inputVideoHashTag") as HTMLElement | null;
-const targetRigHashTag = document.getElementById("targetRigHashTag") as HTMLElement | null;
-const upstreamCommitTag = document.getElementById("upstreamCommitTag") as HTMLElement | null;
-
+// Playback and extraction are independent when reviewing a pre-retargeted Portal rig.
 // State
 let isPlaying = false;
-let currentFrame = 0;
-let totalFrames = 241;
+let totalFrames = 0;
 const fps = 30;
-let clipDuration = 8.03;
+let clipDuration = 0;
 let activeGlbUrl = "/motion-proof/drive_char_1319-neural-extracted.retarget.glb";
-let activeMotionJsonUrl = "/motion-proof/m2mr-neural-extracted.motion.json";
+let activeMotionJsonUrl: string | null = null;
+let activePortalCharacter: RiggingPortalCharacter | undefined;
+let portalMotions = new Map<string, PortalMotion>();
+let manifestRequest: AbortController | undefined;
+let motionRequest: AbortController | undefined;
 let currentVideoFile: File | null = null;
 let currentVideoUrl = "";
 
 // Three.js State
 let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
-let renderer: THREE.WebGLRenderer;
+let renderer: THREE.WebGLRenderer | WebGPURenderer;
 let controls: OrbitControls;
 let characterRoot: THREE.Group;
 let characterModel: THREE.Group | null = null;
@@ -117,18 +96,32 @@ function formatTime(seconds: number): string {
 }
 
 // 1. Initialize 3D Viewport
-function init3D() {
+async function init3D() {
   if (!preview3dEl) return;
   const width = preview3dEl.clientWidth || 400;
   const height = preview3dEl.clientHeight || 300;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0e0e11);
+  scene.background = new THREE.Color(getComputedStyle(preview3dEl).getPropertyValue("--bg").trim());
 
   camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
   camera.position.set(0, 1.3, 3.2);
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  if ("gpu" in navigator && new URLSearchParams(location.search).get("renderer") !== "webgl") {
+    const webgpu = new WebGPURenderer({ antialias: true });
+    try {
+      await webgpu.init();
+      if ("isWebGPUBackend" in webgpu.backend && webgpu.backend.isWebGPUBackend === true) {
+        renderer = webgpu;
+      } else {
+        webgpu.dispose();
+      }
+    } catch (error) {
+      console.warn("MoCap Lab WebGPU initialization failed:", error);
+    }
+  }
+  renderer ??= new THREE.WebGLRenderer({ antialias: true });
+  rendererStatus.textContent = renderer instanceof WebGPURenderer ? "WebGPU" : "WebGL2";
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -136,6 +129,7 @@ function init3D() {
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.domElement.setAttribute("aria-label", "Retargeted rig preview");
   preview3dEl.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
@@ -185,22 +179,12 @@ function init3D() {
     if (!preview3dEl || !renderer || !camera) return;
     const w = preview3dEl.clientWidth;
     const h = preview3dEl.clientHeight;
+    if (!w || !h) return;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   });
   ro.observe(preview3dEl);
-
-  // Load initial character GLB (use saved/requested Rigging Portal character if present
-  // so we do not trigger two concurrent GLB loads at boot).
-  const requestedAvatarId = new URLSearchParams(window.location.search).get("avatar");
-  const initialPortalChar = readSelectedRiggingCharacter();
-  if (initialPortalChar?.viewerUrl && (!requestedAvatarId || initialPortalChar.id === requestedAvatarId)) {
-    activeGlbUrl = initialPortalChar.viewerUrl;
-    loadCharacterGLB(activeGlbUrl, clipDuration);
-  } else if (!requestedAvatarId) {
-    loadCharacterGLB(activeGlbUrl, clipDuration);
-  }
 
   timer.connect(document);
 
@@ -218,7 +202,7 @@ function init3D() {
         updateTransportUI(time);
 
         // Keep video synced with avatar if playing
-        if (videoElement && !videoElement.paused) {
+        if (!activePortalCharacter && !videoElement.paused) {
           if (Math.abs(videoElement.currentTime - time) > 0.08) {
             videoElement.currentTime = time;
           }
@@ -230,19 +214,49 @@ function init3D() {
   animate();
 }
 
-function clearActiveCharacterFromStage() {
-  if (mixer) {
+function clearActiveClip() {
+  pause();
+  videoElement.controls = true;
+  if (mixer && characterModel) {
     mixer.stopAllAction();
-    if (characterModel) {
-      mixer.uncacheRoot(characterModel);
-    }
-    mixer = null;
-    primaryAction = null;
+    mixer.uncacheRoot(characterModel);
   }
+  mixer = null;
+  primaryAction = null;
+  clipDuration = 0;
+  totalFrames = 0;
+  timeScrubber.max = "0";
+  playPauseBtn.disabled = stopBtn.disabled = timeScrubber.disabled = true;
+  updateTransportUI(0);
+}
+
+function setActiveClip(clip: THREE.AnimationClip, model: THREE.Group) {
+  videoElement.controls = Boolean(activePortalCharacter);
+  mixer = new THREE.AnimationMixer(model);
+  clipDuration = clip.duration;
+  totalFrames = Math.round(clipDuration * fps);
+  timeScrubber.max = String(clipDuration);
+  primaryAction = mixer.clipAction(clip);
+  updateLoop();
+  primaryAction.clampWhenFinished = true;
+  primaryAction.play();
+  primaryAction.paused = !isPlaying;
+  mixer.addEventListener("finished", pause);
+  playPauseBtn.disabled = stopBtn.disabled = timeScrubber.disabled = false;
+  updateTransportUI(0);
+}
+
+function updateLoop() {
+  primaryAction?.setLoop(loopCheckbox.checked ? THREE.LoopRepeat : THREE.LoopOnce, loopCheckbox.checked ? Infinity : 1);
+}
+
+function clearActiveCharacterFromStage() {
+  clearActiveClip();
   if (characterRoot) {
     while (characterRoot.children.length > 0) {
       const child = characterRoot.children[0];
       characterRoot.remove(child);
+      disposeRig(child);
     }
   }
   if (characterModel && scene) {
@@ -251,12 +265,120 @@ function clearActiveCharacterFromStage() {
   characterModel = null;
 }
 
+function disposeRig(root: THREE.Object3D) {
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.geometry.dispose();
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) textures.add(value);
+      }
+    }
+    if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose();
+  });
+  for (const material of materials) material.dispose();
+  for (const texture of textures) texture.dispose();
+}
+
+function resetPortalMotions(character?: RiggingPortalCharacter) {
+  manifestRequest?.abort();
+  motionRequest?.abort();
+  portalMotions.clear();
+  portalMotionSelect.replaceChildren(new Option(character ? "Choose a motion" : "Choose a Portal rig", ""));
+  portalMotionSelect.disabled = true;
+  portalMotionStatus.textContent = character
+    ? "Loading selected rig"
+    : "Select a Portal rig to browse its retargeted clips.";
+  setMotionDataUrl(null);
+  setReviewPacket(null);
+}
+
+async function fillPortalMotions(character: RiggingPortalCharacter) {
+  if (!character.motionManifestUrl) {
+    portalMotionStatus.textContent = "This rig has no directly bound Portal motion library.";
+    return;
+  }
+  const request = new AbortController();
+  manifestRequest = request;
+  portalMotionStatus.textContent = "Loading Portal motions";
+  try {
+    const { manifestUrl, motions } = await fetchPortalMotions(character.motionManifestUrl, character.id, request.signal);
+    if (request.signal.aborted) return;
+    portalMotions = motions;
+    if (motions.size === 0) {
+      portalMotionStatus.textContent = "This rig has no Portal motions with an artifact checksum.";
+      return;
+    }
+    for (const motion of motions.values()) portalMotionSelect.add(new Option(motion.label, motion.id));
+    portalMotionSelect.disabled = false;
+    portalMotionStatus.textContent = `${motions.size} retargeted clips available`;
+    setMotionDataUrl(manifestUrl);
+  } catch (error) {
+    if (!request.signal.aborted) portalMotionStatus.textContent = error instanceof Error ? error.message : String(error);
+  }
+}
+
+portalMotionSelect.addEventListener("change", async () => {
+  motionRequest?.abort();
+  clearActiveClip();
+  setReviewPacket(null);
+  const character = activePortalCharacter;
+  const motion = portalMotions.get(portalMotionSelect.value);
+  const model = characterModel;
+  if (!motion || !model || !character) {
+    portalMotionStatus.textContent = "Choose a retargeted clip.";
+    return;
+  }
+  const request = new AbortController();
+  motionRequest = request;
+  portalMotionStatus.textContent = `Loading ${motion.label}`;
+  try {
+    const clip = await loadPortalMotion(motion, model, request.signal);
+    if (request.signal.aborted) return;
+    setActiveClip(clip, model);
+    portalMotionStatus.textContent = `${motion.label} · ${clip.duration.toFixed(2)} s · Ready`;
+    setReviewPacket({
+      source: "Rigging Portal retargeted clip",
+      characterId: character.id,
+      motionId: motion.id,
+      durationSeconds: clip.duration,
+      animationTrackCount: clip.tracks.length,
+      artifactSha256: motion.sha256,
+    });
+  } catch (error) {
+    if (!request.signal.aborted) portalMotionStatus.textContent = error instanceof Error ? error.message : String(error);
+  }
+});
+
+function setMotionDataUrl(url: string | null) {
+  activeMotionJsonUrl = url;
+  downloadMotionJsonBtn.disabled = !url;
+}
+
+function setReviewPacket(data: unknown) {
+  reviewPacketJson.textContent = data ? JSON.stringify(data, null, 2) : "No motion selected.";
+  exportReviewBtn.disabled = !data;
+}
+
 // 2. Load Retargeted Character GLB
-function loadCharacterGLB(glbUrl: string, duration: number = 8.03, retryCount = 0, existingToken?: number) {
+function loadCharacterGLB(
+  glbUrl: string,
+  options: { portalCharacter?: RiggingPortalCharacter; autoPlay?: boolean } = {},
+  retryCount = 0,
+  existingToken?: number,
+) {
+  const { portalCharacter, autoPlay } = options;
   const loadToken = existingToken ?? ++characterLoadToken;
   clearActiveCharacterFromStage();
 
   activeGlbUrl = glbUrl;
+  activePortalCharacter = portalCharacter;
+  resetPortalMotions(portalCharacter);
+  rigSkins.textContent = rigBones.textContent = "—";
+  downloadGlbBtn.disabled = true;
   if (meshLoadStatusTag) meshLoadStatusTag.textContent = "GLB: Loading...";
 
   const targetUrl = glbUrl.includes("?") ? glbUrl : `${glbUrl}?t=${Date.now()}`;
@@ -265,6 +387,7 @@ function loadCharacterGLB(glbUrl: string, duration: number = 8.03, retryCount = 
     targetUrl,
     (gltf) => {
       if (loadToken !== characterLoadToken) {
+        disposeRig(gltf.scene);
         return;
       }
       clearActiveCharacterFromStage();
@@ -277,58 +400,44 @@ function loadCharacterGLB(glbUrl: string, duration: number = 8.03, retryCount = 
           child.receiveShadow = true;
         }
       });
-      applyStudioMaterialRealism(characterModel, false);
+      applyStudioMaterialRealism(characterModel, renderer instanceof WebGPURenderer);
       if (characterRoot) {
         characterRoot.add(characterModel);
       } else {
         scene.add(characterModel);
       }
 
-      if (gltf.animations && gltf.animations.length > 0) {
-        mixer = new THREE.AnimationMixer(characterModel);
-        const clip = gltf.animations[0];
-        clipDuration = clip.duration || duration;
-        totalFrames = Math.round(clipDuration * fps);
-        if (timeScrubber) timeScrubber.max = String(clipDuration);
-
-        primaryAction = mixer.clipAction(clip);
-        primaryAction.setLoop(loopCheckbox?.checked ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
-        primaryAction.clampWhenFinished = true;
-        primaryAction.play();
-        primaryAction.paused = !isPlaying;
+      const bones = new Set<THREE.Bone>();
+      let skins = 0;
+      characterModel.traverse((node) => {
+        if (!(node instanceof THREE.SkinnedMesh)) return;
+        skins++;
+        for (const bone of node.skeleton.bones) bones.add(bone);
+      });
+      rigSkins.textContent = String(skins);
+      rigBones.textContent = String(bones.size);
+      downloadGlbBtn.disabled = false;
+      if (portalCharacter && skins > 0) {
+        void fillPortalMotions(portalCharacter);
+        const bounds = new THREE.Box3().setFromObject(characterModel);
+        if (!bounds.isEmpty()) {
+          const center = bounds.getCenter(new THREE.Vector3());
+          const span = bounds.getSize(new THREE.Vector3());
+          const distance = Math.max(span.y, span.x / camera.aspect, span.z) * 1.72;
+          controls.target.copy(center);
+          camera.position.set(center.x + distance * .2, center.y + distance * .12, center.z + distance);
+          controls.update();
+        }
+      } else if (portalCharacter) {
+        portalMotionStatus.textContent = "The loaded asset has no skinned mesh.";
       }
-
-      const selectedChar = targetRigSelect ? portalCharacterMap.get(targetRigSelect.value) : undefined;
-      const isMia =
-        Boolean(selectedChar) ||
-        glbUrl.includes("drive_char_") ||
-        targetRigSelect?.value === "drive_char_1319";
-      const isBrunette = glbUrl.includes("brunette") || (!isMia && targetRigSelect?.value === "brunette");
-      if (meshLoadStatusTag) meshLoadStatusTag.textContent = "GLB: Ready";
-      if (rigStatusTag) {
-        rigStatusTag.textContent = selectedChar
-          ? `Rig: ${selectedChar.displayName} (${selectedChar.id} · Local MIA)`
-          : isMia
-          ? "Rig: drive_char_1319 (Local MIA · 52J)"
-          : isBrunette
-          ? "Rig: Brunette (RPM · 73 Blendshapes)"
-          : "Rig: Mixamo Humanoid (65 Bones)";
+      if (gltf.animations[0]) {
+        setActiveClip(gltf.animations[0], characterModel);
+        if (autoPlay) play();
       }
-      if (fingersStatusTag) {
-        fingersStatusTag.textContent = isMia
-          ? "Fingers: 30 Weighted (MIA) · 4K PBR"
-          : isBrunette
-          ? "Fingers: 40 at Rest · 73 Blendshapes"
-          : "Fingers: 40 at Rest";
-      }
-      if (targetRigHashTag) {
-        targetRigHashTag.textContent = isMia
-          ? "4d0e187775991ad94e25aa71ec663ec283dcb66439d70709c5ccc4796973e257"
-          : isBrunette
-          ? "8864c504b5c11daa2f0037afffdc0815bb0fa2e6062e37a584746116a3c2f538"
-          : "1d694c2d4c095c66ed36de5ac5046bc697704a955f2ef85538ef298edf337b09";
-      }
-
+      if (meshLoadStatusTag) meshLoadStatusTag.textContent = portalCharacter
+        ? `${portalCharacter.displayName} · Portal rig`
+        : gltf.animations[0] ? "Retargeted GLB ready" : "Rig ready";
       updateTransportUI(0);
     },
     (xhr) => {
@@ -344,10 +453,11 @@ function loadCharacterGLB(glbUrl: string, duration: number = 8.03, retryCount = 
       if (retryCount < 2) {
         setTimeout(() => {
           if (loadToken !== characterLoadToken) return;
-          loadCharacterGLB(glbUrl, duration, retryCount + 1, loadToken);
+          loadCharacterGLB(glbUrl, options, retryCount + 1, loadToken);
         }, 600);
       } else {
-        if (meshLoadStatusTag) meshLoadStatusTag.textContent = "GLB: Error";
+        if (meshLoadStatusTag) meshLoadStatusTag.textContent = "Unable to load rig";
+        if (portalCharacter) portalMotionStatus.textContent = "The Portal rig could not be loaded.";
       }
     }
   );
@@ -362,10 +472,12 @@ function updateTransportUI(time: number) {
 }
 
 function play() {
+  if (!primaryAction) return;
+  if (primaryAction.time >= clipDuration) seekToTime(0);
   isPlaying = true;
   if (playPauseBtn) playPauseBtn.textContent = "Pause";
   if (primaryAction) primaryAction.paused = false;
-  if (videoElement && videoElement.src) {
+  if (!activePortalCharacter && videoElement.src) {
     videoElement.play().catch(() => {});
   }
 }
@@ -385,57 +497,46 @@ function stop() {
 function seekToTime(time: number) {
   if (primaryAction) {
     primaryAction.time = time;
-    if (mixer) mixer.setTime(time);
+    mixer?.update(0);
   }
-  if (videoElement && videoElement.src) {
+  if (!activePortalCharacter && videoElement.readyState >= HTMLMediaElement.HAVE_METADATA) {
     videoElement.currentTime = time;
   }
   updateTransportUI(time);
 }
 
 // 4. Video Ingest Handling
+const SAMPLE_VIDEO_URL = "/var/motion-proof/sample_dance_30fps.mp4";
+
+function updateVideoMetadata() {
+  if (videoResolutionTag) {
+    videoResolutionTag.textContent = `${videoElement.videoWidth} × ${videoElement.videoHeight} · ${videoElement.duration.toFixed(2)} s`;
+  }
+}
+
+function setSourceVideo(url: string, label: string) {
+  videoElement.onloadedmetadata = updateVideoMetadata;
+  videoElement.onerror = () => {
+    if (videoResolutionTag) videoResolutionTag.textContent = "Video unavailable";
+  };
+  if (videoResolutionTag) videoResolutionTag.textContent = "Loading video";
+  videoElement.src = url;
+  videoElement.load();
+  selectedVideoName.textContent = label;
+}
+
 function handleVideoFile(file: File) {
   currentVideoFile = file;
   if (currentVideoUrl) URL.revokeObjectURL(currentVideoUrl);
   currentVideoUrl = URL.createObjectURL(file);
-
-  if (videoElement) {
-    videoElement.src = currentVideoUrl;
-    videoElement.load();
-    videoElement.onloadedmetadata = () => {
-      const dur = videoElement.duration || 8.03;
-      clipDuration = dur;
-      totalFrames = Math.round(dur * fps);
-      if (timeScrubber) timeScrubber.max = String(dur);
-      if (videoResolutionTag) {
-        videoResolutionTag.textContent = `${videoElement.videoWidth}×${videoElement.videoHeight} @ 30fps (${dur.toFixed(2)}s)`;
-      }
-      if (videoSourceTag) videoSourceTag.textContent = `Custom: ${file.name}`;
-      updateTransportUI(0);
-    };
-  }
-  if (selectedVideoName) {
-    selectedVideoName.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
-  }
+  setSourceVideo(currentVideoUrl, `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`);
 }
 
 function loadSampleDanceVideo() {
   currentVideoFile = null;
-  if (videoElement) {
-    videoElement.src = "/var/motion-proof/sample_dance_30fps.mp4";
-    videoElement.load();
-    videoElement.onloadedmetadata = () => {
-      clipDuration = 8.03;
-      totalFrames = 241;
-      if (timeScrubber) timeScrubber.max = "8.03";
-      if (videoResolutionTag) videoResolutionTag.textContent = "1280×720 @ 30fps (8.03s)";
-      if (videoSourceTag) videoSourceTag.textContent = "Real Human Dance (sample_dance_30fps.mp4)";
-      updateTransportUI(0);
-    };
-  }
-  if (selectedVideoName) {
-    selectedVideoName.textContent = "sample_dance_30fps.mp4 (8.03s, 241 frames · Verified Research Asset)";
-  }
+  if (currentVideoUrl) URL.revokeObjectURL(currentVideoUrl);
+  currentVideoUrl = "";
+  setSourceVideo(SAMPLE_VIDEO_URL, "sample_dance_30fps.mp4");
 }
 
 // 5. Setup Drag & Drop Video Viewport
@@ -444,17 +545,17 @@ function setupVideoDragAndDrop() {
 
   footageViewportCard.addEventListener("dragover", (e) => {
     e.preventDefault();
-    if (videoDropOverlay) videoDropOverlay.style.display = "flex";
+    if (videoDropOverlay) videoDropOverlay.hidden = false;
   });
 
   footageViewportCard.addEventListener("dragleave", (e) => {
     e.preventDefault();
-    if (videoDropOverlay) videoDropOverlay.style.display = "none";
+    if (videoDropOverlay) videoDropOverlay.hidden = true;
   });
 
   footageViewportCard.addEventListener("drop", (e) => {
     e.preventDefault();
-    if (videoDropOverlay) videoDropOverlay.style.display = "none";
+    if (videoDropOverlay) videoDropOverlay.hidden = true;
     const file = e.dataTransfer?.files[0];
     if (file && file.type.startsWith("video/")) {
       handleVideoFile(file);
@@ -480,40 +581,35 @@ function resetPipelineStages() {
 function setupExtractionPipeline() {
   extractMotionBtn?.addEventListener("click", async () => {
     extractMotionBtn.disabled = true;
-    pipelineFill.style.background = "";
     pipelineStageText.textContent = "Stage: Checking Motion2MixamoRig service (:8104)...";
-    pipelineProgressPercent.textContent = "5%";
-    pipelineFill.style.width = "5%";
+    pipelineProgress.value = 5;
     setStageActive(stage1);
 
     const online = await checkServiceHealth();
     if (!online) {
       resetPipelineStages();
-      pipelineProgressPercent.textContent = "0%";
-      pipelineFill.style.width = "0%";
+      pipelineProgress.value = 0;
       pipelineStageText.textContent =
         "Motion service offline (:8104) — start core-x/scripts/motion_service.py to extract motion.";
       extractMotionBtn.disabled = false;
       return;
     }
 
-    const formData = new FormData();
-    if (currentVideoFile) {
-      formData.append("video", currentVideoFile, currentVideoFile.name);
-    } else {
-      // Use verified sample performance
-      const sampleBlob = new Blob(["sample_dance_30fps"], { type: "video/mp4" });
-      formData.append("video", sampleBlob, "sample_dance_30fps.mp4");
-    }
-
-    const targetAvatar = targetRigSelect?.value || "brunette";
-    formData.append("target_avatar", targetAvatar);
-    formData.append("lock_feet", String(lockFeetToggle?.checked ?? true));
-
     try {
+      const formData = new FormData();
+      if (currentVideoFile) {
+        formData.append("video", currentVideoFile, currentVideoFile.name);
+      } else {
+        const sample = await fetch(SAMPLE_VIDEO_URL);
+        if (!sample.ok || !sample.headers.get("content-type")?.startsWith("video/")) {
+          throw new Error("Dance sample video unavailable");
+        }
+        formData.append("video", await sample.blob(), "sample_dance_30fps.mp4");
+      }
+      formData.append("target_avatar", targetRigSelect.value || "brunette");
+      formData.append("lock_feet", String(lockFeetToggle.checked));
       pipelineStageText.textContent = "Stage: 1. Ingesting Video & Checking Hardware...";
-      pipelineProgressPercent.textContent = "15%";
-      pipelineFill.style.width = "15%";
+      pipelineProgress.value = 15;
       setStageActive(stage2);
 
       const res = await fetch(`${MOTION_SERVICE_URL}/v1/motion/extract`, {
@@ -543,8 +639,7 @@ function setupExtractionPipeline() {
           const job = await pollRes.json();
 
           const progressPct = Math.round((job.progress || 0.1) * 100);
-          pipelineProgressPercent.textContent = `${progressPct}%`;
-          pipelineFill.style.width = `${progressPct}%`;
+          pipelineProgress.value = progressPct;
           pipelineStageText.textContent = `Stage: ${job.status_message || job.current_stage}`;
 
           if (job.progress > 0.25) setStageActive(stage2);
@@ -555,32 +650,22 @@ function setupExtractionPipeline() {
             clearInterval(pollInterval);
             setAllStagesDone();
             pipelineStageText.textContent = "Stage: Complete · Extraction & Retargeting Ready";
-            pipelineProgressPercent.textContent = "100%";
-            pipelineFill.style.width = "100%";
+            pipelineProgress.value = 100;
             extractMotionBtn.disabled = false;
 
             if (job.glb_url) {
-              loadCharacterGLB(job.glb_url);
+              loadCharacterGLB(job.glb_url, { autoPlay: true });
             }
-            if (job.motion_json_url) {
-              activeMotionJsonUrl = job.motion_json_url;
-            }
-
-            // Update Review Packet
-            if (reviewPacketJson) {
-              reviewPacketJson.textContent = JSON.stringify(job, null, 2);
-            }
+            setMotionDataUrl(job.motion_json_url || null);
+            setReviewPacket(job);
             if (job.rigging_portal_library?.ok && riggingPortalSyncStatus) {
-              riggingPortalSyncStatus.style.display = "block";
-              riggingPortalSyncStatus.textContent = `✓ Registered in Rigging Portal: ${job.rigging_portal_library.motion_id} (${job.rigging_portal_library.pack_id})`;
+              riggingPortalSyncStatus.hidden = false;
+              riggingPortalSyncStatus.textContent = `Registered in Rigging Portal: ${job.rigging_portal_library.motion_id} (${job.rigging_portal_library.pack_id})`;
             }
-
-            play();
           } else if (job.status === "failed") {
             clearInterval(pollInterval);
             extractMotionBtn.disabled = false;
             pipelineStageText.textContent = `Failed: ${job.error || "Execution error"}`;
-            pipelineFill.style.background = "var(--mocap-red)";
           }
         } catch (pollErr) {
           console.warn("Poll status notice:", pollErr);
@@ -589,8 +674,7 @@ function setupExtractionPipeline() {
 
     } catch (err: any) {
       resetPipelineStages();
-      pipelineProgressPercent.textContent = "0%";
-      pipelineFill.style.width = "0%";
+      pipelineProgress.value = 0;
       extractMotionBtn.disabled = false;
       void checkServiceHealth();
       const message = err instanceof Error ? err.message : String(err);
@@ -616,7 +700,7 @@ function setAllStagesDone() {
 
 const portalCharacterMap = new Map<string, RiggingPortalCharacter>();
 
-function selectPortalTarget(char: RiggingPortalCharacter, forceLoad = true) {
+function selectPortalTarget(char: RiggingPortalCharacter) {
   portalCharacterMap.set(char.id, char);
   if (targetRigSelect) {
     let opt = Array.from(targetRigSelect.options).find((o) => o.value === char.id);
@@ -628,9 +712,7 @@ function selectPortalTarget(char: RiggingPortalCharacter, forceLoad = true) {
     }
     targetRigSelect.value = char.id;
   }
-  if (forceLoad || activeGlbUrl !== char.viewerUrl || characterLoadToken === 0) {
-    loadCharacterGLB(char.viewerUrl, 8.03);
-  }
+  loadCharacterGLB(char.viewerUrl, { portalCharacter: char });
 }
 
 // 7. Rig Selection Change Handler + Rigging Portal Character Hydration
@@ -639,19 +721,19 @@ function setupRigSelection() {
     const selected = targetRigSelect.value;
     const portalChar = portalCharacterMap.get(selected);
     if (portalChar) {
-      loadCharacterGLB(portalChar.viewerUrl, 8.03);
+      loadCharacterGLB(portalChar.viewerUrl, { portalCharacter: portalChar });
     } else if (selected === "drive_char_1319") {
-      loadCharacterGLB("/motion-proof/drive_char_1319-neural-extracted.retarget.glb", 8.03);
+      loadCharacterGLB("/motion-proof/drive_char_1319-neural-extracted.retarget.glb");
     } else if (selected === "brunette") {
-      loadCharacterGLB("/motion-proof/brunette-neural-extracted.retarget.glb", 8.03);
+      loadCharacterGLB("/motion-proof/brunette-neural-extracted.retarget.glb");
     } else {
-      loadCharacterGLB("/motion-proof/m2mr-neural-extracted.retarget.glb", 8.03);
+      loadCharacterGLB("/motion-proof/m2mr-neural-extracted.retarget.glb");
     }
   });
 
   window.addEventListener(COREX_SELECT_CHARACTER_EVENT, (ev) => {
     const detail = (ev as CustomEvent<RiggingPortalCharacter>).detail;
-    if (detail?.id) selectPortalTarget(detail, true);
+    if (detail?.id) selectPortalTarget(detail);
   });
 
   void fetchRiggingPortalCharacters().then(({ characters }) => {
@@ -671,16 +753,17 @@ function setupRigSelection() {
       if (group.children.length > 0) targetRigSelect.appendChild(group);
     }
 
-    const preferred =
-      (requestedId ? portalCharacterMap.get(requestedId) : undefined) ||
-      (() => {
-        const saved = readSelectedRiggingCharacter();
-        return saved ? portalCharacterMap.get(saved.id) || saved : undefined;
-      })();
+    if (characterLoadToken !== 0) return;
+    const saved = readSelectedRiggingCharacter();
+    const preferredId = requestedId || saved?.id;
+    const preferred = preferredId && (portalCharacterMap.get(preferredId) || (saved?.id === preferredId ? saved : undefined));
     if (preferred) {
-      selectPortalTarget(preferred, false);
-    } else if (characterLoadToken === 0) {
-      loadCharacterGLB(activeGlbUrl, clipDuration);
+      selectPortalTarget(preferred);
+    } else if (requestedId) {
+      if (meshLoadStatusTag) meshLoadStatusTag.textContent = "Requested Portal rig unavailable";
+      portalMotionStatus.textContent = "Choose another rig or open the Rigging Portal gallery.";
+    } else {
+      loadCharacterGLB(activeGlbUrl);
     }
   });
 }
@@ -700,9 +783,7 @@ function setupTransportControls() {
   });
 
   loopCheckbox?.addEventListener("change", () => {
-    if (primaryAction) {
-      primaryAction.setLoop(loopCheckbox.checked ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
-    }
+    updateLoop();
     if (videoElement) videoElement.loop = loopCheckbox.checked;
   });
 }
@@ -719,6 +800,7 @@ function setupExportButtons() {
   });
 
   downloadMotionJsonBtn?.addEventListener("click", () => {
+    if (!activeMotionJsonUrl) return;
     const a = document.createElement("a");
     a.href = activeMotionJsonUrl;
     a.download = activeMotionJsonUrl.split("/").pop() || "motion.json";
@@ -747,8 +829,7 @@ function setupExportButtons() {
       const online = await checkServiceHealth();
       if (!online) {
         if (riggingPortalSyncStatus) {
-          riggingPortalSyncStatus.style.display = "block";
-          riggingPortalSyncStatus.style.color = "var(--mocap-amber)";
+          riggingPortalSyncStatus.hidden = false;
           riggingPortalSyncStatus.textContent =
             "Motion service offline (:8104) — start core-x/scripts/motion_service.py before syncing.";
         }
@@ -773,17 +854,13 @@ function setupExportButtons() {
         throw new Error(data.detail || data.error || `HTTP ${res.status}`);
       }
       if (riggingPortalSyncStatus) {
-        riggingPortalSyncStatus.style.display = "block";
-        riggingPortalSyncStatus.style.color = "var(--mocap-green)";
-        riggingPortalSyncStatus.textContent = `✓ Registered in Rigging Portal: ${data.motion_id} → ${data.entry?.publicUrl || "/animation-library/fbx/"} (${data.pack_id})`;
+        riggingPortalSyncStatus.hidden = false;
+        riggingPortalSyncStatus.textContent = `Registered in Rigging Portal: ${data.motion_id} at ${data.entry?.publicUrl || "/animation-library/fbx/"} (${data.pack_id})`;
       }
-      if (reviewPacketJson) {
-        reviewPacketJson.textContent = JSON.stringify(data, null, 2);
-      }
+      setReviewPacket(data);
     } catch (err: any) {
       if (riggingPortalSyncStatus) {
-        riggingPortalSyncStatus.style.display = "block";
-        riggingPortalSyncStatus.style.color = "var(--mocap-red)";
+        riggingPortalSyncStatus.hidden = false;
         riggingPortalSyncStatus.textContent = `Sync error: ${err.message}`;
       }
     } finally {
@@ -794,33 +871,10 @@ function setupExportButtons() {
 }
 
 function setMotionServiceBanner(online: boolean, deviceLabel = "MPS") {
-  if (videoServiceTag) {
-    videoServiceTag.textContent = online ? `Service: Online (${deviceLabel})` : "Service: Offline (8104)";
-    videoServiceTag.style.color = online ? "var(--mocap-green)" : "var(--mocap-amber)";
-  }
-  if (preflightStatusBadge) {
-    preflightStatusBadge.textContent = online ? "MPS_INFERENCE_ACTIVE" : "SERVICE_OFFLINE_8104";
-    preflightStatusBadge.className = online ? "badge badge-gate" : "badge badge-research";
-  }
-  if (blockerBanner) {
-    blockerBanner.style.background = online
-      ? "rgba(61, 122, 69, 0.12)"
-      : "rgba(154, 108, 36, 0.12)";
-    blockerBanner.style.borderColor = online
-      ? "rgba(61, 122, 69, 0.35)"
-      : "rgba(154, 108, 36, 0.35)";
-  }
-  if (blockerBannerTitle) {
-    blockerBannerTitle.style.color = online ? "var(--mocap-green)" : "var(--mocap-amber)";
-    blockerBannerTitle.textContent = online
-      ? "NEURAL WEIGHTS ACTIVE · APPLE SILICON MPS"
-      : "MOTION SERVICE OFFLINE · PORT 8104";
-  }
-  if (blockerBannerText) {
-    blockerBannerText.textContent = online
-      ? "Motion2MixamoRig v0.1.8 online on port 8104. Genuine GVHMR pose estimation and Blender retargeting ready."
-      : "Local Motion2MixamoRig daemon (:8104) is offline. Cached 3D previews work; start core-x/scripts/motion_service.py to extract motion.";
-  }
+  motionServiceStatus.textContent = online
+    ? `Motion2MixamoRig online · ${deviceLabel}`
+    : "Motion2MixamoRig offline · Portal playback available";
+  motionServiceStatus.dataset.state = online ? "ready" : "warn";
 }
 
 // 10. Check Motion Service Health
@@ -842,10 +896,12 @@ async function checkServiceHealth(): Promise<boolean> {
 }
 
 // Initialize Mocap Lab Workbench
-init3D();
+void init3D().then(setupRigSelection).catch((error: unknown) => {
+  rendererStatus.textContent = "Renderer unavailable";
+  if (meshLoadStatusTag) meshLoadStatusTag.textContent = error instanceof Error ? error.message : String(error);
+});
 setupVideoDragAndDrop();
 setupExtractionPipeline();
-setupRigSelection();
 setupTransportControls();
 setupExportButtons();
 loadSampleDanceVideo();

@@ -27,9 +27,11 @@ for (const [name, path] of cases) {
   test(`${name} exposes the Core-X foundation at desktop and mobile widths`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect.poll(() => page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--corex-canvas").trim(),
-    )).toBe("#d1d1d0");
+    await expect.poll(() => page.evaluate(() => {
+      const token = document.body.hasAttribute("data-corex-shell") ? "--bg" : "--corex-canvas";
+      const root = token === "--bg" ? document.body : document.documentElement;
+      return getComputedStyle(root).getPropertyValue(token).trim();
+    })).toBe("#d1d1d0");
     await expect(page.locator("body")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
     await page.setViewportSize({ width: 390, height: 844 });

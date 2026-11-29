@@ -1,0 +1,133 @@
+.mocap-stage-column {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px dashed var(--border);
+}
+
+.mocap-viewports {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.mocap-viewport {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  color: var(--fg1);
+  background: var(--bg);
+}
+
+.mocap-viewport + .mocap-viewport { border-left: 1px dashed var(--border); }
+
+.mocap-viewport__header {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px dashed var(--border);
+}
+
+.mocap-viewport__header h2 {
+  font: 600 12px/1.2 var(--font-heading);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.mocap-viewport__header span, .mocap-stage-note {
+  color: var(--fg2);
+  font: 11px/1.4 var(--font-mono);
+}
+
+.mocap-viewport__surface {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mocap-viewport video { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+.mocap-stage-note {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  max-width: calc(100% - var(--space-6));
+  padding: var(--space-2) var(--space-4);
+  background: var(--mat-5-fill);
+  border: 1px dashed var(--border);
+}
+
+.mocap-drop:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--fg1);
+  background: var(--mat-6-fill);
+  border: 1px dashed var(--status-blue);
+  pointer-events: none;
+}
+
+.mocap-transport {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px dashed var(--border);
+  background: var(--mat-5-fill);
+}
+
+.mocap-transport input { min-width: 0; margin: 0; accent-color: var(--status-blue); }
+.mocap-time, .mocap-data { font: 11px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.mocap-loop { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; }
+.mocap-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.mocap-pipeline { display: grid; gap: var(--space-3); }
+.mocap-pipeline progress { width: 100%; height: var(--space-3); accent-color: var(--status-blue); }
+.mocap-pipeline__steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg2);
+  font: 10px/1.4 var(--font-mono);
+}
+.mocap-pipeline__steps li { padding-top: var(--space-2); border-top: 1px dashed var(--border); }
+.mocap-pipeline__steps .active { color: var(--status-blue); border-color: currentColor; }
+.mocap-pipeline__steps .done { color: var(--status-green); border-color: currentColor; }
+.mocap-review summary { cursor: pointer; }
+.mocap-review pre {
+  max-height: 14rem;
+  overflow: auto;
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+  font: 11px/1.4 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 820px) {
+  .mocap-workbench { grid-template-rows: minmax(220px, 53%) minmax(0, 1fr); }
+  .mocap-stage-column { border-right: 0; border-bottom: 1px dashed var(--border); }
+}
+@media (max-width: 680px) {
+  .mocap-viewport__header { padding: var(--space-3); }
+  .mocap-viewport__header :is(h2, span) { font-size: 10px; }
+  .mocap-transport { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+  .mocap-time { grid-column: 1 / 4; }
+  .mocap-frame { display: none; }
+}
+
+.mocap-inspector .lab-status { white-space: normal; }

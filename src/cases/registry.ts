@@ -33,11 +33,11 @@ export const AVATAR_LAB_CASES: AvatarLabCase[] = [
     id: "mocap-lab",
     code: "MCP",
     title: "Mocap Lab",
-    description: "Motion2MixamoRig video-to-3D motion capture, Local MIA retargeting, and Rigging Portal sync.",
+    description: "Motion2MixamoRig video-to-3D extraction and WebGPU playback of retargeted Rigging Portal clips.",
     href: "/mocap-lab.html",
     icon: "Video",
     status: "verified",
-    renderer: "webgl",
+    renderer: "webgpu",
     services: ["motion2mixamorig", "rigging-portal", "warehouse"],
   },
   {
