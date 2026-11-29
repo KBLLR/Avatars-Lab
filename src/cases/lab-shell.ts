@@ -32,4 +32,4 @@ export function mountLabRail() {
   }
 }
 
-if (document.body.dataset.avatarLabsCaseFrame === "audio2face") mountLabRail();
+if (document.body.hasAttribute("data-avatar-labs-case-frame")) mountLabRail();

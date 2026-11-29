@@ -1,265 +1,139 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Core-X Head / Avatar Labs</title>
-    <link rel="stylesheet" href="/src/styles/avatar-labs.css" />
-    <style>
-      .corex-head-case .runtime-nav { overflow-y: auto; }
-      .corex-head-case .control-panel {
-        background: var(--surface);
-      }
-      .corex-head-case .control-panel :is(select, input, textarea) {
-        color: var(--ink);
-        background: var(--bg);
-        border: 1px dashed var(--line);
-        border-radius: 0;
-      }
-      .corex-head-case .control-panel :is(select, input, textarea):focus-visible {
-        outline: 1px solid var(--ink);
-      }
-      .corex-head-case .control-panel select { width: 100%; padding: 8px; }
-      .voice-status { margin: 0; color: var(--muted); font: 11px var(--font-mono); }
-      .voice-status:empty { display: none; }
-      .emotion-pills {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        margin-top: 4px;
-      }
-      .emotion-pill {
-        padding: 3px 7px;
-        font-family: var(--font-mono);
-        font-size: 9px;
-        text-transform: uppercase;
-        background: transparent;
-        border: 1px dashed var(--line);
-        cursor: pointer;
-      }
-      .emotion-pill:hover {
-        background: var(--ink);
-        color: var(--bg);
-      }
-      .emotion-pill.is-active {
-        background: var(--blue);
-        color: #fff;
-        border-style: solid;
-      }
-      .neck-study {
-        min-width: 0;
-        margin: 0;
-        padding: 12px;
-        border: 1px dashed var(--line);
-      }
-      .neck-study legend {
-        padding: 0 5px;
-        font: 600 12px var(--font-heading);
-        text-transform: uppercase;
-      }
-      .neck-study p {
-        margin: 0 0 8px;
-        color: var(--muted);
-        font: 11px var(--font-mono);
-      }
-      .neck-study .command-row {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-      .neck-study .command-row + .command-row { margin-top: 6px; }
-      .corex-head-case .neck-study .neck-toggle {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-top: 10px;
-        color: var(--ink);
-      }
-      .corex-head-case .neck-study .neck-toggle input {
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        accent-color: var(--ink);
-      }
-      .neck-study button:focus-visible {
-        outline: 2px solid var(--ink);
-        outline-offset: 2px;
-      }
-      .command-button--live.is-recording {
-        background: var(--red);
-        border-color: var(--red);
-        animation: pulse-live 1.2s infinite;
-      }
-      @keyframes pulse-live {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.72; }
-      }
-      .vu-meter-wrap {
-        height: 6px;
-        background: rgba(0, 0, 0, 0.12);
-        border-radius: 2px;
-        overflow: hidden;
-        margin-top: 4px;
-      }
-      .vu-meter-bar {
-        height: 100%;
-        width: 0%;
-        background: var(--green);
-        transition: width 0.06s linear;
-      }
-      .timeline-track {
-        display: flex;
-        height: 12px;
-        background: rgba(0,0,0,0.08);
-        border-radius: 2px;
-        overflow: hidden;
-        margin-top: 4px;
-      }
-      .timeline-segment {
-        height: 100%;
-        font-size: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #fff;
-        text-transform: uppercase;
-        font-family: var(--font-mono);
-      }
-      .timeline-segment--neutral { background: #78909c; }
-      .timeline-segment--happy { background: #4caf50; }
-      .timeline-segment--surprised { background: #ff9800; }
-      .timeline-segment--angry { background: #f44336; }
-      .timeline-segment--empathic { background: #00bcd4; }
-      .timeline-segment--thinking { background: #673ab7; }
-      .timeline-segment--excited { background: #e91e63; }
-    </style>
+    <link rel="stylesheet" href="/src/styles/case-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/portrait-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/corex-head-workbench.css" />
   </head>
-  <body class="case-page corex-head-case">
-    <main class="runtime-shell">
-      <nav id="case-nav" class="runtime-nav" aria-label="Case navigation">
-        <a class="runtime-nav__brand" href="/" title="Avatar Labs">AL</a>
-      </nav>
-
-      <section id="stage" class="runtime-stage" aria-label="Core-X head stage">
-        <span id="renderer-status" class="runtime-stage__badge">Initializing renderer</span>
+  <body data-corex-shell data-avatar-labs-case-frame="corex-head">
+    <a class="lab-skip" href="#lab-main">Skip to Core-X Head</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Core-X Head</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="portrait-workbench" tabindex="-1">
+      <section id="stage" class="facial-stage facial-stage__canvas" data-theme="vectra" aria-label="Core-X head stage">
+        <output id="status" class="facial-stage__status">Loading portrait</output>
+        <span id="renderer-status" class="facial-stage__provenance">Initializing renderer</span>
       </section>
 
-      <aside class="control-panel">
-        <header class="control-panel__header">
-          <h1>Core-X Head</h1>
-          <p>Shared Core-X heads with local speech, facial animation, and neck motion.</p>
-        </header>
-
-        <section class="control-panel__section control-stack">
-          <div id="status" class="runtime-status">booting</div>
-
-          <label>
-            Performer head
+      <aside class="facial-panel" aria-label="Head inspector" tabindex="0">
+        <section class="facial-section">
+          <h2>Performer</h2>
+          <label class="facial-field">
+            <span>Performer head</span>
             <select id="head-select" disabled></select>
           </label>
-
-          <fieldset id="neck-motion" class="neck-study" aria-describedby="neck-study-status" disabled>
-            <legend>Neck motion study</legend>
-            <p id="neck-study-status" role="status">Loading neck rig.</p>
-            <div class="command-row">
-              <button type="button" class="command-button command-button--secondary" data-neck-motion="turn">Turn</button>
-              <button type="button" class="command-button command-button--secondary" data-neck-motion="yes">Nod yes</button>
-              <button type="button" class="command-button command-button--secondary" data-neck-motion="no">Shake no</button>
-            </div>
-            <div class="command-row">
-              <button type="button" class="command-button command-button--secondary" data-neck-motion="acknowledge">Acknowledge</button>
-              <button type="button" class="command-button command-button--secondary" data-neck-motion="consider">Consider</button>
-              <button type="button" class="command-button command-button--secondary" data-neck-motion="brighten">Brighten</button>
-            </div>
-            <label class="neck-toggle"><input id="speech-gestures" type="checkbox" checked /> Expressive speech gestures</label>
-            <label class="neck-toggle"><input id="pointer-gaze" type="checkbox" /> Follow pointer with eyes and head</label>
-          </fieldset>
-
-          <label>
-            Speech Prompt (Supports [Happy], [Angry], [Surprised], [Thinking], [Empathic], [Excited])
-            <textarea id="text">[Happy] Hello, operator. [Thinking] Let’s try a short line with a different expression.</textarea>
-          </label>
-
-          <div style="font-size: 10px; color: var(--muted); text-transform: uppercase;">
-            Insert Emotion Cue:
-            <div class="emotion-pills" id="prompt-tag-pills">
-              <button type="button" class="emotion-pill" data-tag="[Happy]">+ Happy</button>
-              <button type="button" class="emotion-pill" data-tag="[Surprised]">+ Surprise</button>
-              <button type="button" class="emotion-pill" data-tag="[Thinking]">+ Thinking</button>
-              <button type="button" class="emotion-pill" data-tag="[Angry]">+ Intense</button>
-              <button type="button" class="emotion-pill" data-tag="[Empathic]">+ Empathic</button>
-              <button type="button" class="emotion-pill" data-tag="[Excited]">+ Excited</button>
-            </div>
-          </div>
-
-          <div id="timeline-container" style="display: none;">
-            <div style="font-size: 10px; color: var(--muted); text-transform: uppercase;">Pre-Speech Emotion Timeline:</div>
-            <div id="timeline-track" class="timeline-track"></div>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-            <label>
-              Plinth Display
-              <select id="plinth-mode" style="width: 100%; padding: 6px;">
-                <option value="none" selected>Core-X Float (Canonical)</option>
-                <option value="plinth">Studio Plinth</option>
-              </select>
-            </label>
-            <label>
-              Lip Articulation Gain: <b id="lip-gain-val">1.35x</b>
-              <input id="lip-gain" type="range" min="0.8" max="2.0" step="0.05" value="1.35" style="padding: 0; width: 100%;" />
-            </label>
-          </div>
-
-          <div style="font-size: 10px; color: var(--muted); text-transform: uppercase;">
-            Live Emotion State Override:
-            <div class="emotion-pills" id="live-emotion-pills">
-              <button type="button" class="emotion-pill is-active" data-emotion="neutral">Neutral</button>
-              <button type="button" class="emotion-pill" data-emotion="happy">Happy</button>
-              <button type="button" class="emotion-pill" data-emotion="surprised">Surprised</button>
-              <button type="button" class="emotion-pill" data-emotion="thinking">Thinking</button>
-              <button type="button" class="emotion-pill" data-emotion="angry">Intense</button>
-              <button type="button" class="emotion-pill" data-emotion="empathic">Empathic</button>
-              <button type="button" class="emotion-pill" data-emotion="excited">Excited</button>
-            </div>
-          </div>
-
-          <label>Voice
+          <label class="facial-field">
+            <span>Voice</span>
             <select id="voice" aria-describedby="voice-status">
               <option value="lullabot">lullabot (head default)</option>
             </select>
           </label>
-          <p id="voice-status" class="voice-status" role="status"></p>
-          <label>Core-X Gateway<input id="service" value="http://127.0.0.1:8090" /></label>
+          <p id="voice-status" class="facial-panel__summary" role="status"></p>
+          <label class="facial-field">
+            <span>Plinth</span>
+            <select id="plinth-mode">
+              <option value="none" selected>Core-X Float</option>
+              <option value="plinth">Studio Plinth</option>
+            </select>
+          </label>
+        </section>
 
-          <div class="command-row" style="grid-template-columns: 1fr 1fr 1fr 48px;">
-            <button id="speak-stream" class="command-button">Stream</button>
-            <button id="speak-blob" class="command-button command-button--secondary">Blob</button>
-            <button id="btn-live-mic" class="command-button command-button--secondary command-button--live" title="Speak through microphone in real time">Live Mic</button>
-            <button id="stop" class="command-button command-button--stop" title="Stop playback">Stop</button>
+        <section class="facial-section">
+          <h2>Speech</h2>
+          <label class="facial-field">
+            <span>Speech prompt</span>
+            <textarea id="text" rows="3">[Happy] Hello, operator. [Thinking] Let’s try a short line with a different expression.</textarea>
+          </label>
+          <div id="prompt-tag-pills" class="head-options" role="group" aria-label="Insert emotion cue">
+            <button type="button" class="facial-command" data-tag="[Happy]">+ Happy</button>
+            <button type="button" class="facial-command" data-tag="[Surprised]">+ Surprise</button>
+            <button type="button" class="facial-command" data-tag="[Thinking]">+ Thinking</button>
+            <button type="button" class="facial-command" data-tag="[Angry]">+ Intense</button>
+            <button type="button" class="facial-command" data-tag="[Empathic]">+ Empathic</button>
+            <button type="button" class="facial-command" data-tag="[Excited]">+ Excited</button>
           </div>
-
+          <div class="facial-actions">
+            <button id="speak-stream" class="facial-command facial-command--primary" type="button" disabled>Stream speech</button>
+            <button id="speak-blob" class="facial-command" type="button" disabled>Full WAV</button>
+            <button id="btn-live-mic" class="facial-command" type="button" title="Speak through microphone in real time" disabled>Live Mic</button>
+            <button id="stop" class="facial-command" type="button">Stop</button>
+          </div>
           <div id="mic-meter-box" style="display: none;">
-            <div style="display: flex; justify-content: space-between; font-size: 9px; font-family: var(--font-mono); color: var(--muted);">
-              <span>MIC INPUT LEVEL</span>
-              <span id="mic-latency-val">&lt; 15ms</span>
-            </div>
-            <div class="vu-meter-wrap"><div id="mic-vu-bar" class="vu-meter-bar"></div></div>
+            <span class="head-meter-label">Microphone level</span>
+            <div class="head-meter"><div id="mic-vu-bar"></div></div>
           </div>
+          <div id="timeline-container" style="display: none;">
+            <span class="head-meter-label">Emotion timeline</span>
+            <div id="timeline-track" class="timeline-track"></div>
+          </div>
+          <details class="head-details">
+            <summary>Speech controls</summary>
+            <div class="head-details__fields">
+              <label class="facial-field">
+                <span>Lip articulation gain <b id="lip-gain-val">1.35x</b></span>
+                <input id="lip-gain" type="range" min="0.8" max="2.0" step="0.05" value="1.35" />
+              </label>
+              <label class="facial-field">
+                <span>Core-X Gateway</span>
+                <input id="service" value="http://127.0.0.1:8090" />
+              </label>
+              <div id="live-emotion-pills" class="head-options" role="group" aria-label="Override live emotion">
+                <button type="button" class="facial-command" aria-pressed="true" data-emotion="neutral">Neutral</button>
+                <button type="button" class="facial-command" aria-pressed="false" data-emotion="happy">Happy</button>
+                <button type="button" class="facial-command" aria-pressed="false" data-emotion="surprised">Surprise</button>
+                <button type="button" class="facial-command" aria-pressed="false" data-emotion="thinking">Thinking</button>
+                <button type="button" class="facial-command" aria-pressed="false" data-emotion="angry">Intense</button>
+                <button type="button" class="facial-command" aria-pressed="false" data-emotion="empathic">Empathic</button>
+                <button type="button" class="facial-command" aria-pressed="false" data-emotion="excited">Excited</button>
+              </div>
+            </div>
+          </details>
         </section>
 
-        <section class="control-panel__section metrics-grid" aria-label="Performance metrics">
-          <span>Active Emotion</span><b id="m-emotion">neutral</b>
-          <span>Lip Articulation</span><b id="m-articulation">1.35x (Active)</b>
-          <span>First audio</span><b id="m-ttfa">-</b>
-          <span>Request total</span><b id="m-total">-</b>
-          <span>Audio duration</span><b id="m-audio">-</b>
-          <span>Viseme events</span><b id="m-visemes">0</b>
-          <span>Player queue</span><b id="m-queue">0.0s</b>
+        <section class="facial-section">
+          <h2 id="neck-heading">Neck motion study</h2>
+          <fieldset id="neck-motion" class="head-neck" aria-labelledby="neck-heading" aria-describedby="neck-study-status" disabled>
+            <p id="neck-study-status" class="facial-panel__summary" role="status">Loading neck rig.</p>
+            <div class="head-neck__commands">
+              <button type="button" class="facial-command" data-neck-motion="turn">Turn</button>
+              <button type="button" class="facial-command" data-neck-motion="yes">Nod yes</button>
+              <button type="button" class="facial-command" data-neck-motion="no">Shake no</button>
+              <button type="button" class="facial-command" data-neck-motion="acknowledge">Acknowledge</button>
+              <button type="button" class="facial-command" data-neck-motion="consider">Consider</button>
+              <button type="button" class="facial-command" data-neck-motion="brighten">Brighten</button>
+            </div>
+            <label class="facial-field facial-field--checkbox"><span>Expressive speech gestures</span><input id="speech-gestures" type="checkbox" checked /></label>
+            <label class="facial-field facial-field--checkbox"><span>Follow pointer with eyes and head</span><input id="pointer-gaze" type="checkbox" /></label>
+          </fieldset>
         </section>
 
-        <section class="control-panel__section"><pre id="log" class="runtime-log"></pre></section>
-        <footer class="control-panel__footer">Assets from the shared Core-X head library</footer>
+        <section class="facial-section" aria-labelledby="metrics-heading">
+          <h2 id="metrics-heading">Performance</h2>
+          <dl class="facial-metrics">
+            <div class="facial-metric"><dt>Active emotion</dt><dd id="m-emotion">neutral</dd></div>
+            <div class="facial-metric"><dt>Lip articulation</dt><dd id="m-articulation">1.35x</dd></div>
+            <div class="facial-metric"><dt>First audio</dt><dd id="m-ttfa">—</dd></div>
+            <div class="facial-metric"><dt>Request total</dt><dd id="m-total">—</dd></div>
+            <div class="facial-metric"><dt>Audio duration</dt><dd id="m-audio">—</dd></div>
+            <div class="facial-metric"><dt>Viseme events</dt><dd id="m-visemes">0</dd></div>
+            <div class="facial-metric"><dt>Player queue</dt><dd id="m-queue">0.0s</dd></div>
+          </dl>
+          <details class="head-details">
+            <summary>Runtime log</summary>
+            <pre id="log" class="head-log"></pre>
+          </details>
+        </section>
       </aside>
     </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
+    <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script type="module" src="/src/corex-head.ts"></script>
   </body>
 </html>
