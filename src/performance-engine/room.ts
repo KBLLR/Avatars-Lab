@@ -76,6 +76,11 @@ interface CameraMotion {
   roll: number;
 }
 
+export interface SpeechArticulation {
+  tongue: number[];
+  eyes: Record<"left" | "right", { pitch: number; yaw: number }>;
+}
+
 interface ActorRuntime {
   definition: PerformanceActor;
   root: Group;
@@ -90,7 +95,9 @@ interface ActorRuntime {
   animationClips: Map<string, AnimationClip>;
   morphMeshes: Mesh[];
   expressionTargets: Map<string, number>;
-  eyeNodes: Array<{ node: Object3D; neutral: Quaternion }>;
+  eyeNodes: Array<{ node: Object3D; neutral: Quaternion; side: "left" | "right" }>;
+  speechEyes: SpeechArticulation["eyes"] | null;
+  tongueRig: { mesh: Mesh; indices: number[] } | null;
   headPoseTarget: { pitch: number; yaw: number; roll: number };
   headPoseCurrent: { pitch: number; yaw: number; roll: number };
   nextBlinkAt: number;
@@ -626,6 +633,12 @@ export class PerformanceRoom {
     }
     for (const eye of runtime.eyeNodes) {
       if (!eye.node.parent) continue;
+      const native = runtime.speechEyes?.[eye.side];
+      if (native) {
+        const gaze = new Quaternion().setFromEuler(new Euler(native.pitch, native.yaw, 0, "YXZ"));
+        eye.node.quaternion.copy(eye.neutral).multiply(gaze);
+        continue;
+      }
       const localCamera = eye.node.parent.worldToLocal(this.camera.position.clone());
       const direction = localCamera.sub(eye.node.position).normalize();
       const yaw = Math.max(-0.3, Math.min(0.3, Math.atan2(direction.x, Math.max(0.05, direction.z)))) * 0.18 + runtime.saccade.x;
@@ -870,6 +883,11 @@ export class PerformanceRoom {
         ? "studio-plinth"
         : "none",
     };
+    const tongue = definition.asset.id === "head:rosalia"
+      ? morphMeshes.find((mesh) => mesh.name === "rosalia_claire_tongue")
+      : undefined;
+    const tongueIndices = Array.from({ length: 10 }, (_, index) =>
+      tongue?.morphTargetDictionary?.[`claireTongue${index}`] ?? -1);
     const runtime: ActorRuntime = {
       definition,
       root,
@@ -884,10 +902,13 @@ export class PerformanceRoom {
       animationClips: new Map(),
       morphMeshes,
       expressionTargets: new Map(),
+      speechEyes: null,
+      tongueRig: tongue && tongueIndices.every((index) => index >= 0)
+        ? { mesh: tongue, indices: tongueIndices } : null,
       eyeNodes: definition.asset.kind === "head"
-        ? ["eyeball_left", "eyeball_right"].flatMap((name) => {
-            const node = model.getObjectByName(name);
-            return node ? [{ node, neutral: node.quaternion.clone() }] : [];
+        ? (["left", "right"] as const).flatMap((side) => {
+            const node = model.getObjectByName(`eyeball_${side}`);
+            return node ? [{ node, neutral: node.quaternion.clone(), side }] : [];
           })
         : [],
       headPoseTarget: { pitch: 0, yaw: 0, roll: 0 },
@@ -1213,6 +1234,33 @@ export class PerformanceRoom {
   resetExpression(actorId: string): void {
     const runtime = this.actors.get(actorId);
     runtime?.expressionTargets.clear();
+  }
+
+  setSpeechArticulation(actorId: string, pose: SpeechArticulation | null): void {
+    const actor = this.actors.get(actorId);
+    if (!actor || actor.definition.asset.id !== "head:rosalia") return;
+    actor.speechEyes = pose?.eyes ?? null;
+    const tongue = actor.tongueRig;
+    const influences = tongue?.mesh.morphTargetInfluences;
+    if (influences && tongue) {
+      tongue.indices.forEach((morph, index) => {
+        influences[morph] = Math.max(-1, Math.min(1, pose?.tongue[index] ?? 0));
+      });
+    }
+  }
+
+  speechArticulationSnapshot(actorId: string) {
+    const actor = this.actors.get(actorId);
+    if (!actor) return null;
+    const tongue = actor.tongueRig;
+    return {
+      drivenEyes: actor.speechEyes !== null,
+      eyes: Object.fromEntries(actor.eyeNodes.map(({ node, neutral, side }) => {
+        const local = new Euler().setFromQuaternion(neutral.clone().invert().multiply(node.quaternion), "YXZ");
+        return [side, { pitch: local.x, yaw: local.y }];
+      })),
+      tongue: tongue?.indices.map((index) => tongue.mesh.morphTargetInfluences?.[index] ?? 0) ?? [],
+    };
   }
 
   setHeadPose(actorId: string, pose: { pitch?: number; yaw?: number; roll?: number }): void {
