@@ -1,30 +1,34 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Audio2Face Lab / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
     <link rel="stylesheet" href="/src/styles/audio2face-workbench.css" />
   </head>
-  <body>
-    <main class="a2f-shell">
-      <section class="facial-stage" aria-label="Audio2Face portrait stage">
+  <body data-corex-shell data-avatar-labs-case-frame="audio2face">
+    <a class="lab-skip" href="#lab-main">Skip to Audio2Face Lab</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Audio2Face Lab</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="a2f-shell" tabindex="-1">
+      <section class="facial-stage" data-theme="vectra" aria-label="Audio2Face portrait stage">
         <div id="portraitStage" class="facial-stage__canvas"></div>
         <output id="stageStatus" class="facial-stage__status">Loading portrait</output>
         <span id="motionProvenance" class="facial-stage__provenance">Core-X head / Browser preview</span>
       </section>
 
-      <aside class="facial-panel">
-        <p class="facial-panel__summary">
-          Generate facial motion from audio and play it on a shared Core-X head.
-        </p>
+      <aside class="facial-panel" aria-label="Motion inspector" tabindex="0">
 
         <section class="facial-section">
           <h2>Performer</h2>
           <label class="facial-field">
             <span>Motion source</span>
-            <select id="motionSource" disabled>
+            <select id="motionSource" aria-describedby="motionDescription" disabled>
               <option value="browser">Browser preview</option>
               <option value="claire">NVIDIA Claire MLX</option>
             </select>
@@ -45,20 +49,20 @@
           <div class="facial-field">
             <span id="expressionPresetLabel">Expression preset</span>
             <div class="a2f-emotion-grid" role="group" aria-labelledby="expressionPresetLabel">
-              <button class="a2f-emotion-btn is-active" data-emotion="neutral" type="button">Neutral</button>
-              <button class="a2f-emotion-btn" data-emotion="happy" type="button">Happy</button>
-              <button class="a2f-emotion-btn" data-emotion="surprised" type="button">Surprise</button>
-              <button class="a2f-emotion-btn" data-emotion="angry" type="button">Intense</button>
-              <button class="a2f-emotion-btn" data-emotion="empathic" type="button">Empathic</button>
+              <button class="a2f-emotion-btn is-active" data-emotion="neutral" aria-pressed="true" type="button">Neutral</button>
+              <button class="a2f-emotion-btn" data-emotion="happy" aria-pressed="false" type="button">Happy</button>
+              <button class="a2f-emotion-btn" data-emotion="surprised" aria-pressed="false" type="button">Surprise</button>
+              <button class="a2f-emotion-btn" data-emotion="angry" aria-pressed="false" type="button">Intense</button>
+              <button class="a2f-emotion-btn" data-emotion="empathic" aria-pressed="false" type="button">Empathic</button>
             </div>
           </div>
           <label class="facial-field">
             <span>Intensity: <b id="emotionIntensityVal">0.75</b></span>
             <input id="emotionIntensity" type="range" min="0" max="1" step="0.05" value="0.75" />
           </label>
-          <label class="facial-field" style="grid-template-columns: 1fr auto; align-items: center;">
+          <label class="facial-field facial-field--checkbox">
             <span>Preview blinks and gaze</span>
-            <input id="eyeballToggle" type="checkbox" checked style="width: auto; min-height: auto;" />
+            <input id="eyeballToggle" type="checkbox" checked />
           </label>
         </section>
 
@@ -81,16 +85,16 @@
           </div>
           <div class="facial-actions">
             <button id="generateButton" class="facial-command facial-command--primary" type="button" disabled>
-              <i data-lucide="Cpu"></i><span id="generateLabel">Generate Preview</span>
+              <i aria-hidden="true" data-lucide="Cpu"></i><span id="generateLabel">Generate Preview</span>
             </button>
             <button id="playButton" class="facial-command" type="button" disabled>
-              <i data-lucide="Play"></i>Play
+              <i aria-hidden="true" data-lucide="Play"></i>Play
             </button>
             <button id="stopButton" class="facial-command facial-command--stop" type="button" disabled>
-              <i data-lucide="Square"></i>Stop
+              <i aria-hidden="true" data-lucide="Square"></i>Stop
             </button>
             <button id="resetButton" class="facial-command" type="button">
-              <i data-lucide="RotateCcw"></i>Reset
+              <i aria-hidden="true" data-lucide="RotateCcw"></i>Reset
             </button>
           </div>
         </section>
@@ -114,6 +118,7 @@
       </aside>
     </main>
 
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script type="module" src="/src/audio2face.ts"></script>
   </body>

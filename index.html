@@ -1,36 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#121315" />
     <title>Avatar Labs / Core-X</title>
   </head>
-  <body>
-    <main class="launcher-shell">
-      <header class="launcher-header">
-        <div class="wordmark"><span>Core-X</span> Avatar Labs</div>
-        <div class="telemetry-cluster">
-          <span id="renderer-state" class="telemetry">renderer: detecting</span>
-          <span id="gateway-state" class="telemetry service-state" data-state="checking">gateway: checking</span>
-        </div>
-      </header>
-
-      <section class="launcher-content" aria-labelledby="harness-heading">
-        <div class="launcher-subheader">
+  <body data-corex-shell>
+    <a class="lab-skip" href="#lab-main">Skip to harnesses</a>
+    <header class="lab-header">
+      <div class="lab-identity"><span>Core-X</span><strong class="wordmark">Avatar Labs</strong></div>
+      <div class="lab-header__actions">
+        <span id="gateway-state" class="lab-status" data-state="checking" role="status">Gateway checking</span>
+        <span id="renderer-state" class="lab-header__meta">Renderer checking</span>
+      </div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="lab-directory" tabindex="-1" aria-labelledby="harness-heading">
+      <div class="lab-directory__heading">
+        <div>
+          <p class="lab-eyebrow">Avatar Labs <span>·</span> AVARA</p>
           <h1 id="harness-heading">Harnesses</h1>
-          <span id="case-count" class="telemetry"></span>
         </div>
-        <div id="case-grid" class="case-grid"></div>
-      </section>
-
-      <footer class="launcher-footer">
-        <span>Orchestrator · AVARA</span>
-        <nav class="footer-links" aria-label="Avatar Labs links">
-          <a href="/info.html">Info</a>
-          <a href="/settings.html">Settings</a>
-        </nav>
-      </footer>
+        <span id="case-count" class="lab-count"></span>
+      </div>
+      <div id="case-grid" class="lab-directory__columns"></div>
     </main>
     <script type="module" src="/src/launcher.ts"></script>
   </body>
