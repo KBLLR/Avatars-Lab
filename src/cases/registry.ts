@@ -12,6 +12,11 @@ export interface AvatarLabCase {
   services: string[];
 }
 
+export const AVATAR_LAB_GALLERIES = [
+  { caseId: "musetalk", href: "/talking-portrait.html", title: "Talking Portrait Gallery" },
+  { caseId: "mocap-lab", href: "/gallery.html", title: "Rigged Character Gallery" },
+] as const;
+
 export const AVATAR_LAB_CASES: AvatarLabCase[] = [
   {
     id: "engine-lab",

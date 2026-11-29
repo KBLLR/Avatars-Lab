@@ -127,7 +127,7 @@ body[data-corex-shell] {
 }
 .lab-rail__link svg { width: 21px; height: 21px; }
 .lab-rail__link:hover { color: var(--fg1); border-color: var(--border); }
-.lab-rail__link[aria-current="page"] {
+.lab-rail__link:is([aria-current="page"], [aria-current="location"]) {
   color: var(--fg1);
   background: var(--mat-6-fill);
   border-left: 3px solid var(--accent);

@@ -29,10 +29,12 @@ if (document.querySelector("#reviewBody")) {
     const label = document.createElement("label");
     const select = document.createElement("select");
     select.setAttribute("aria-label", criterion);
-    label.textContent = criterion;
+    label.className = "facial-field";
+    const name = document.createElement("span");
+    name.textContent = criterion;
     select.add(new Option("Unscored", ""));
     for (let score = 1; score <= 5; score++) select.add(new Option(String(score)));
-    label.append(select);
+    label.append(name, select);
     scores.append(label);
     return select;
   });
@@ -88,6 +90,7 @@ if (document.querySelector("#reviewBody")) {
       cast.addEventListener("change", show);
       show();
       body.hidden = false;
+      reviewStatus.hidden = true;
     } catch {
       reviewStatus.textContent = "The local portrait review media is unavailable.";
     }

@@ -1,55 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Talking Portrait Gallery / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
-    <style>
-      .portrait-review {
-        box-sizing: border-box;
-        max-width: 75rem;
-        margin: auto;
-        padding: clamp(1rem, 3vw, 2rem);
-        overflow-y: auto;
-      }
-      .portrait-clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
-      .portrait-clips figure { margin: 0; }
-      .portrait-clips video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #111; }
-      .portrait-clips figcaption { margin-bottom: .5rem; }
-      .portrait-gallery { margin-bottom: 3rem; }
-      .portrait-gallery select { font: inherit; margin: .5rem 0; }
-      .portrait-gallery fieldset { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
-      .portrait-gallery fieldset label { display: grid; }
-      .portrait-pair { margin-block: 1rem 2rem; }
-      .portrait-clips p:empty { display: none; }
-    </style>
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/portrait-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-galleries.css" />
   </head>
-  <body>
-    <main class="portrait-review">
-      <h1>Talking Portrait Gallery</h1>
-      <section class="portrait-gallery" aria-labelledby="reviewTitle">
-        <h2 id="reviewTitle">Review talking portraits</h2>
-        <p id="reviewStatus" role="status"></p>
-        <div id="reviewBody" hidden>
-          <label for="reviewCast">Proposed cast</label>
-          <select id="reviewCast"></select>
-          <p id="reviewSentence"></p>
-          <div class="portrait-clips">
-            <figure>
-              <figcaption>Silent driving clip</figcaption>
-              <video id="reviewDriver" aria-label="Review driving clip" controls playsinline preload="metadata"></video>
-              <p role="status"></p>
-            </figure>
-            <figure>
-              <figcaption>MuseTalk FP16 render</figcaption>
-              <video id="reviewRender" aria-label="Review talking render" controls playsinline preload="metadata"></video>
-              <p role="status"></p>
-            </figure>
+  <body data-corex-shell data-avatar-labs-case-frame="talking-portrait">
+    <a class="lab-skip" href="#lab-main">Skip to Talking Portrait Gallery</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a data-lab-parent href="/musetalk.html" aria-label="Back to MuseTalk MLX">MuseTalk MLX</a><h1>Talking Portrait Gallery</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="lab-gallery lab-gallery--portraits" tabindex="-1">
+      <p id="reviewStatus" class="gallery-message" role="status">Loading local portrait review…</p>
+      <div id="reviewBody" class="portrait-review" hidden>
+        <section class="gallery-pane portrait-review__media" aria-labelledby="reviewTitle" tabindex="0">
+          <div class="portrait-review__group">
+            <h2 id="reviewTitle">Driver and render</h2>
+            <div class="portrait-clips">
+              <figure>
+                <figcaption>Silent driving clip</figcaption>
+                <video id="reviewDriver" aria-label="Review driving clip" controls playsinline preload="metadata"></video>
+                <p role="status"></p>
+              </figure>
+              <figure>
+                <figcaption>MuseTalk FP16 render</figcaption>
+                <video id="reviewRender" aria-label="Review talking render" controls playsinline preload="metadata"></video>
+                <p role="status"></p>
+              </figure>
+            </div>
           </div>
-          <section id="matchedPair" class="portrait-pair" aria-labelledby="pairTitle" hidden>
-            <h3 id="pairTitle">Matched comparison</h3>
-            <p id="pairNotes"></p>
+          <section id="matchedPair" class="portrait-review__group" aria-labelledby="pairTitle" hidden>
+            <h2 id="pairTitle">Matched comparison</h2>
+            <p id="pairNotes" class="gallery-copy"></p>
             <div class="portrait-clips">
               <figure>
                 <figcaption>Control render</figcaption>
@@ -63,13 +51,23 @@
               </figure>
             </div>
           </section>
-          <p>Score from 1 to 5. For visible flaws, 5 means few or no distracting flaws. Scores stay in this browser.</p>
-          <fieldset id="reviewScores">
-            <legend>Review scores</legend>
-          </fieldset>
-        </div>
-      </section>
+        </section>
+        <aside class="gallery-pane facial-panel portrait-review__controls" aria-label="Review inspector" tabindex="0">
+          <section class="facial-section">
+            <h2>Portrait</h2>
+            <label class="facial-field"><span>Proposed cast</span><select id="reviewCast"></select></label>
+            <p id="reviewSentence" class="portrait-review__sentence"></p>
+          </section>
+          <section class="facial-section">
+            <fieldset id="reviewScores" aria-describedby="scoreHelp">
+              <legend>Review scores</legend>
+            </fieldset>
+            <p id="scoreHelp" class="gallery-copy">Score from 1 to 5. For visible flaws, 5 means few or no distracting flaws. Scores stay in this browser.</p>
+          </section>
+        </aside>
+      </div>
     </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script type="module" src="/src/talking-portrait.ts"></script>
   </body>
