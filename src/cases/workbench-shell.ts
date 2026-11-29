@@ -34,6 +34,7 @@ identity.innerHTML = `
   <strong>${currentCase?.title || currentGallery?.title || document.title}</strong>
 `;
 
+let galleryLink: HTMLAnchorElement | undefined;
 if (gallery || parentCase) {
   const link = document.createElement("a");
   link.className = "case-workbench-bar__gallery-link";
@@ -41,7 +42,12 @@ if (gallery || parentCase) {
   link.title = gallery ? `Open ${gallery.title}` : `Back to ${parentCase!.title}`;
   link.setAttribute("aria-label", link.title);
   link.appendChild(createElement(gallery ? Images : Grid3X3, { width: 16, height: 16 }));
-  identity.appendChild(link);
+  if (gallery && labHeaderActions) {
+    galleryLink = link;
+    link.classList.add("case-workbench-bar__vault-btn");
+  } else {
+    identity.appendChild(link);
+  }
 }
 
 const routePicker = document.createElement("label");
@@ -85,6 +91,7 @@ runtime.innerHTML = `
 if (labHeaderActions) {
   vaultBtn.setAttribute("aria-controls", "caseVaultDrawer");
   vaultBtn.setAttribute("aria-expanded", "false");
+  if (galleryLink) labHeaderActions.append(galleryLink);
   labHeaderActions.append(vaultBtn);
 } else {
   bar.append(launcherLink, identity, routePicker, vaultBtn, runtime);
