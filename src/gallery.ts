@@ -510,7 +510,8 @@ playClipBtn.addEventListener("click", () => {
 
 window.addEventListener(COREX_SELECT_CHARACTER_EVENT, (ev) => {
   const detail = (ev as CustomEvent<RiggingPortalCharacter>).detail;
-  if (!detail?.id) return;
+  // inspectEntry publishes the current selection synchronously. Ignore its echo.
+  if (!detail?.id || detail.id === selectedId) return;
   const match = allEntries.find((item) => item.id === detail.id);
   if (match) void inspectEntry(match);
 });
