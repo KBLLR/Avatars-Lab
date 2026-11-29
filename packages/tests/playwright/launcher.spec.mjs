@@ -54,3 +54,37 @@ test("review galleries open from their parent cases", async ({ page }) => {
   await page.getByRole("link", { name: "Back to Mocap Lab" }).click();
   await expect(page).toHaveURL(/\/mocap-lab\.html$/);
 });
+
+test("Portal previews load once when selected in the gallery or Rigging Vault", async ({ page }) => {
+  const characters = ["portal-one", "portal-two"].map((id) => ({
+    id,
+    title: id,
+    modelUrl: `/test-models/${id}.gltf`,
+  }));
+  const modelRequests = [];
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/avatars/runtime-manifest.json", (route) => route.fulfill({ json: { avatars: [] } }));
+  await page.route("**/api/rigging-portal/ops/dashboard.json", (route) => route.fulfill({ json: { characters } }));
+  await page.route("**/api/rigging-portal/api/motion-evidence/actionforge-playable/character-bindings.json",
+    (route) => route.fulfill({ json: { characters: {} } }));
+  await page.route("**/api/motion/v1/motion/targets", (route) => route.fulfill({ json: { targets: [] } }));
+  await page.route("**/api/rigging-portal/test-models/*.gltf", (route) => {
+    modelRequests.push(new URL(route.request().url()).pathname.split("/").pop());
+    return route.fulfill({ json: { asset: { version: "2.0" }, scene: 0, scenes: [{}] } });
+  });
+
+  await page.goto("/gallery.html");
+  await expect(page.locator("#runtimeBadge")).toHaveText("STATIC MESH", { timeout: 6000 });
+  await page.getByRole("button", { name: "Rigging Portal Armatures" }).click();
+  await page.locator('[data-avatar-id="portal-two"]').click();
+  await expect(page.locator("#inspectorTitle")).toHaveText("portal-two");
+  await expect(page.locator("#runtimeBadge")).toHaveText("STATIC MESH");
+
+  await page.getByRole("button", { name: "Rigging Vault" }).click();
+  await page.locator('[data-vault-select="portal-one"]').click();
+  await expect(page.locator("#inspectorTitle")).toHaveText("portal-one");
+  await expect(page.locator("#runtimeBadge")).toHaveText("STATIC MESH");
+  expect(modelRequests).toEqual(["portal-one.gltf", "portal-two.gltf", "portal-one.gltf"]);
+  expect(errors).toEqual([]);
+});
