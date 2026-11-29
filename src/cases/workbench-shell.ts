@@ -1,5 +1,5 @@
 import { ChevronDown, Grid3X3, Images, Users, X, createElement } from "lucide";
-import { AVATAR_LAB_CASES } from "./registry";
+import { AVATAR_LAB_CASES, AVATAR_LAB_GALLERIES } from "./registry";
 import {
   fetchRiggingPortalCharacters,
   saveSelectedRiggingCharacter,
@@ -8,12 +8,8 @@ import {
 
 const currentPath = window.location.pathname.replace(/\/$/, "") || "/";
 const currentCase = AVATAR_LAB_CASES.find((item) => item.href === currentPath);
-const galleries = [
-  { caseId: "musetalk", href: "/talking-portrait.html", title: "Talking Portrait Gallery" },
-  { caseId: "mocap-lab", href: "/gallery.html", title: "Rigged Character Gallery" },
-];
-const currentGallery = galleries.find((item) => item.href === currentPath);
-const gallery = galleries.find((item) => item.caseId === currentCase?.id);
+const currentGallery = AVATAR_LAB_GALLERIES.find((item) => item.href === currentPath);
+const gallery = AVATAR_LAB_GALLERIES.find((item) => item.caseId === currentCase?.id);
 const parentCase = AVATAR_LAB_CASES.find((item) => item.id === currentGallery?.caseId);
 
 const labHeaderActions = document.getElementById("lab-header-actions");

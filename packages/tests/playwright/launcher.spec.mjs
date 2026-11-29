@@ -41,9 +41,16 @@ test("review galleries open from their parent cases", async ({ page }) => {
   await page.locator('[data-case-id="musetalk"]').click();
   await page.getByRole("link", { name: "Open Talking Portrait Gallery" }).click();
   await expect(page).toHaveURL(/\/talking-portrait\.html$/);
+  await expect(page.getByRole("navigation", { name: "Avatar Labs navigation" })
+    .getByRole("link", { name: "MuseTalk MLX", exact: true })).toHaveAttribute("aria-current", "location");
   await expect(page.getByRole("link", { name: "Back to MuseTalk MLX" })).toBeVisible();
   await page.getByRole("link", { name: "Back to MuseTalk MLX" }).click();
   await expect(page).toHaveURL(/\/musetalk\.html$/);
   await page.goto("/mocap-lab.html");
-  await expect(page.getByRole("link", { name: "Open Rigged Character Gallery" })).toHaveAttribute("href", "/gallery.html");
+  await page.getByRole("link", { name: "Open Rigged Character Gallery" }).click();
+  await expect(page).toHaveURL(/\/gallery\.html$/);
+  await expect(page.getByRole("navigation", { name: "Avatar Labs navigation" })
+    .getByRole("link", { name: "Mocap Lab", exact: true })).toHaveAttribute("aria-current", "location");
+  await page.getByRole("link", { name: "Back to Mocap Lab" }).click();
+  await expect(page).toHaveURL(/\/mocap-lab\.html$/);
 });

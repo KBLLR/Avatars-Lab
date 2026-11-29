@@ -241,10 +241,12 @@ function formatMb(bytes?: number) {
 function renderGrid() {
   const visible = allEntries.filter(matchesFilter);
   if (visible.length === 0) {
-    galGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--workbench-muted);font-family:var(--workbench-mono);font-size:11px;">No characters match the active armature filter.</p>`;
+    galGrid.innerHTML = `<p class="gallery-copy gal-empty">No characters match the active armature filter.</p>`;
     return;
   }
 
+  const focusedCard = document.activeElement instanceof HTMLButtonElement && galGrid.contains(document.activeElement)
+    ? document.activeElement.dataset.avatarId : undefined;
   galGrid.innerHTML = visible
     .map((item) => {
       const selected = item.id === selectedId;
@@ -270,7 +272,7 @@ function renderGrid() {
             : `BODY · ${item.body || "?"}`;
 
       return `
-        <button type="button" class="gal-card ${selected ? "is-selected" : ""}" data-avatar-id="${item.id}">
+        <button type="button" class="gal-card ${selected ? "is-selected" : ""}" aria-pressed="${selected}" data-avatar-id="${item.id}">
           <div class="gal-card__top">
             <span class="gal-card__kind">${kindLabel}</span>
             <span class="gal-pill ${pillClass}">${pillText}</span>
@@ -290,6 +292,9 @@ function renderGrid() {
       `;
     })
     .join("");
+  if (focusedCard) {
+    galGrid.querySelector<HTMLButtonElement>(`[data-avatar-id="${CSS.escape(focusedCard)}"]`)?.focus({ preventScroll: true });
+  }
 }
 
 function renderActionLinks(item: ManifestAvatar) {
@@ -471,6 +476,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-filter]"))
     activeFilter = (btn.dataset.filter as GalleryFilterMode) || "all";
     for (const candidate of document.querySelectorAll<HTMLButtonElement>("[data-filter]")) {
       candidate.classList.toggle("is-active", candidate === btn);
+      candidate.setAttribute("aria-pressed", String(candidate === btn));
     }
     renderGrid();
   });
@@ -485,6 +491,7 @@ toggleSkeletonBtn.addEventListener("click", () => {
   showSkeleton = !showSkeleton;
   if (skeletonHelper) skeletonHelper.visible = showSkeleton;
   toggleSkeletonBtn.classList.toggle("is-active", showSkeleton);
+  toggleSkeletonBtn.setAttribute("aria-pressed", String(showSkeleton));
   toggleSkeletonBtn.textContent = showSkeleton ? "Bones ON" : "Bones OFF";
 });
 
@@ -492,6 +499,7 @@ toggleMeshBtn.addEventListener("click", () => {
   showWireframe = !showWireframe;
   applyMeshWireframe(showWireframe);
   toggleMeshBtn.classList.toggle("is-active", showWireframe);
+  toggleMeshBtn.setAttribute("aria-pressed", String(showWireframe));
 });
 
 playClipBtn.addEventListener("click", () => {
@@ -571,7 +579,9 @@ async function init() {
 
     allEntries = [...portalEntries, ...bodies, ...heads];
     updateStats((payload.unavailable || []).length);
-    galStatusBadge.textContent = `${portalEntries.length} PORTAL · ${bodies.length} LOCAL · ${heads.length} HEADS`;
+    const portalStatus = portalData.online ? `${portalEntries.length} portal` : "Portal offline";
+    galStatusBadge.textContent = `${bodies.length} local · ${heads.length} heads · ${portalStatus}`;
+    if (!portalData.online) galStatusBadge.className = "gal-pill gal-pill--warn";
     renderGrid();
     if (allEntries[0]) void inspectEntry(allEntries[0]);
   } catch (error) {
