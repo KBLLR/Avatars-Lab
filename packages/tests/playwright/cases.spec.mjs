@@ -18,13 +18,17 @@ const avatarRoutes = [
   { path: "/multi-modal.html" },
 ];
 
-test("all legacy cases expose the shared workbench shell", async ({ browser }) => {
+test("all workbench cases expose case navigation", async ({ browser }) => {
   for (const path of workbenchRoutes) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route("**/avatars/*.glb", (route) => route.abort());
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".case-workbench-bar")).toBeVisible();
-    await expect(page.locator(".case-workbench-bar__picker select")).toHaveValue(path);
+    if (await page.locator("body[data-corex-shell]").count()) {
+      await expect(page.locator("#lab-rail [aria-current=page]")).toHaveAttribute("href", path);
+    } else {
+      await expect(page.locator(".case-workbench-bar")).toBeVisible();
+      await expect(page.locator(".case-workbench-bar__picker select")).toHaveValue(path);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
     await page.close();
   }
@@ -218,9 +222,78 @@ test("workbench cases remain contained on mobile", async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.route("**/avatars/*.glb", (route) => route.abort());
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".case-workbench-bar")).toBeVisible();
+    await expect(page.locator(".case-workbench-bar, .lab-header")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(844);
     await page.close();
   }
+});
+
+test("Gesture Library previews canonical motions and restores a saved clip", async ({ page, baseURL }) => {
+  const motions = [];
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("response", (response) => {
+    if (response.url().endsWith(".fbx")) motions.push({ url: new URL(response.url()).pathname, status: response.status() });
+  });
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+  });
+  await page.goto("/gestures-lab.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#status")).toHaveText("Ready", { timeout: 45_000 });
+  const canvas = page.locator("#avatar canvas");
+  await expect(canvas).toBeVisible();
+  expect(await canvas.evaluate((el) => !!el.getContext("webgl2"))).toBe(true);
+
+  await page.getByText("Motion catalog", { exact: true }).click();
+  const animation = page.getByRole("combobox", { name: "Animation", exact: true });
+  const choice = animation.locator("option").filter({ hasText: "Idle Standing Arguing / Mixamo" });
+  const id = await choice.getAttribute("value");
+  await animation.selectOption(id);
+  await page.getByRole("button", { name: "Play animation" }).click();
+  await expect(page.locator("#status")).toHaveText("Playing: Idle Standing Arguing");
+  await expect(page.getByRole("combobox", { name: "Framing" })).toHaveValue("full");
+  expect(motions).toContainEqual({ url: "/performance-assets/animations/idle_mixamo_standing_arguing_01.fbx", status: 200 });
+  await page.getByRole("button", { name: "Stop animation" }).click();
+  await expect(page.locator("#status")).toHaveText("Animation stopped");
+
+  await page.getByLabel("Clip name").fill("QA gesture");
+  await page.getByLabel("Duration (ms)").fill("450");
+  await page.getByLabel("Gesture preset").selectOption("thumbup");
+  await page.getByLabel("Expression preset").selectOption({ label: "Warm smile" });
+  await page.getByRole("button", { name: "greeting", exact: true }).click();
+  await page.getByRole("button", { name: "Preview clip" }).click();
+  await expect(page.locator("#status")).toHaveText("Preview complete");
+  await page.getByRole("button", { name: "Save clip" }).click();
+  await expect(page.locator("#status")).toHaveText("Saved: QA gesture");
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("Saved clips", { exact: true }).click();
+  await page.getByRole("button", { name: /QA gesture/ }).click();
+  await expect(page.getByLabel("Clip name")).toHaveValue("QA gesture");
+  await expect(page.getByLabel("Expression preset")).toHaveValue("😊");
+  await expect(page.getByRole("button", { name: "greeting", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByText("ARKit morph controls", { exact: true }).click();
+  const jaw = page.getByRole("slider", { name: "jawOpen", exact: true });
+  await jaw.press("End");
+  await expect(jaw).toHaveValue("1");
+  await page.getByRole("button", { name: "Reset morphs" }).click();
+  await expect(jaw).toHaveValue("0");
+  await page.locator("#importFile").setInputFiles({
+    name: "invalid.json", mimeType: "application/json", buffer: Buffer.from('{"version":"1.0","clips":[null]}'),
+  });
+  await expect(page.locator("#status")).toHaveText("Invalid gesture library.");
+  await expect(page.getByRole("button", { name: /QA gesture/ })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("Gesture Library reports a missing motion catalog and leaves clip authoring available", async ({ page }) => {
+  await page.route("**/performance-assets/catalog.json", (route) => route.fulfill({ status: 503, body: "offline" }));
+  await page.goto("/gestures-lab.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#status")).toHaveText("Ready", { timeout: 45_000 });
+  await page.getByText("Motion catalog", { exact: true }).click();
+  await expect(page.locator("#animationStatus")).toHaveText("Local motion catalog unavailable or empty.");
+  await expect(page.getByRole("button", { name: "Play animation" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Preview clip" })).toBeEnabled();
 });

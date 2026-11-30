@@ -1,538 +1,94 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Avatar Labs - Gesture Library</title>
+    <title>Gesture Library / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
-    <style>
-      :root {
-        --bg: #121315;
-        --fg: #f0f2f5;
-        --muted: #9aa0a6;
-        --border: rgba(255, 255, 255, 0.12);
-        --surface: rgba(22, 24, 28, 0.94);
-        --hover: rgba(255, 255, 255, 0.08);
-        --accent: #60a5fa;
-        --accent-2: #34d399;
-      }
-
-      * { box-sizing: border-box; }
-
-      body {
-        margin: 0;
-        height: 100vh;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-        color: var(--fg);
-        background: var(--bg);
-        overflow: hidden;
-        -webkit-font-smoothing: antialiased;
-      }
-
-      #app {
-        display: grid;
-        grid-template-columns: 1fr 380px;
-        height: 100vh;
-        padding: 16px;
-        gap: 16px;
-      }
-
-      .preview-column {
-        display: flex;
-        flex-direction: column;
-        gap: 0;
-        min-height: 0;
-      }
-
-      .lab-hero {
-        padding: 8px 4px 8px;
-        background: transparent;
-        flex-shrink: 0;
-      }
-
-      .lab-hero .eyebrow {
-        display: block;
-        font-size: 10px;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        color: var(--accent);
-        margin-bottom: 4px;
-      }
-
-      .lab-hero .hero-title {
-        font-size: 22px;
-        font-weight: 600;
-        color: var(--fg);
-        margin: 0;
-        line-height: 1.1;
-      }
-
-      .lab-hero .hero-desc {
-        font-size: 12px;
-        color: var(--muted);
-        margin: 4px 0 0;
-      }
-
-      #preview {
-        position: relative;
-        border-radius: 0;
-        border: 1px dashed var(--border);
-        background: radial-gradient(circle at 50% 35%, #1c1e22 0%, #101113 100%);
-        overflow: hidden;
-        min-height: 0;
-        flex: 1;
-      }
-
-      #avatar {
-        position: absolute;
-        inset: 0;
-      }
-
-      #sidebar {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        overflow-y: auto;
-        min-height: 0;
-        padding-right: 4px;
-      }
-
-      /* Scrollbar styling */
-      #sidebar::-webkit-scrollbar {
-        width: 6px;
-      }
-
-      #sidebar::-webkit-scrollbar-track {
-        background: transparent;
-      }
-
-      #sidebar::-webkit-scrollbar-thumb {
-        background: var(--border);
-        border-radius: 3px;
-      }
-
-      #sidebar::-webkit-scrollbar-thumb:hover {
-        background: var(--muted);
-      }
-
-      /* Card styles with collapsible support */
-      .card {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 16px;
-        flex-shrink: 0;
-      }
-
-      .card-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        cursor: pointer;
-        margin: -16px -16px 0;
-        padding: 12px 16px;
-        border-radius: 8px 8px 0 0;
-        transition: background 0.15s;
-        user-select: none;
-      }
-
-      .card-header:hover {
-        background: var(--hover);
-      }
-
-      .card-title {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        color: var(--muted);
-        margin: 0;
-      }
-
-      .card-toggle {
-        width: 20px;
-        height: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--muted);
-        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        font-size: 10px;
-      }
-
-      .card.collapsed .card-toggle {
-        transform: rotate(-90deg);
-      }
-
-      .card-body {
-        display: grid;
-        gap: 12px;
-        transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-                    opacity 0.2s ease;
-        grid-template-rows: 1fr;
-        margin-top: 12px;
-      }
-
-      .card.collapsed .card-body {
-        grid-template-rows: 0fr;
-        opacity: 0;
-        pointer-events: none;
-        margin-top: 0;
-      }
-
-      .card-body-inner {
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .card-body-scroll {
-        max-height: 180px;
-        overflow-y: auto;
-        margin: 0 -4px;
-        padding: 0 4px;
-      }
-
-      .card-body-scroll::-webkit-scrollbar {
-        width: 4px;
-      }
-
-      .card-body-scroll::-webkit-scrollbar-track {
-        background: transparent;
-      }
-
-      .card-body-scroll::-webkit-scrollbar-thumb {
-        background: var(--border);
-        border-radius: 2px;
-      }
-
-      label {
-        display: block;
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        color: var(--muted);
-        margin-bottom: 6px;
-      }
-
-      input[type="text"], textarea, select {
-        width: 100%;
-        padding: 8px 12px;
-        font-size: 13px;
-        background: var(--bg);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        color: var(--fg);
-      }
-
-      textarea {
-        resize: vertical;
-        min-height: 60px;
-      }
-
-      input[type="range"] {
-        width: 100%;
-      }
-
-      button {
-        padding: 8px 16px;
-        font-size: 13px;
-        font-weight: 500;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--surface);
-        color: var(--fg);
-        cursor: pointer;
-        transition: background 0.15s;
-      }
-
-      button:hover {
-        background: var(--hover);
-      }
-
-      button.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #000;
-      }
-
-      button.primary:hover {
-        opacity: 0.9;
-      }
-
-      .row {
-        display: flex;
-        gap: 8px;
-      }
-
-      .row > * {
-        flex: 1;
-      }
-
-      .gesture-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-      }
-
-      .gesture-btn {
-        padding: 10px 4px;
-        font-size: 11px;
-        text-align: center;
-        border-radius: 4px;
-      }
-
-      .gesture-btn.active {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #000;
-      }
-
-      .emoji-grid {
-        display: grid;
-        grid-template-columns: repeat(8, 1fr);
-        gap: 4px;
-      }
-
-      .emoji-btn {
-        padding: 8px;
-        font-size: 18px;
-        border-radius: 4px;
-        text-align: center;
-      }
-
-      .emoji-btn.active {
-        background: var(--accent);
-        border-color: var(--accent);
-      }
-
-      .tag-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
-      .tag {
-        padding: 4px 10px;
-        font-size: 11px;
-        background: var(--bg);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        cursor: pointer;
-      }
-
-      .tag.active {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #000;
-      }
-
-      .library-item {
-        padding: 10px 12px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        margin-bottom: 8px;
-        cursor: pointer;
-        transition: background 0.15s;
-      }
-
-      .library-item:hover {
-        background: var(--hover);
-      }
-
-      .library-item.active {
-        border-color: var(--accent);
-      }
-
-      .library-item-name {
-        font-weight: 500;
-        margin-bottom: 4px;
-      }
-
-      .library-item-tags {
-        font-size: 11px;
-        color: var(--muted);
-      }
-
-      #status {
-        position: fixed;
-        bottom: 20px;
-        left: 20px;
-        padding: 8px 16px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        font-size: 12px;
-        color: var(--muted);
-        z-index: 100;
-      }
-
-      .slider-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .slider-row label {
-        flex: 0 0 100px;
-        margin: 0;
-      }
-
-      .slider-row input[type="range"] {
-        flex: 1;
-        margin: 0;
-      }
-
-      .slider-row .val {
-        flex: 0 0 40px;
-        font-size: 11px;
-        color: var(--muted);
-        text-align: right;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/portrait-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/gesture-workbench.css" />
   </head>
-  <body>
-    <div id="app">
-      <div class="preview-column">
-        <div class="lab-hero">
-          <span class="eyebrow">Avatar Labs</span>
-          <h2 class="hero-title">Gestures Lab</h2>
-          <p class="hero-desc" id="heroDesc">Author gesture clips with poses, emojis, and morph targets.</p>
-        </div>
-        <div id="preview">
-          <div id="avatar"></div>
-        </div>
-      </div>
-
-      <div id="sidebar">
-        <!-- Avatar Card -->
-        <div class="card" id="cardAvatar">
-          <div class="card-header" onclick="this.parentElement.classList.toggle('collapsed')">
-            <span class="card-title">Preview Avatar</span>
-            <span class="card-toggle">▼</span>
+  <body data-corex-shell data-avatar-labs-case-frame="gestures-lab">
+    <a class="lab-skip" href="#lab-main">Skip to Gesture Library</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Gesture Library</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="portrait-workbench" tabindex="-1">
+      <section class="facial-stage" data-theme="vectra" aria-label="Gesture playback stage">
+        <div id="avatar" class="facial-stage__canvas"></div>
+        <output id="status" class="facial-stage__status">Preparing performer</output>
+        <span class="facial-stage__provenance">TalkingHead / WebGL2</span>
+      </section>
+      <aside class="facial-panel" aria-label="Gesture Library inspector" tabindex="0">
+        <section class="facial-section">
+          <h2>Performer</h2>
+          <div class="gesture-fields">
+            <label class="facial-field"><span>Avatar</span><select id="avatarSelect" disabled></select></label>
+            <label class="facial-field"><span>Framing</span><select id="framingSelect" disabled>
+              <option value="head">Portrait</option><option value="full">Full body</option>
+            </select></label>
           </div>
-          <div class="card-body">
-            <div class="card-body-inner">
-              <div>
-                <label>Avatar</label>
-                <select id="avatarSelect"></select>
-              </div>
+        </section>
+        <details class="gesture-section" open>
+          <summary>Clip editor</summary>
+          <div class="gesture-section__body">
+            <label class="facial-field"><span>Clip name</span><input id="clipName" type="text" /></label>
+            <label class="facial-field"><span>Description</span><textarea id="clipDescription" rows="2"></textarea></label>
+            <div class="gesture-fields">
+              <label class="facial-field"><span>Duration (ms)</span><input id="clipDuration" type="number" min="1" step="1" value="2000" /></label>
+              <label class="facial-field"><span>Mood</span><select id="moodSelect">
+                <option value="">None</option><option value="neutral">Neutral</option><option value="happy">Happy</option>
+                <option value="sad">Sad</option><option value="angry">Angry</option><option value="fear">Fear</option><option value="love">Love</option>
+              </select></label>
+            </div>
+            <div class="gesture-fields">
+              <label class="facial-field"><span>Gesture preset</span><select id="gestureSelect"></select></label>
+              <label class="facial-field"><span>Expression preset</span><select id="expressionSelect"></select></label>
+            </div>
+            <fieldset class="gesture-tags"><legend>Tags</legend><div class="gesture-chip-list" id="tagList"></div></fieldset>
+            <div class="facial-actions gesture-actions">
+              <button id="previewBtn" class="facial-command facial-command--primary" type="button" disabled>Preview clip</button>
+              <button id="saveBtn" class="facial-command" type="button" disabled>Save clip</button>
+              <button id="newClipBtn" class="facial-command" type="button" disabled>New clip</button>
             </div>
           </div>
-        </div>
-
-        <!-- Clip Editor Card -->
-        <div class="card" id="cardEditor">
-          <div class="card-header" onclick="this.parentElement.classList.toggle('collapsed')">
-            <span class="card-title">Clip Editor</span>
-            <span class="card-toggle">▼</span>
-          </div>
-          <div class="card-body">
-            <div class="card-body-inner">
-              <div>
-                <label>Clip Name</label>
-                <input type="text" id="clipName" placeholder="e.g. Friendly Wave" />
-              </div>
-
-              <div>
-                <label>Description</label>
-                <textarea id="clipDescription" rows="2" placeholder="What does this gesture convey?"></textarea>
-              </div>
-
-              <div>
-                <label>Duration (ms)</label>
-                <input type="text" id="clipDuration" value="2000" />
-              </div>
-
-              <div>
-                <label>Gesture (built-in)</label>
-                <div class="gesture-grid" id="gestureGrid"></div>
-              </div>
-
-              <div>
-                <label>Emoji Expression</label>
-                <div class="emoji-grid" id="emojiGrid"></div>
-              </div>
-
-              <div>
-                <label>Mood</label>
-                <select id="moodSelect">
-                  <option value="">None</option>
-                  <option value="neutral">Neutral</option>
-                  <option value="happy">Happy</option>
-                  <option value="sad">Sad</option>
-                  <option value="angry">Angry</option>
-                  <option value="fear">Fear</option>
-                  <option value="love">Love</option>
-                </select>
-              </div>
-
-              <div>
-                <label>Tags</label>
-                <div class="tag-list" id="tagList"></div>
-              </div>
-
-              <div class="row">
-                <button id="previewBtn" class="primary">Preview</button>
-                <button id="saveBtn">Save Clip</button>
-              </div>
+        </details>
+        <details class="gesture-section">
+          <summary>Motion catalog</summary>
+          <div class="gesture-section__body">
+            <label class="facial-field"><span>Animation</span><select id="animationSelect" disabled></select></label>
+            <p id="animationStatus" class="facial-panel__summary">Checking local motion assets</p>
+            <div class="facial-actions gesture-actions">
+              <button id="playAnimBtn" class="facial-command" type="button" disabled>Play animation</button>
+              <button id="stopAnimBtn" class="facial-command" type="button" disabled>Stop animation</button>
             </div>
           </div>
-        </div>
-
-        <!-- Animations Card -->
-        <div class="card collapsed" id="cardAnimations">
-          <div class="card-header" onclick="this.parentElement.classList.toggle('collapsed')">
-            <span class="card-title">RPM Animations</span>
-            <span class="card-toggle">▼</span>
+        </details>
+        <details class="gesture-section">
+          <summary>ARKit morph controls</summary>
+          <div class="gesture-section__body">
+            <div class="gesture-morphs" id="morphGrid"></div>
+            <button id="resetMorphsBtn" class="facial-command" type="button">Reset morphs</button>
           </div>
-          <div class="card-body">
-            <div class="card-body-inner">
-              <div class="card-body-scroll" id="animationGrid" style="max-height: 200px;"></div>
-              <button id="stopAnimBtn" style="margin-top: 8px;">Stop Animation</button>
+        </details>
+        <details class="gesture-section">
+          <summary>Saved clips</summary>
+          <div class="gesture-section__body">
+            <div class="gesture-clips" id="libraryList"></div>
+            <div class="facial-actions gesture-actions">
+              <button id="exportBtn" class="facial-command" type="button" disabled>Export JSON</button>
+              <button id="importBtn" class="facial-command" type="button" disabled>Import JSON</button>
             </div>
+            <input id="importFile" type="file" accept=".json,application/json" hidden />
           </div>
-        </div>
-
-        <!-- Morph Targets Card -->
-        <div class="card collapsed" id="cardMorphs">
-          <div class="card-header" onclick="this.parentElement.classList.toggle('collapsed')">
-            <span class="card-title">Morph Targets (ARKit)</span>
-            <span class="card-toggle">▼</span>
-          </div>
-          <div class="card-body">
-            <div class="card-body-inner">
-              <div class="card-body-scroll" id="morphGrid" style="max-height: 300px;"></div>
-              <button id="resetMorphsBtn" style="margin-top: 8px;">Reset All</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Library Card -->
-        <div class="card" id="cardLibrary">
-          <div class="card-header" onclick="this.parentElement.classList.toggle('collapsed')">
-            <span class="card-title">Library</span>
-            <span class="card-toggle">▼</span>
-          </div>
-          <div class="card-body">
-            <div class="card-body-inner">
-              <div class="card-body-scroll" id="libraryList"></div>
-              <div class="row">
-                <button id="exportBtn">Export JSON</button>
-                <button id="importBtn">Import</button>
-              </div>
-              <input type="file" id="importFile" accept=".json" style="display: none;" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div id="status">Ready</div>
-
-    <script type="module" src="/src/gestures-lab.ts"></script>
+        </details>
+      </aside>
+    </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
+    <script type="module" src="/src/gestures-lab.ts"></script>
   </body>
 </html>
