@@ -1,0 +1,7 @@
+# Gemma Speech and Multimodal Chat walkthrough
+
+- Open **Gemma Speech** from the case selector. Choose a voice, enter text, then use **Stream** or **Full WAV**. Both paths call `tts/qwen` through Core-X Gateway and feed the same HeadAudio viseme graph. The inspector displays measurements from the selected run.
+- Open **Multimodal Chat**, check the Gateway status above the stage, and start a session. Use the composer for a typed turn or hold the microphone control to transcribe through the selected STT model. The **Models** inspector shows the selected Gateway IDs. The **Voice** inspector controls the selected model's voice.
+- The **System** inspector refreshes Gateway health and model availability. When audio is offline, the case still accepts text while disabling microphone modes. A missing local prompt library leaves the built-in prompt active and disables the prompt controls.
+- Chrome verified the shared frame and viewport containment at 1440 × 900 and 390 × 844. Browser checks exercised Qwen streaming and WAV requests, OpenResponses, microphone WAV upload, and text-only session availability. The checks used inference fixtures. The live Gateway supplied health, registered models, and voices to the two open cases.
+- TypeScript, the modernization contract, and the Vite build passed. Fresh model inference and the saved-extraction Blender retry were deferred under elevated memory pressure.

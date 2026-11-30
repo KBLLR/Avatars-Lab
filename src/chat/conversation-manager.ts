@@ -1,9 +1,6 @@
 import type { TalkingHead } from "@met4citizen/talkinghead";
-import { HeadAudio } from "@met4citizen/headaudio/dist/headaudio.min.mjs";
-import workletUrl from "@met4citizen/headaudio/dist/headworklet.min.mjs?url";
-import modelUrl from "@met4citizen/headaudio/dist/model-en-mixed.bin?url";
 import audioProcessorUrl from "./audio-processor.js?url"; // Import local worklet
-import { getMlxConfig, MlxConfig } from "../mlx-config";
+import type { MlxConfig } from "../mlx-config";
 import { parseHarmonyFormat, getModelParser } from "../llm/model-parsers";
 import { requestOpenResponsesTurn } from "../runtime/openresponses-client";
 
@@ -22,7 +19,6 @@ export interface ConversationCallbacks {
   onLogMessage: (role: "user" | "assistant" | "tool", text: string) => void;
   onModeChange: (mode: ConversationMode, isRecording: boolean) => void;
   onAudioLevel: (level: number) => void; // 0-100
-  onThinking?: (text: string) => void;
 }
 
 const DEFAULT_SYSTEM_PROMPT = [
@@ -36,7 +32,6 @@ const DEFAULT_SYSTEM_PROMPT = [
 export class ConversationManager {
   private config: MlxConfig;
   private head: TalkingHead | null = null;
-  private headaudio: HeadAudio | null = null;
   
   // Audio State
   private micStream: MediaStream | null = null;
@@ -55,6 +50,7 @@ export class ConversationManager {
     busy: false
   };
   
+  private recordingRequested = false;
   private recordStart = 0;
   private lastVoiceAt = 0;
   private audioChunks: Float32Array[] = [];
@@ -68,17 +64,12 @@ export class ConversationManager {
 
   private functionDefs: any[];
 
-  constructor(callbacks: ConversationCallbacks) {
-    this.config = getMlxConfig();
+  constructor(callbacks: ConversationCallbacks, config: MlxConfig) {
+    this.config = config;
     this.callbacks = callbacks;
     this.functionDefs = this.getFunctionDefs();
 
     this.setSystemPrompt(DEFAULT_SYSTEM_PROMPT, { resetHistory: true });
-  }
-
-  private refreshConfig(): MlxConfig {
-    this.config = getMlxConfig();
-    return this.config;
   }
 
   public setSystemPrompt(prompt: string, options: { resetHistory?: boolean } = {}) {
@@ -100,7 +91,6 @@ export class ConversationManager {
 
   public setHead(head: TalkingHead) {
     this.head = head;
-    this.initHeadAudio();
   }
 
   public async startSession() {
@@ -111,7 +101,9 @@ export class ConversationManager {
   public async stopSession() {
     this.state.sessionActive = false;
     this.state.busy = false;
-    this.stopRecording();
+    this.recordingRequested = false;
+    this.state.isRecording = false;
+    this.callbacks.onModeChange(this.state.mode, false);
     this.resetMicNodes();
 
     // Clean up mic stream
@@ -136,11 +128,13 @@ export class ConversationManager {
   }
 
   public setMode(mode: ConversationMode) {
+    if (this.state.mode === mode || !this.state.sessionActive) return;
     this.state.mode = mode;
     this.callbacks.onModeChange(this.state.mode, this.state.isRecording);
     if (mode === "vad") {
        this.callbacks.onStatusUpdate("Initializing VAD...");
        this.ensureMic().then(() => {
+          if (!this.micAnalyser || this.state.mode !== "vad" || !this.state.sessionActive) return;
           this.callbacks.onStatusUpdate("VAD active - listening");
           requestAnimationFrame(this.runVadLoop.bind(this));
        });
@@ -155,7 +149,14 @@ export class ConversationManager {
   }
 
   public async startRecording(reason: "vad" | "manual") {
-    if (this.state.isRecording || !this.micWorklet || !this.head) return;
+    if (!this.state.sessionActive || this.state.isRecording || this.recordingRequested || !this.head) return;
+    this.recordingRequested = true;
+    if (!this.micWorklet) await this.ensureMic();
+    if (!this.recordingRequested || !this.micWorklet || !this.state.sessionActive) {
+      this.recordingRequested = false;
+      return;
+    }
+    this.recordingRequested = false;
     
     // Notify worklet to start recording
     this.micWorklet.port.postMessage({ message: "setRecording", isRecording: true });
@@ -170,6 +171,7 @@ export class ConversationManager {
   }
 
   public async stopRecording() {
+    this.recordingRequested = false;
     if (!this.state.isRecording || !this.head) return;
     
     this.state.isRecording = false;
@@ -204,10 +206,9 @@ export class ConversationManager {
   }
 
   public async handleUserText(text: string) {
-    if (!text) return;
-    this.refreshConfig();
+    if (!text || !this.state.sessionActive) return;
     if (!this.config.llmModel) {
-      this.callbacks.onStatusUpdate("Missing VITE_MLX_DEFAULT_LLM_MODEL");
+      this.callbacks.onStatusUpdate("Select a chat model from the Gateway catalog.");
       return;
     }
 
@@ -233,28 +234,11 @@ export class ConversationManager {
 
       let responseText: string | undefined;
 
-      // START: Dynamic Model Parsing & Thinking Logic
       const modelParser = getModelParser(this.config.llmModel);
-      let thinking: string | undefined;
-
-      // Handle Harmony/GPT-OSS thinking channel
       if (modelParser?.useHarmonyParser && assistant.content) {
         const channels = parseHarmonyFormat(assistant.content);
-        
-        if (channels.analysis) {
-           thinking = channels.analysis;
-           if (this.callbacks.onThinking) {
-             this.callbacks.onThinking(thinking);
-           }
-           this.callbacks.onLogMessage("tool", `Thinking: ${thinking.slice(0, 150)}...`);
-        }
-        
-        // Use the final channel as the clean response text
-        if (channels.final) {
-           assistant.content = channels.final; // Update the message content to be clean!
-        }
+        if (channels.final || channels.analysis) assistant.content = channels.final || "";
       }
-      // END: Model Parsing
 
       if (assistant.tool_calls?.length) {
         const toolMessages = [] as Array<Record<string, any>>;
@@ -314,7 +298,6 @@ export class ConversationManager {
   }
 
   private async callLLM(messages: Array<Record<string, any>>) {
-    this.refreshConfig();
     return requestOpenResponsesTurn({
       baseUrl: this.config.llmBaseUrl,
       model: this.config.llmModel,
@@ -324,10 +307,8 @@ export class ConversationManager {
   }
 
   private async speakResponse(text: string) {
-    if (!this.head) return;
-    this.refreshConfig();
+    if (!this.head || !this.config.ttsModel || !this.config.ttsVoice) return;
 
-    // Use configured voice or fallback
     let voice = this.config.ttsVoice;
 
     try {
@@ -336,17 +317,13 @@ export class ConversationManager {
         await this.head.audioCtx.resume();
       }
 
-      // Determine TTS model based on backend preference
-      const ttsBackend = (this.config as any).ttsBackend || "kokoro";
-      let ttsModel = this.config.ttsModel;
+      const ttsModel = this.config.ttsModel;
 
-      if (ttsBackend === "chatterbox") {
-        ttsModel = "chatterbox";
-
+      if (ttsModel === "tts/chatterbox") {
         // For Chatterbox, check if we have a voice reference path
         // Voice can be: "default", a voice ID (maps to /voices/chatterbox/{id}.wav),
         // or a full path for custom cloning
-        const voiceRefPath = (this.config as any).voiceRefPath;
+        const voiceRefPath = this.config.voiceRefPath;
         if (voiceRefPath) {
           // User uploaded custom reference
           voice = voiceRefPath;
@@ -426,9 +403,8 @@ export class ConversationManager {
   }
 
   private async sendToStt(wavBuffer: ArrayBuffer) {
-     this.refreshConfig();
-     if (!this.config.sttModel) {
-        throw new Error("Missing VITE_MLX_DEFAULT_STT_MODEL");
+      if (!this.config.sttModel) {
+        throw new Error("Select a transcription model from the Gateway catalog.");
      }
      const form = new FormData();
      form.append("file", new Blob([wavBuffer], { type: "audio/wav" }), "speech.wav");
@@ -453,7 +429,12 @@ export class ConversationManager {
       if (this.micStream) return;
       
       try {
-        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!this.state.sessionActive || !this.head) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        this.micStream = stream;
         this.resetMicNodes();
         
         const ctx = this.head.audioCtx;
@@ -466,7 +447,10 @@ export class ConversationManager {
             throw err;
         }
 
-        this.micSource = ctx.createMediaStreamSource(this.micStream);
+        if (this.micStream !== stream || !this.state.sessionActive) return;
+        await ctx.resume();
+        if (this.micStream !== stream || !this.state.sessionActive) return;
+        this.micSource = ctx.createMediaStreamSource(stream);
         this.micAnalyser = ctx.createAnalyser();
         this.micAnalyser.fftSize = 2048;
         this.micSource.connect(this.micAnalyser);
@@ -488,6 +472,9 @@ export class ConversationManager {
         };
       } catch (e) {
           console.error("Mic setup failed", e);
+          this.micStream?.getTracks().forEach((track) => track.stop());
+          this.micStream = null;
+          this.resetMicNodes();
           this.callbacks.onStatusUpdate("Mic access denied or failed.");
       }
   }
@@ -532,33 +519,6 @@ export class ConversationManager {
       requestAnimationFrame(this.runVadLoop.bind(this));
   }
 
-  private async initHeadAudio() {
-      if (!this.head) return;
-      if (this.headaudio) return;
-      
-      try {
-          await this.head.audioCtx.audioWorklet.addModule(workletUrl);
-          this.headaudio = new HeadAudio(this.head.audioCtx, {
-            processorOptions: { visemeEventsEnabled: true }
-          });
-          await this.headaudio.loadModel(modelUrl);
-          
-          this.head.audioSpeechGainNode.connect(this.headaudio);
-          this.headaudio.onvalue = (key, value) => {
-             if (this.head?.mtAvatar?.[key]) {
-                Object.assign(this.head.mtAvatar[key], { newvalue: value, needsUpdate: true });
-             }
-          };
-          this.head.opt.update = this.headaudio.update.bind(this.headaudio);
-          (this.headaudio as any).onstarted = () => {
-             this.head?.lookAtCamera(400);
-             this.head?.speakWithHands();
-          };
-      } catch (e) {
-          console.error("HeadAudio init failed", e);
-      }
-  }
-  
   // Helpers from original file
   private mergeChunks(chunks: Float32Array[], totalSamples: number) {
       const merged = new Float32Array(totalSamples);

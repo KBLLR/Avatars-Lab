@@ -154,11 +154,11 @@ export const AVATAR_LAB_CASES: AvatarLabCase[] = [
     id: "multi-modal",
     code: "MLT",
     title: "Multimodal Chat",
-    description: "Embodied MLX voice/text conversation with push-to-talk, VAD, and persona inspector.",
+    description: "Local text and microphone conversation with Gateway model selection, speech playback, and an avatar inspector.",
     href: "/multi-modal.html",
     icon: "MessagesSquare",
     status: "active",
     renderer: "webgl",
-    services: ["gateway", "mlx-llm", "mlx-audio", "mlx-vision"],
+    services: ["gateway", "mlx-llm", "mlx-audio"],
   },
 ];
