@@ -1,0 +1,203 @@
+import {
+  DuoHeadManager, findAvatarEntry, getAvatarLabel, getDefaultHeadAudioConfig,
+  initHeadAudio, loadAvatarList, resolveAvatarUrl,
+  type AvatarId, type TalkingHeadInstance,
+} from "./avatar";
+import { COREX_GATEWAY_URL, corexClient } from "./runtime/corex-client";
+
+const SPEECH_MODEL = "tts/qwen";
+const stage = document.querySelector<HTMLElement>("#speech-stage")!;
+const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
+const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
+const play = document.querySelector<HTMLButtonElement>("#play-dialogue")!;
+const stop = document.querySelector<HTMLButtonElement>("#stop-dialogue")!;
+const evidence = document.querySelector<HTMLOListElement>("#dialogue-evidence")!;
+const inputs = Array.from(document.querySelectorAll<HTMLTextAreaElement>("[data-dialogue]"));
+const cast = [
+  { id: "avatar_a" as const, avatar: document.querySelector<HTMLSelectElement>("#avatar-a")!,
+    voice: document.querySelector<HTMLSelectElement>("#voice-a")!, label: document.querySelector<HTMLElement>("#speaker-a")! },
+  { id: "avatar_b" as const, avatar: document.querySelector<HTMLSelectElement>("#avatar-b")!,
+    voice: document.querySelector<HTMLSelectElement>("#voice-b")!, label: document.querySelector<HTMLElement>("#speaker-b")! },
+];
+let roster: Awaited<ReturnType<typeof loadAvatarList>>;
+let duo: DuoHeadManager | null = null;
+let building = true;
+let gatewayReady = false;
+let active: AbortController | null = null;
+
+function setStatus(text: string, error = false) {
+  status.textContent = text;
+  status.classList.toggle("facial-error", error);
+}
+
+function updateControls() {
+  for (const member of cast) {
+    member.avatar.disabled = !roster || building || Boolean(active);
+    member.voice.disabled = !gatewayReady || Boolean(active);
+  }
+  for (const input of inputs) input.disabled = Boolean(active);
+  play.disabled = !duo || building || !gatewayReady || Boolean(active);
+  stop.disabled = !active || active.signal.aborted;
+}
+
+async function loadStage() {
+  building = true;
+  updateControls();
+  setStatus("Loading cast");
+  duo?.dispose();
+  duo = null;
+  try {
+    const [first, second] = cast.map(({ avatar }) => findAvatarEntry(roster.avatars, avatar.value));
+    if (!first || !second) throw new Error("Choose two compatible avatars.");
+    if (first.file === second.file) throw new Error("Choose two different avatars.");
+    const next = new DuoHeadManager({
+      container: stage,
+      cameraSettings: { view: "upper", distance: 1.55, x: -0.12, y: 0.55, rotateX: 0, rotateY: 0, autoRotate: false, autoRotateSpeed: 0 },
+      lightingBase: { ambient: 0.5, direct: 2, spot: 12 },
+      avatarAUrl: resolveAvatarUrl(first.file, roster.baseUrl),
+      avatarBUrl: resolveAvatarUrl(second.file, roster.baseUrl),
+      avatarABody: first.body || "F",
+      avatarBBody: second.body || "M",
+      spacing: 0.47,
+    });
+    try {
+      await next.init();
+      const audio = getDefaultHeadAudioConfig();
+      for (const member of cast) {
+        const head = next.getHead(member.id);
+        if (!head) throw new Error("The selected cast could not be initialized.");
+        await initHeadAudio(head, audio, () => {});
+      }
+      next.start();
+      next.setMutualGaze();
+      [cast[0].label.textContent, cast[1].label.textContent] = [getAvatarLabel(first), getAvatarLabel(second)];
+      duo = next;
+      setStatus("Cast ready");
+    } catch (error) {
+      next.dispose();
+      throw error;
+    }
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    building = false;
+    updateControls();
+  }
+}
+
+function playBuffer(head: TalkingHeadInstance, audio: AudioBuffer, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  const source = head.audioCtx.createBufferSource();
+  source.buffer = audio;
+  source.connect(head.audioAnalyzerNode);
+  return new Promise((resolve, reject) => {
+    const interrupt = () => source.stop();
+    source.onended = () => {
+      signal.removeEventListener("abort", interrupt);
+      source.disconnect();
+      if (signal.aborted) reject(signal.reason);
+      else resolve();
+    };
+    signal.addEventListener("abort", interrupt, { once: true });
+    source.start();
+  });
+}
+
+async function runDialogue() {
+  const currentStage = duo;
+  if (!currentStage || !gatewayReady || active) return;
+  const lines = inputs.map((input, index) => ({
+    text: input.value.trim(), avatar: input.dataset.dialogue as AvatarId, index,
+  })).filter(({ text }) => text);
+  if (!lines.length) {
+    setStatus("Enter at least one line of dialogue.", true);
+    return;
+  }
+  const run = new AbortController();
+  active = run;
+  evidence.replaceChildren();
+  updateControls();
+  try {
+    await Promise.all(cast.map(({ id }) => currentStage.getHead(id)!.audioCtx.resume()));
+    for (const line of lines) {
+      run.signal.throwIfAborted();
+      const member = cast.find(({ id }) => id === line.avatar)!;
+      const head = currentStage.getHead(member.id)!;
+      const voice = member.voice.value;
+      const name = member.label.textContent;
+      setStatus(`Turn ${line.index + 1} · Synthesizing ${name}`);
+      const started = performance.now();
+      const response = await fetch(`${COREX_GATEWAY_URL}/v1/audio/speech`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: SPEECH_MODEL, voice, input: line.text, response_format: "wav" }),
+        signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
+      });
+      if (!response.ok) throw new Error(`Turn ${line.index + 1} failed · Gateway HTTP ${response.status}`);
+      const audio = await head.audioCtx.decodeAudioData(await response.arrayBuffer());
+      run.signal.throwIfAborted();
+      const timeToAudio = (performance.now() - started) / 1000;
+      member.label.dataset.speaking = "";
+      setStatus(`Turn ${line.index + 1} · ${name} speaking`);
+      await playBuffer(head, audio, run.signal);
+      delete member.label.dataset.speaking;
+      const record = document.createElement("li");
+      record.textContent = `${name} · ${voice} · ${audio.duration.toFixed(2)} s audio · ${timeToAudio.toFixed(2)} s to decode`;
+      evidence.append(record);
+    }
+    setStatus("Dialogue complete");
+  } catch (error) {
+    setStatus(run.signal.aborted ? "Dialogue stopped" : error instanceof Error ? error.message : String(error), !run.signal.aborted);
+  } finally {
+    for (const member of cast) delete member.label.dataset.speaking;
+    active = null;
+    updateControls();
+  }
+}
+
+async function loadGateway() {
+  try {
+    const [health, voices] = await Promise.all([
+      corexClient.health(AbortSignal.timeout(5000)),
+      corexClient.voices(AbortSignal.timeout(5000)),
+    ]);
+    if (health.services?.["mlx-audio"]?.status !== "healthy" || !voices.length) {
+      throw new Error("Audio unavailable");
+    }
+    cast.forEach(({ voice }, index) => {
+      voice.replaceChildren(...voices.map(({ name }) => new Option(name, name)));
+      const preferred = index === 0 ? "lullabot" : "michael";
+      voice.value = voices.find(({ name }) => name === preferred)?.name || voices[index]?.name || voices[0].name;
+    });
+    gatewayReady = true;
+    gatewayState.textContent = "Audio online";
+  } catch {
+    gatewayState.textContent = "Audio unavailable";
+  } finally {
+    updateControls();
+  }
+}
+
+play.addEventListener("click", () => void runDialogue());
+stop.addEventListener("click", () => {
+  active?.abort();
+  updateControls();
+});
+for (const { avatar } of cast) avatar.addEventListener("change", () => void loadStage());
+
+void loadGateway();
+void (async () => {
+  try {
+    roster = await loadAvatarList(cast[0].avatar);
+    for (const option of Array.from(cast[0].avatar.options)) cast[1].avatar.add(new Option(option.text, option.value));
+    const first = roster.avatars.find(({ file }) => file === "brunette.glb") || roster.avatars[0];
+    const second = roster.avatars.find(({ file }) => file === "julien.glb" && file !== first.file) || roster.avatars.find(({ file }) => file !== first.file);
+    cast[0].avatar.value = first.file;
+    if (second) cast[1].avatar.value = second.file;
+    await loadStage();
+  } catch (error) {
+    building = false;
+    setStatus(error instanceof Error ? error.message : String(error), true);
+    updateControls();
+  }
+})();

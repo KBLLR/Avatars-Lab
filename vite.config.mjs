@@ -524,6 +524,7 @@ export default defineConfig({
         main: resolve(root, "index.html"),
         headaudio: resolve(root, "head-audio.html"),
         "gemma-avatar": resolve(root, "gemma-avatar.html"),
+        "speech-stage": resolve(root, "speech-stage.html"),
         "corex-head": resolve(root, "corex-head.html"),
         e2e: resolve(root, "e2e.html"),
         conversation: resolve(root, "mlx-conversation.html"),
