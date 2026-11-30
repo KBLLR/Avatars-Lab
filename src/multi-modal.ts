@@ -2,6 +2,8 @@ import type { TalkingHead } from "@met4citizen/talkinghead";
 import { initLipsync, speakWithLipsync } from "./modules/lipsync";
 import { effectsManager } from "./effects/manager";
 import { getMlxConfig, setOverride, readOverrides } from "./mlx-config";
+import { COREX_GATEWAY_URL, corexClient, type CorexHealth } from "./runtime/corex-client";
+import { populateModelSelect } from "./runtime/model-registry";
 import { createAnalysisController } from "./stage/analysis";
 import { createAudioController } from "./stage/audio";
 import { bootstrapStage } from "./stage/bootstrap";
@@ -30,11 +32,9 @@ import {
 } from "./stage/index";
 import {
   initModelSelectors as initModelSelectorsModule,
-  refreshRuntimePanel as refreshRuntimePanelModule,
   loadRuntimeModel as loadRuntimeModelModule,
   unloadRuntimeModel as unloadRuntimeModelModule,
-  setRuntimeStatusText as setRuntimeStatusTextModule,
-  initTtsSelectors
+  setRuntimeStatusText as setRuntimeStatusTextModule
 } from "./runtime/index";
 import {
   ensureLipsync,
@@ -84,7 +84,13 @@ import {
 // Elements are lazily loaded via getElements() from stage module
 let els: ReturnType<typeof getElements>;
 
-const config = getMlxConfig();
+const config = {
+  ...getMlxConfig(),
+  llmBaseUrl: COREX_GATEWAY_URL,
+  audioBaseUrl: COREX_GATEWAY_URL,
+};
+const SPEECH_MODELS = ["tts/qwen", "tts/kokoro", "tts/chatterbox"];
+let gatewayHealth: CorexHealth | null = null;
 
 // Types now imported from ./stage/types: StageState
 
@@ -97,7 +103,7 @@ stateManager.subscribe((nextState) => {
 const updateState = (partial: Partial<StageState>) => stateManager.update(partial);
 let avatarManifest: AvatarManifestEntry[] = [];
 
-type VoiceBackend = "kokoro" | "chatterbox";
+type VoiceBackend = "qwen" | "kokoro" | "chatterbox";
 
 type VoiceRegistryEntry = {
   id: string;
@@ -162,9 +168,9 @@ const dedupePush = (list: string[], value?: string) => {
 };
 
 const getCurrentBackend = (): VoiceBackend => {
-  const overrides = readOverrides();
-  const backend = overrides.ttsBackend || config.ttsBackend || "kokoro";
-  return backend === "chatterbox" ? "chatterbox" : "kokoro";
+  if (config.ttsModel === "tts/chatterbox") return "chatterbox";
+  if (config.ttsModel === "tts/kokoro") return "kokoro";
+  return "qwen";
 };
 
 const getAvatarVoiceId = (
@@ -172,6 +178,7 @@ const getAvatarVoiceId = (
   backend: VoiceBackend
 ): string => {
   if (!avatarEntry) return backend === "chatterbox" ? "default" : "";
+  if (backend === "qwen") return avatarEntry.voice_id || "";
   if (backend === "kokoro") {
     return avatarEntry.kokoro_voice || avatarEntry.voice_id || "";
   }
@@ -207,6 +214,10 @@ const collectVoiceIds = async (
   backend: VoiceBackend,
   forceRegistry = false
 ): Promise<string[]> => {
+  if (backend === "qwen") {
+    const records = await corexClient.voices(AbortSignal.timeout(4000));
+    return records.map(({ name }) => name);
+  }
   const voices: string[] = [];
   const registry = await loadVoiceRegistry(forceRegistry);
   const registryVoices = registry?.backends?.[backend]?.voices || [];
@@ -219,7 +230,7 @@ const collectVoiceIds = async (
 
   if (backend === "chatterbox") {
     const overrides = readOverrides();
-    const refPath = overrides.voiceRefPath || (config as any).voiceRefPath;
+    const refPath = overrides.voiceRefPath || config.voiceRefPath;
     const refVoice = extractChatterboxVoiceId(refPath);
     dedupePush(voices, refVoice);
     dedupePush(voices, "default");
@@ -341,7 +352,11 @@ const refreshVoiceOptions = async (
   options: { preferAvatar?: boolean; forceRegistry?: boolean } = {}
 ): Promise<void> => {
   if (!els?.voiceSelect || !els?.avatarSelect) return;
-  const voices = await collectVoiceIds(backend, options.forceRegistry);
+  const requestedModel = config.ttsModel;
+  const voices = await collectVoiceIds(backend, options.forceRegistry).catch(() => []);
+  if (requestedModel !== config.ttsModel) return;
+  els.voiceSelect.disabled = voices.length === 0;
+  document.getElementById("voiceOptionsStatus")!.textContent = voices.length ? "" : "No voices available for this model.";
   const overrides = readOverrides();
   const current = els.voiceSelect.value;
   const avatarEntry = findAvatarEntry(avatarManifest, els.avatarSelect.value);
@@ -355,10 +370,7 @@ const refreshVoiceOptions = async (
   }
 
   const selection = populateVoiceSelect(voices, targetVoice);
-  if (selection) {
-    config.ttsVoice = selection;
-    setOverride("ttsVoice", selection);
-  }
+  config.ttsVoice = selection;
 };
 
 const refreshAvatarManifest = async (): Promise<void> => {
@@ -542,7 +554,10 @@ const applyCameraSettings = () => {
 
 const initModelSelectors = async () => {
   const overrides = readOverrides();
-  const { registry } = await initModelSelectorsModule(
+  gatewayHealth = await readGatewayHealth();
+  const resident = gatewayHealth?.services?.["mlx-llm"]?.current_model;
+  if (!overrides.llmModel && resident) config.llmModel = resident;
+  const { registry, ttsModels } = await initModelSelectorsModule(
     {
       llmModelSelect: els.llmModelSelect,
       vlmModelSelect: els.vlmModelSelect,
@@ -562,11 +577,17 @@ const initModelSelectors = async () => {
     overrides,
     (chip, label, value) => setChip(chip, label, value)
   );
+  const supportedSpeech = ttsModels.filter((model) => SPEECH_MODELS.includes(model.id));
+  const defaultSpeech = supportedSpeech.find((model) => model.isDefault)?.id || supportedSpeech[0]?.id || "";
+  const savedSpeech = overrides.ttsModel || (overrides.ttsBackend && `tts/${overrides.ttsBackend}`);
+  config.ttsModel = supportedSpeech.some(({ id }) => id === savedSpeech) ? savedSpeech : defaultSpeech;
+  populateModelSelect(els.ttsModelSelect, supportedSpeech, config.ttsModel || "");
+  setChip(els.ttsChip, "TTS", config.ttsModel);
   updateState({ modelRegistry: registry });
 };
 
 const setRuntimeStatusText = (text: string) => setRuntimeStatusTextModule(els, text);
-const refreshRuntimePanel = () => refreshRuntimePanelModule(els, config.llmBaseUrl);
+const refreshRuntimePanel = async () => updateServiceHealthUI();
 const unloadRuntimeModel = () => unloadRuntimeModelModule(els, config.llmBaseUrl);
 const loadRuntimeModel = () => loadRuntimeModelModule(els, config.llmBaseUrl);
 
@@ -594,6 +615,7 @@ const loadAvatar = async () => {
     avatarEntry
   );
   await refreshVoiceOptions(getCurrentBackend(), { preferAvatar: true });
+  updateStatus(els, "Avatar ready");
   if (conversationManager && state.head) {
       conversationManager.setHead(state.head);
   }
@@ -672,8 +694,6 @@ const getConversationElements = () => ({
   sttServiceDot: document.getElementById("sttServiceDot") as HTMLElement,
   ttsServiceDot: document.getElementById("ttsServiceDot") as HTMLElement,
   // TTS backend elements
-  kokoroBackendBtn: document.getElementById("kokoroBackendBtn") as HTMLButtonElement,
-  chatterboxBackendBtn: document.getElementById("chatterboxBackendBtn") as HTMLButtonElement,
   refreshVoicesBtn: document.getElementById("refreshVoicesBtn") as HTMLButtonElement,
   voiceCloningSection: document.getElementById("voiceCloningSection") as HTMLElement,
   voiceRefInput: document.getElementById("voiceRefInput") as HTMLInputElement,
@@ -692,7 +712,13 @@ const initPromptControls = async (cEls: ReturnType<typeof getConversationElement
    if (!cEls.promptPersonality || !cEls.promptTool || !cEls.promptMemory) return;
 
    const library = await loadPromptLibrary();
-   if (!library) return;
+   if (!library) {
+     for (const control of [cEls.promptPersonality, cEls.promptTool, cEls.promptMemory, cEls.promptApplyBtn, cEls.promptResetBtn]) {
+       control.disabled = true;
+     }
+     document.getElementById("promptAvailability")!.textContent = "Local prompt library unavailable. The built-in conversation prompt is active.";
+     return;
+   }
 
    const defaults = library.defaults || {};
    const saved = readPromptSelection();
@@ -767,11 +793,11 @@ const initPromptControls = async (cEls: ReturnType<typeof getConversationElement
 const initConversationControls = async () => {
    const cEls = getConversationElements();
 
-   // Check service health on init
-   cEls.canvasStatus.textContent = "Checking services...";
-   cEls.startSessionBtn.disabled = true;
-   const health = await checkServiceHealth();
-   updateServiceHealthUI(health);
+   document.getElementById("gatewayRefresh")?.addEventListener("click", async () => {
+     await initModelSelectors();
+     updateServiceHealthUI();
+     await refreshSpeechControls();
+   });
 
    // Create or get typing indicator
    let typingIndicator: HTMLElement | null = document.getElementById("typingIndicator");
@@ -779,24 +805,14 @@ const initConversationControls = async () => {
      typingIndicator = document.createElement("div");
      typingIndicator.id = "typingIndicator";
      typingIndicator.className = "typing-indicator";
-     typingIndicator.innerHTML = `
-       <span class="dot"></span>
-       <span class="dot"></span>
-       <span class="dot"></span>
-     `;
-     typingIndicator.style.cssText = `
-       display: none;
-       padding: 8px 12px;
-       background: rgba(91, 242, 214, 0.1);
-       border-radius: 8px;
-       margin-bottom: 4px;
-     `;
+     typingIndicator.textContent = "Generating reply…";
+     typingIndicator.hidden = true;
      cEls.chatLog.appendChild(typingIndicator);
    }
 
    const showTypingIndicator = (show: boolean) => {
      if (typingIndicator) {
-       typingIndicator.style.display = show ? "flex" : "none";
+       typingIndicator.hidden = !show;
        if (show) {
          cEls.chatLog.scrollTop = cEls.chatLog.scrollHeight;
        }
@@ -831,44 +847,27 @@ const initConversationControls = async () => {
          }
        },
        onLogMessage: (role, text) => {
-           // Hide typing indicator when assistant responds
-           if (role === "assistant") {
-             showTypingIndicator(false);
-           }
-
-           const bubble = document.createElement("div");
-           bubble.className = `chat-message ${role}`;
-           bubble.style.cssText = `
-             padding: 8px 12px;
-             border-radius: 8px;
-             margin-bottom: 4px;
-             background: ${role === "user" ? "rgba(255,255,255,0.1)" : role === "assistant" ? "rgba(91, 242, 214, 0.1)" : "rgba(255, 179, 71, 0.1)"};
-             color: ${role === "assistant" ? "#5bf2d6" : role === "tool" ? "#ffb347" : "#fff"};
-           `;
-
-           // Format message with avatar initial
-           const avatar = role === "user" ? "U" : role === "assistant" ? "A" : "T";
-           bubble.innerHTML = `
-             <div style="display: flex; gap: 8px; align-items: flex-start;">
-               <span style="
-                 width: 24px; height: 24px;
-                 border-radius: 50%;
-                 background: ${role === "assistant" ? "#5bf2d6" : role === "tool" ? "#ffb347" : "#666"};
-                 color: #000;
-                 display: flex; align-items: center; justify-content: center;
-                 font-size: 12px; font-weight: bold; flex-shrink: 0;
-               ">${avatar}</span>
-               <span style="flex: 1; word-break: break-word;">${escapeHtml(text)}</span>
-             </div>
-           `;
-           cEls.chatLog.appendChild(bubble);
+           if (role === "assistant") showTypingIndicator(false);
+           const entry = document.createElement("div");
+           entry.className = `chat-message ${role}`;
+           const marker = document.createElement("span");
+           marker.className = "chat-avatar";
+           marker.textContent = role === "user" ? "You" : role === "assistant" ? "Avatar" : "Tool";
+           const message = document.createElement("div");
+           message.className = "chat-bubble";
+           message.textContent = text;
+           entry.append(marker, message);
+           cEls.chatLog.append(entry);
            cEls.chatLog.scrollTop = cEls.chatLog.scrollHeight;
        },
        onModeChange: (mode, isRecording) => {
-           cEls.pushModeBtn.classList.toggle("primary", mode === "push");
-           cEls.vadModeBtn.classList.toggle("primary", mode === "vad");
-           cEls.recordBtn.textContent = mode === "push" ? (isRecording ? "Release to Send" : "Hold to Talk") : (isRecording ? "Listening..." : "Auto-VAD Active");
-           cEls.recordBtn.disabled = mode === "vad"; // In VAD mode, button is just status
+           cEls.pushModeBtn.classList.toggle("active", mode === "push");
+           cEls.vadModeBtn.classList.toggle("active", mode === "vad");
+           cEls.pushModeBtn.setAttribute("aria-pressed", String(mode === "push"));
+           cEls.vadModeBtn.setAttribute("aria-pressed", String(mode === "vad"));
+           cEls.recordBtn.classList.toggle("recording", isRecording);
+           cEls.recordBtn.setAttribute("aria-label", isRecording ? "Release to send" : "Hold to talk");
+           cEls.recordBtn.disabled = cEls.vadModeBtn.disabled || mode === "vad";
 
            // Update VAD pipeline status
            if (mode === "vad") {
@@ -877,50 +876,10 @@ const initConversationControls = async () => {
              setPipelineStatus(cEls.vadStatus, cEls.vadDot, isRecording ? "VAD: Recording" : "VAD: Off", isRecording ? "busy" : "idle");
            }
        },
-       onThinking: (text) => {
-            showTypingIndicator(true);
-            const bubble = document.createElement("div");
-            bubble.className = "chat-message tool thinking";
-            bubble.style.cssText = `
-              padding: 4px 12px;
-              margin-bottom: 4px;
-              border-radius: 8px;
-              background: rgba(255, 255, 255, 0.05);
-              border: 1px solid rgba(255, 255, 255, 0.1);
-            `;
-            
-            const summary = text.slice(0, 60).replace(/\n/g, " ") + (text.length > 60 ? "..." : "");
-            
-            const escapeHtml = (text: string): string => {
-                const div = document.createElement("div");
-                div.textContent = text;
-                return div.innerHTML;
-            };
-
-            bubble.innerHTML = `
-              <div style="font-size: 0.85rem; color: #aaa;">
-                <details>
-                    <summary style="cursor: pointer; outline: none;">💭 Thinking: ${escapeHtml(summary)}</summary>
-                    <div style="
-                        margin-top: 8px; 
-                        padding-top: 8px; 
-                        border-top: 1px solid rgba(255,255,255,0.1); 
-                        white-space: pre-wrap; 
-                        font-family: monospace;
-                        font-size: 0.8em;
-                        color: #bbb;
-                    ">${escapeHtml(text)}</div>
-                </details>
-              </div>
-            `;
-            cEls.chatLog.appendChild(bubble);
-            cEls.chatLog.scrollTop = cEls.chatLog.scrollHeight;
-        },
-        onAudioLevel: (rms) => {
-           const percent = Math.min(Math.max((rms * 200) * 100, 0), 100);
-           cEls.levelMeter.style.width = `${percent}%`;
-       }
-   });
+       onAudioLevel: (rms) => {
+         cEls.levelMeter.style.width = `${Math.min(Math.max(rms * 20000, 0), 100)}%`;
+       },
+   }, config);
 
    await initPromptControls(cEls);
 
@@ -928,11 +887,10 @@ const initConversationControls = async () => {
        await conversationManager.startSession();
        cEls.startSessionBtn.disabled = true;
        cEls.stopSessionBtn.disabled = false;
-       cEls.recordBtn.disabled = false;
+       updateServiceHealthUI();
        // Update session status
        cEls.sessionDot.classList.add("active");
        cEls.sessionStatus.textContent = "Connected";
-       cEls.canvasStatus.textContent = "Session active";
        // Ensure head is set
        if (state.head) conversationManager.setHead(state.head);
    });
@@ -942,10 +900,11 @@ const initConversationControls = async () => {
        cEls.startSessionBtn.disabled = false;
        cEls.stopSessionBtn.disabled = true;
        cEls.recordBtn.disabled = true;
+       cEls.sendBtn.disabled = true;
        // Update session status
        cEls.sessionDot.classList.remove("active");
        cEls.sessionStatus.textContent = "Disconnected";
-       cEls.canvasStatus.textContent = "Ready to connect";
+       updateServiceHealthUI();
    });
 
    cEls.pushModeBtn.addEventListener("click", () => conversationManager.setMode("push"));
@@ -958,6 +917,18 @@ const initConversationControls = async () => {
    cEls.recordBtn.addEventListener("pointerdown", startRec);
    cEls.recordBtn.addEventListener("pointerup", stopRec);
    cEls.recordBtn.addEventListener("pointerleave", stopRec);
+   cEls.recordBtn.addEventListener("pointercancel", stopRec);
+   cEls.recordBtn.addEventListener("keydown", (event) => {
+     if (event.code !== "Space" || event.repeat) return;
+     event.preventDefault();
+     void startRec();
+   });
+   cEls.recordBtn.addEventListener("keyup", (event) => {
+     if (event.code !== "Space") return;
+     event.preventDefault();
+     void stopRec();
+   });
+   cEls.recordBtn.addEventListener("blur", stopRec);
 
    cEls.vadThreshold.addEventListener("input", () => {
        conversationManager.setVadSettings(Number(cEls.vadThreshold.value), Number(cEls.vadSilence.value));
@@ -966,109 +937,38 @@ const initConversationControls = async () => {
        conversationManager.setVadSettings(Number(cEls.vadThreshold.value), Number(cEls.vadSilence.value));
    });
 
-   // Text input handler - Enter to send (Shift+Enter for newline)
-   cEls.chatInput.addEventListener("keydown", async (e) => {
-       if (e.key === "Enter" && !e.shiftKey) {
-           e.preventDefault();
-           const text = cEls.chatInput.value.trim();
-           if (!text) return;
-
-           // Check if session is active
-           if (!conversationManager.isSessionActive()) {
-               updateStatus(els, "Start a session first.");
-               return;
-           }
-
-           // Clear input immediately
-           cEls.chatInput.value = "";
-
-           // Log user message to chat
-           const userBubble = document.createElement("div");
-           userBubble.className = "chat-message user";
-           userBubble.innerHTML = `
-               <div class="chat-avatar">U</div>
-               <div class="chat-bubble">${escapeHtml(text)}</div>
-           `;
-           cEls.chatLog.appendChild(userBubble);
-           cEls.chatLog.scrollTop = cEls.chatLog.scrollHeight;
-
-           // Process via ConversationManager
-           try {
-               await conversationManager.handleUserText(text);
-           } catch (err: any) {
-               updateStatus(els, `Error: ${err.message}`);
-           }
-       }
+   const sendMessage = async () => {
+     const text = cEls.chatInput.value.trim();
+     if (!text || cEls.sendBtn.disabled || conversationManager.isBusy()) return;
+     cEls.chatInput.value = "";
+     await conversationManager.handleUserText(text);
+   };
+   cEls.sendBtn.addEventListener("click", sendMessage);
+   cEls.chatInput.addEventListener("keydown", (event) => {
+     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+     event.preventDefault();
+     void sendMessage();
    });
 
-   // Send button click handler
-   cEls.sendBtn.addEventListener("click", async () => {
-       const text = cEls.chatInput.value.trim();
-       if (!text) return;
+   const refreshSpeechControls = async () => {
+     const backend = getCurrentBackend();
+     cEls.voiceCloningSection.style.display = backend === "chatterbox" ? "block" : "none";
+     await refreshVoiceOptions(backend, { forceRegistry: true });
+   };
 
-       // Check if session is active
-       if (!conversationManager.isSessionActive()) {
-           updateStatus(els, "Start a session first.");
-           return;
-       }
-
-       // Clear input immediately
-       cEls.chatInput.value = "";
-
-       // Log user message to chat
-       const userBubble = document.createElement("div");
-       userBubble.className = "chat-message user";
-       userBubble.innerHTML = `
-           <div class="chat-avatar">U</div>
-           <div class="chat-bubble">${escapeHtml(text)}</div>
-       `;
-       cEls.chatLog.appendChild(userBubble);
-       cEls.chatLog.scrollTop = cEls.chatLog.scrollHeight;
-
-       // Process via ConversationManager
-       try {
-           await conversationManager.handleUserText(text);
-       } catch (err: any) {
-           updateStatus(els, `Error: ${err.message}`);
-       }
+   cEls.refreshVoicesBtn.addEventListener("click", refreshSpeechControls);
+   els.ttsModelSelect.addEventListener("change", async () => {
+     config.ttsModel = els.ttsModelSelect.value;
+     setOverride("ttsModel", config.ttsModel);
+     setChip(els.ttsChip, "TTS", config.ttsModel);
+     await refreshSpeechControls();
    });
-
-   // TTS Backend toggle handlers
-   const currentBackend = getCurrentBackend();
-
-   // Initialize button states based on saved preference
-   if (currentBackend === "chatterbox") {
-     cEls.kokoroBackendBtn.classList.remove("active");
-     cEls.chatterboxBackendBtn.classList.add("active");
-     cEls.voiceCloningSection.style.display = "block";
-   }
-
-   cEls.refreshVoicesBtn.addEventListener("click", async () => {
-     await refreshAvatarManifest();
-     await refreshVoiceOptions(getCurrentBackend(), { preferAvatar: true, forceRegistry: true });
+   els.voiceSelect.addEventListener("change", () => {
+     config.ttsVoice = els.voiceSelect.value;
+     setOverride("ttsVoice", config.ttsVoice);
    });
-
-   await refreshVoiceOptions(currentBackend, { preferAvatar: true, forceRegistry: true });
-
-   cEls.kokoroBackendBtn.addEventListener("click", async () => {
-     cEls.kokoroBackendBtn.classList.add("active");
-     cEls.chatterboxBackendBtn.classList.remove("active");
-     cEls.voiceCloningSection.style.display = "none";
-      setOverride("ttsBackend", "kokoro");
-      (config as any).ttsBackend = "kokoro";
-
-      await refreshVoiceOptions("kokoro", { preferAvatar: true, forceRegistry: true });
-   });
-
-   cEls.chatterboxBackendBtn.addEventListener("click", async () => {
-     cEls.chatterboxBackendBtn.classList.add("active");
-     cEls.kokoroBackendBtn.classList.remove("active");
-     cEls.voiceCloningSection.style.display = "block";
-      setOverride("ttsBackend", "chatterbox");
-      (config as any).ttsBackend = "chatterbox";
-
-      await refreshVoiceOptions("chatterbox", { preferAvatar: true, forceRegistry: true });
-   });
+   await refreshSpeechControls();
+   updateServiceHealthUI();
 
    // Voice cloning handlers
    let voiceRefFile: File | null = null;
@@ -1105,6 +1005,7 @@ const initConversationControls = async () => {
      cEls.clearVoiceRefBtn.disabled = true;
      cEls.voiceSaveSection.style.display = "none";
      setOverride("voiceRefPath", "");
+     config.voiceRefPath = undefined;
    });
 
    // Save voice reference to public/voices/chatterbox/
@@ -1160,7 +1061,7 @@ const initConversationControls = async () => {
          config.ttsVoice = speakerName;
          setOverride("ttsVoice", speakerName);
          setOverride("voiceRefPath", voicePath);
-         (config as any).voiceRefPath = voicePath;
+         config.voiceRefPath = voicePath;
 
          const avatarEntry = findAvatarEntry(avatarManifest, els.avatarSelect.value);
          if (avatarEntry) {
@@ -1205,89 +1106,42 @@ const escapeHtml = (text: string): string => {
     return div.innerHTML;
 };
 
-// Service health check types
-interface ServiceHealth {
-  llm: boolean;
-  audio: boolean;
-  stt: boolean;
-  tts: boolean;
-}
-
-// Check health of MLX services on page load
-const checkServiceHealth = async (): Promise<ServiceHealth> => {
-  const health: ServiceHealth = {
-    llm: false,
-    audio: false,
-    stt: false,
-    tts: false
-  };
-
-  // Check LLM service
+const readGatewayHealth = async (): Promise<CorexHealth | null> => {
   try {
-    const llmResponse = await fetch(`${config.llmBaseUrl}/health`, {
-      method: "GET",
-      signal: AbortSignal.timeout(3000)
-    });
-    health.llm = llmResponse.ok;
+    return await corexClient.health(AbortSignal.timeout(4000));
   } catch {
-    // LLM service offline
+    return null;
   }
-
-  // Check Audio service (includes STT and TTS status)
-  try {
-    const audioResponse = await fetch(`${config.audioBaseUrl}/health`, {
-      method: "GET",
-      signal: AbortSignal.timeout(3000)
-    });
-    if (audioResponse.ok) {
-      const audioHealth = await audioResponse.json();
-      health.audio = true;
-      health.stt = audioHealth.stt_ready ?? false;
-      health.tts = audioHealth.tts_ready ?? false;
-    }
-  } catch {
-    // Audio service offline
-  }
-
-  return health;
 };
 
-// Update UI based on service health
-const updateServiceHealthUI = (health: ServiceHealth) => {
+const updateServiceHealthUI = () => {
   const cEls = getConversationElements();
-
-  // Update individual service dots
-  const setDot = (dot: HTMLElement | null, isActive: boolean) => {
-    if (!dot) return;
-    dot.classList.toggle("active", isActive);
-    dot.classList.toggle("error", !isActive);
+  const llm = gatewayHealth?.services?.["mlx-llm"];
+  const audio = gatewayHealth?.services?.["mlx-audio"]?.status === "healthy";
+  const llmOnline = llm?.status === "healthy";
+  const modelReady = llmOnline && Boolean(config.llmModel);
+  const setDot = (dot: HTMLElement | null, configured: boolean) => {
+    dot?.classList.toggle("active", configured);
+    dot?.classList.toggle("error", !configured);
   };
+  setDot(cEls.llmServiceDot, llmOnline);
+  setDot(cEls.audioServiceDot, audio);
+  setDot(cEls.sttServiceDot, audio && Boolean(config.sttModel));
+  setDot(cEls.ttsServiceDot, audio && Boolean(config.ttsModel));
 
-  setDot(cEls.llmServiceDot, health.llm);
-  setDot(cEls.audioServiceDot, health.audio);
-  setDot(cEls.sttServiceDot, health.stt);
-  setDot(cEls.ttsServiceDot, health.tts);
-
-  const services: string[] = [];
-  if (!health.llm) services.push("LLM");
-  if (!health.audio) services.push("Audio");
-  else {
-    if (!health.stt) services.push("STT");
-    if (!health.tts) services.push("TTS");
-  }
-
-  if (services.length === 0) {
-    cEls.canvasStatus.textContent = "All services online";
-    cEls.canvasStatus.style.color = "#5bf2d6";
-    cEls.startSessionBtn.disabled = false;
-    setRuntimeStatusText("All services online");
-  } else {
-    cEls.canvasStatus.textContent = `Offline: ${services.join(", ")}`;
-    cEls.canvasStatus.style.color = "#ff6b6b";
-    cEls.startSessionBtn.disabled = true;
-    cEls.startSessionBtn.title = `Cannot start session: ${services.join(", ")} service(s) offline`;
-    setRuntimeStatusText(`Offline: ${services.join(", ")}`);
-  }
+  const text = !gatewayHealth ? "Gateway unavailable"
+    : !llmOnline ? "Gateway · LLM offline"
+    : !modelReady ? "Gateway · no chat model advertised"
+    : audio ? "Gateway · LLM and Audio online" : "Gateway · Audio offline, text available";
+  cEls.canvasStatus.textContent = text;
+  cEls.canvasStatus.dataset.state = modelReady && audio ? "online" : "offline";
+  cEls.startSessionBtn.disabled = !modelReady || Boolean(conversationManager?.isSessionActive());
+  const sessionActive = Boolean(conversationManager?.isSessionActive());
+  cEls.vadModeBtn.disabled = !audio || !config.sttModel || !sessionActive;
+  cEls.recordBtn.disabled = cEls.vadModeBtn.disabled || cEls.vadModeBtn.classList.contains("active");
+  cEls.sendBtn.disabled = !modelReady || !sessionActive;
+  const resident = llm?.model_loaded && llm.current_model;
+  setRuntimeStatusText(resident ? `${text} · Resident: ${resident}` : text);
 };
 
 // Pipeline status helpers
@@ -1623,7 +1477,8 @@ const init = async () => {
     }
     if (current.head) {
       try {
-        current.head.stop();
+        current.head.stopSpeaking();
+        current.head.streamStop();
       } catch {
         // TalkingHead can throw if not fully initialized.
       }
@@ -1674,19 +1529,6 @@ const init = async () => {
     updateCameraSettings: (partial) =>
       updateState({ cameraSettings: { ...state.cameraSettings, ...partial } })
   });
-
-  // Initial fetches
-  // TTS Disabled as per user request
-  await initTtsSelectors(
-    {
-      els,
-      config,
-      getState: () => state,
-      updateState,
-      setOverride
-    },
-    { autoFetch: false }
-  );
 
   await bootstrapStage({
     els,

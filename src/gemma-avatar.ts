@@ -25,7 +25,7 @@ import headWorkletUrl from "@met4citizen/headaudio/dist/headworklet.min.mjs?url"
 import headModelUrl from "@met4citizen/headaudio/dist/model-en-mixed.bin?url";
 import avatarUrl from "../fixtures/avatars/brunette.glb?url";
 import { streamSpeech } from "./runtime/audio-stream";
-import { corexClient } from "./runtime/corex-client";
+import { COREX_GATEWAY_URL, corexClient } from "./runtime/corex-client";
 import { upgradeTalkingHeadScene } from "./scene/studio-scene-template";
 
 const els = {
@@ -35,7 +35,7 @@ const els = {
   text: document.getElementById("text") as HTMLTextAreaElement,
   voice: document.getElementById("voice") as HTMLInputElement,
   voiceOptions: document.getElementById("voice-options") as HTMLDataListElement,
-  service: document.getElementById("service") as HTMLInputElement,
+  gateway: document.getElementById("speech-gateway") as HTMLElement,
   speakStream: document.getElementById("speak-stream") as HTMLButtonElement,
   speakBlob: document.getElementById("speak-blob") as HTMLButtonElement,
   stop: document.getElementById("stop") as HTMLButtonElement,
@@ -45,6 +45,8 @@ const els = {
   mVisemes: document.getElementById("m-visemes") as HTMLElement,
   mQueue: document.getElementById("m-queue") as HTMLElement,
 };
+
+const SPEECH_MODEL = "tts/qwen";
 
 const result = {
   ready: false,
@@ -58,6 +60,7 @@ const result = {
 
 const setStatus = (text: string) => {
   els.status.textContent = text;
+  els.status.classList.toggle("facial-error", text.startsWith("Error"));
 };
 const log = (text: string) => {
   const ts = new Date().toISOString().slice(11, 23);
@@ -194,28 +197,32 @@ const setBusy = (busy: boolean) => {
 };
 
 async function speakStreaming() {
-  if (!stage) return;
+  if (!stage || !els.text.value.trim() || !els.voice.value.trim()) return;
   stopPlayback();
+  setStatus("Requesting speech…");
+  const controller = new AbortController();
+  abort = controller;
   setBusy(true);
   els.mTtfa.textContent = "…";
   els.mTotal.textContent = "…";
   els.mAudio.textContent = "…";
   try {
     await stage.head.audioCtx.resume();
-    abort = new AbortController();
+    if (controller.signal.aborted) return;
     const stream = await streamSpeech({
-      baseUrl: els.service.value,
+      model: SPEECH_MODEL,
       input: els.text.value,
       voice: els.voice.value,
       destinationSampleRate: stage.ctxRate,
-      signal: abort.signal,
+      signal: controller.signal,
       onFirstChunk: (firstAudioAt) => {
+        setStatus("Playing streamed audio");
         result.lastTtfaMs = firstAudioAt;
         els.mTtfa.textContent = `${(firstAudioAt / 1000).toFixed(2)}s`;
         log(`streaming: first audio after ${(firstAudioAt / 1000).toFixed(2)}s`);
       },
       onChunk: (samples) => {
-        stage!.player.port.postMessage({ type: "chunk", samples }, [samples.buffer]);
+        if (!controller.signal.aborted) stage!.player.port.postMessage({ type: "chunk", samples }, [samples.buffer]);
       },
     });
     els.mTotal.textContent = `${(stream.totalMs / 1000).toFixed(2)}s`;
@@ -230,34 +237,42 @@ async function speakStreaming() {
       setStatus(`Error: ${String(error)}`);
     }
   } finally {
-    setBusy(false);
+    if (abort === controller) {
+      abort = null;
+      setBusy(false);
+    }
   }
 }
 
 async function speakBlob() {
-  if (!stage) return;
+  if (!stage || !els.text.value.trim() || !els.voice.value.trim()) return;
   stopPlayback();
+  setStatus("Requesting speech…");
+  const controller = new AbortController();
+  abort = controller;
   setBusy(true);
   els.mTtfa.textContent = "…";
   els.mTotal.textContent = "…";
   els.mAudio.textContent = "…";
   try {
     await stage.head.audioCtx.resume();
-    abort = new AbortController();
+    if (controller.signal.aborted) return;
     const t0 = performance.now();
-    const response = await fetch(`${els.service.value}/v1/audio/speech`, {
+    const response = await fetch(`${COREX_GATEWAY_URL}/v1/audio/speech`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         input: els.text.value,
         voice: els.voice.value,
-        model: "qwen",
+        model: SPEECH_MODEL,
+        response_format: "wav",
       }),
-      signal: abort.signal,
+      signal: controller.signal,
     });
-    if (!response.ok) fail(`blob request failed (HTTP ${response.status})`);
+    if (!response.ok) throw new Error(`WAV request failed (HTTP ${response.status})`);
     const bytes = await response.arrayBuffer();
     const buffer = await stage.head.audioCtx.decodeAudioData(bytes);
+    if (controller.signal.aborted) return;
     const ttfa = performance.now() - t0;
     result.lastTtfaMs = ttfa;
     els.mTtfa.textContent = `${(ttfa / 1000).toFixed(2)}s`;
@@ -269,6 +284,7 @@ async function speakBlob() {
     blobSource.buffer = buffer;
     blobSource.connect(stage.head.audioAnalyzerNode);
     blobSource.start();
+    setStatus("Playing full WAV");
   } catch (error) {
     if ((error as Error)?.name !== "AbortError") {
       result.errors.push(String(error));
@@ -276,20 +292,31 @@ async function speakBlob() {
       setStatus(`Error: ${String(error)}`);
     }
   } finally {
-    setBusy(false);
+    if (abort === controller) {
+      abort = null;
+      setBusy(false);
+    }
   }
 }
 
 async function loadVoiceOptions() {
   try {
-    const names = (await corexClient.voices()).map((voice) => voice.name);
-    els.voiceOptions.innerHTML = names
-      .map((name) => `<option value="${name}"></option>`)
-      .join("");
-    log(`voices: ${names.length} available (${names.slice(0, 6).join(", ")}…)`);
+    const voices = await corexClient.voices(AbortSignal.timeout(4000));
+    els.voiceOptions.replaceChildren(...voices.map(({ name }) => new Option(name, name)));
+    log(`voices: ${voices.length} available`);
   } catch {
-    log("voices: listing unavailable (manifest names still work)");
+    log("Voice listing unavailable. Enter a known local voice ID.");
   }
+}
+
+async function refreshGateway() {
+  try {
+    const { services } = await corexClient.health(AbortSignal.timeout(4000));
+    els.gateway.textContent = services?.["mlx-audio"]?.status === "healthy" ? "Audio online" : "Audio offline";
+  } catch {
+    els.gateway.textContent = "Unavailable";
+  }
+  els.gateway.title = COREX_GATEWAY_URL;
 }
 
 async function run() {
@@ -299,6 +326,9 @@ async function run() {
     fail(error);
   }
   void loadVoiceOptions();
+  void refreshGateway();
+  setBusy(false);
+  els.stop.disabled = false;
   els.speakStream.addEventListener("click", () => void speakStreaming());
   els.speakBlob.addEventListener("click", () => void speakBlob());
   els.stop.addEventListener("click", () => {

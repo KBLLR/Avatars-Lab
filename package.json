@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit",
     "test:modernization": "node packages/tests/modernization-contract.mjs",
     "test:launcher": "playwright test packages/tests/playwright/launcher.spec.mjs --config playwright.config.mjs",
-    "test:gemma": "playwright test packages/tests/playwright/gemma-avatar.spec.mjs --config playwright.config.mjs",
+    "test:gemma": "playwright test packages/tests/playwright/gemma-avatar.spec.mjs packages/tests/playwright/speech-gateway.spec.mjs --config playwright.config.mjs",
     "test:openresponses": "playwright test packages/tests/playwright/openresponses.spec.mjs --config playwright.config.mjs",
     "test:cases": "playwright test packages/tests/playwright/cases.spec.mjs --config playwright.config.mjs",
     "test:performance": "playwright test packages/tests/playwright/performance-engine.spec.mjs --config playwright.config.mjs",

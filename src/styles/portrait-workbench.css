@@ -173,3 +173,15 @@
   font: 11px/1.4 var(--font-mono);
 }
 .facial-expression-list meter { width: 100%; }
+
+.speech-run-log {
+  max-height: 14rem;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+  background: var(--bg-input);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 11px/1.5 var(--font-mono);
+}

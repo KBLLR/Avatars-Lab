@@ -4,7 +4,7 @@ export const COREX_GATEWAY_URL = (
 
 export interface CorexHealth {
   status?: string;
-  services?: Record<string, { status?: string }>;
+  services?: Record<string, { status?: string; model_loaded?: boolean | null; current_model?: string | null }>;
 }
 
 export interface VoiceRecord {
