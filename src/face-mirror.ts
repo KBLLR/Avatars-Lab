@@ -52,11 +52,13 @@ const result = {
 let runtime: FacialPortraitRuntime | null = null;
 let landmarker: FaceLandmarkerRuntime | null = null;
 let stream: MediaStream | null = null;
+let captureAttempt: AbortController | null = null;
+let loadingHead = false;
 let animationFrame = 0;
 let lastVideoTime = -1;
 let lastInferenceAt = 0;
 let frameCount = 0;
-let fpsWindowAt = performance.now();
+let fpsWindowAt = 0;
 let lastFaceAt = 0;
 
 const setStatus = (message: string, error = false): void => {
@@ -135,63 +137,110 @@ const predict = (now: number): void => {
   if (els.video.readyState >= 2 && els.video.currentTime !== lastVideoTime && now - lastInferenceAt >= 30) {
     lastVideoTime = els.video.currentTime;
     lastInferenceAt = now;
-    const faceResult = landmarker.detectForVideo(els.video, now);
+    let faceResult: FaceLandmarkerResult;
+    try {
+      faceResult = landmarker.detectForVideo(els.video, now);
+    } catch (error) {
+      stopCapture();
+      reportError(error, "Face tracking stopped");
+      return;
+    }
     const faces = faceResult.faceLandmarks?.length || 0;
     result.faces = faces;
     els.faces.textContent = String(faces);
     if (faces > 0) {
       lastFaceAt = now;
       applyFace(faceResult);
-    } else if (now - lastFaceAt > 600) {
-      runtime?.resetExpression();
-      runtime?.resetHeadPose();
+    } else if (lastFaceAt && now - lastFaceAt > 600) {
+      resetFace();
     }
     updateFps(now);
   }
   animationFrame = requestAnimationFrame(predict);
 };
 
+const reportError = (error: unknown, context: string): void => {
+  const detail = error instanceof Error ? error.message : String(error);
+  const message = `${context}. ${detail}`;
+  result.errors.push(message);
+  setStatus(message, true);
+};
+
+const updateCaptureControls = (): void => {
+  els.start.disabled = !runtime || !landmarker || loadingHead || captureAttempt !== null;
+  els.stop.disabled = captureAttempt === null;
+};
+
+const resetFace = (): void => {
+  lastFaceAt = 0;
+  runtime?.resetExpression();
+  runtime?.resetHeadPose();
+  els.expressions.replaceChildren();
+};
+
 const startCapture = async (): Promise<void> => {
-  if (!runtime || !landmarker || stream) return;
+  if (els.start.disabled) return;
+  const attempt = new AbortController();
+  captureAttempt = attempt;
+  updateCaptureControls();
+  result.capture = "requesting";
+  els.capture.textContent = "requesting";
   setStatus("Requesting camera permission");
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    const camera = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: "user" },
       audio: false,
     });
-    els.video.srcObject = stream;
+    if (attempt.signal.aborted) {
+      camera.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    stream = camera;
+    for (const track of camera.getVideoTracks()) {
+      track.addEventListener("ended", () => {
+        if (stream !== camera) return;
+        stopCapture();
+        setStatus("Camera disconnected", true);
+      }, { once: true });
+    }
+    els.video.srcObject = camera;
     await els.video.play();
+    if (attempt.signal.aborted) return;
     els.video.hidden = false;
-    els.start.disabled = true;
-    els.stop.disabled = false;
     result.capture = "live";
     els.capture.textContent = "live / transient";
-    setStatus("Face Mirror live / look into the camera");
+    setStatus("Face Mirror live");
+    lastVideoTime = -1;
+    lastInferenceAt = 0;
+    frameCount = 0;
+    fpsWindowAt = performance.now();
     animationFrame = requestAnimationFrame(predict);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    result.errors.push(message);
-    setStatus(message, true);
+    if (attempt.signal.aborted) return;
+    stopCapture();
+    reportError(error, "Could not start camera");
   }
 };
 
 const stopCapture = (): void => {
+  captureAttempt?.abort();
+  captureAttempt = null;
   cancelAnimationFrame(animationFrame);
   animationFrame = 0;
-  stream?.getTracks().forEach((track) => track.stop());
+  const camera = stream;
   stream = null;
+  camera?.getTracks().forEach((track) => track.stop());
+  els.video.pause();
   els.video.srcObject = null;
   els.video.hidden = true;
-  els.start.disabled = !landmarker || !runtime;
-  els.stop.disabled = true;
+  updateCaptureControls();
   result.capture = "off";
   result.faces = 0;
   result.fps = 0;
   els.capture.textContent = "off";
   els.faces.textContent = "0";
   els.fps.textContent = "0 fps";
-  runtime?.resetExpression();
-  runtime?.resetHeadPose();
+  resetFace();
   setStatus(runtime ? `${runtime.snapshot().headLabel} ready / camera off` : "Camera off");
 };
 
@@ -215,33 +264,34 @@ const init = async (): Promise<void> => {
   result.model = "local / GPU";
   els.model.textContent = result.model;
   result.ready = true;
-  els.start.disabled = false;
-  setStatus(`${runtime.snapshot().headLabel} ready / camera permission is off`);
+  updateCaptureControls();
+  setStatus(`${runtime.snapshot().headLabel} ready / camera off`);
 };
 
 els.start.addEventListener("click", () => void startCapture());
 els.stop.addEventListener("click", stopCapture);
-els.reset.addEventListener("click", () => {
-  runtime?.resetExpression();
-  runtime?.resetHeadPose();
-});
+els.reset.addEventListener("click", resetFace);
 els.influence.addEventListener("input", () => {
   els.influenceValue.textContent = `${Math.round(Number(els.influence.value) * 100)}%`;
 });
 els.headSelect.addEventListener("change", async () => {
   if (!runtime) return;
-  const wasLive = Boolean(stream);
-  if (wasLive) stopCapture();
+  loadingHead = true;
+  if (captureAttempt) stopCapture();
+  updateCaptureControls();
   els.headSelect.disabled = true;
   try {
     setStatus("Loading head performer");
     await runtime.loadHead(els.headSelect.value);
     updateRuntimeMetrics();
-    setStatus(`${runtime.snapshot().headLabel} ready / camera permission is off`);
+    setStatus(`${runtime.snapshot().headLabel} ready / camera off`);
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : String(error), true);
+    els.headSelect.value = runtime.snapshot().headId;
+    reportError(error, "Could not load performer");
   } finally {
+    loadingHead = false;
     els.headSelect.disabled = false;
+    updateCaptureControls();
   }
 });
 
@@ -252,9 +302,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 init().catch((error) => {
-  const message = error instanceof Error ? error.message : String(error);
-  result.errors.push(message);
   result.model = "unavailable";
   els.model.textContent = result.model;
-  setStatus(`${message}. Run npm run assets:facial if the local model is missing.`, true);
+  reportError(error, runtime ? "Local MediaPipe unavailable" : "Portrait stage unavailable");
 });
