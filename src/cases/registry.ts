@@ -52,6 +52,17 @@ export const AVATAR_LAB_CASES: AvatarLabCase[] = [
     services: ["gateway", "mlx-audio"],
   },
   {
+    id: "speech-stage",
+    code: "SPH",
+    title: "Speech Stage",
+    description: "Rehearse a two-avatar script with distinct local voices and per-turn playback evidence.",
+    href: "/speech-stage.html",
+    icon: "MessagesSquare",
+    status: "experimental",
+    renderer: "webgl",
+    services: ["gateway", "mlx-audio"],
+  },
+  {
     id: "corex-head",
     code: "CXH",
     title: "Core-X Head",

@@ -1,0 +1,35 @@
+.speech-stage__cast {
+  position: absolute;
+  z-index: var(--z-raised);
+  inset: auto var(--space-4) var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  pointer-events: none;
+}
+.speech-stage__cast span {
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--border);
+  background: var(--mat-5-fill);
+  color: var(--fg2);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font: 11px/1.3 var(--font-mono);
+}
+.speech-stage__cast span[data-speaking] {
+  border-style: solid;
+  border-color: var(--status-green);
+  color: var(--fg1);
+}
+.speech-stage__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.speech-stage__evidence {
+  margin: 0;
+  padding-left: var(--space-7);
+  color: var(--fg2);
+  font: 11px/1.5 var(--font-mono);
+}
+.speech-stage__evidence:empty { display: none; }

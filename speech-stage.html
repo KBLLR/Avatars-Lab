@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-theme="kbllr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Speech Stage / Avatar Labs</title>
+    <link rel="stylesheet" href="/src/styles/case-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/portrait-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/speech-stage.css" />
+  </head>
+  <body data-corex-shell data-avatar-labs-case-frame="speech-stage">
+    <a class="lab-skip" href="#lab-main">Skip to Speech Stage</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Speech Stage</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="portrait-workbench" tabindex="-1">
+      <section class="facial-stage" data-theme="vectra" aria-label="Two-avatar stage">
+        <div id="speech-stage" class="facial-stage__canvas"></div>
+        <output id="stage-status" class="facial-stage__status" role="status">Loading cast</output>
+        <div class="speech-stage__cast" aria-label="Cast positions">
+          <span id="speaker-a">Speaker A</span><span id="speaker-b">Speaker B</span>
+        </div>
+      </section>
+      <aside class="facial-panel" aria-label="Dialogue inspector" tabindex="0">
+        <section class="facial-section">
+          <h2>Cast</h2>
+          <div class="speech-stage__fields">
+            <label class="facial-field"><span>Avatar A</span><select id="avatar-a" disabled></select></label>
+            <label class="facial-field"><span>Voice A</span><select id="voice-a" disabled></select></label>
+            <label class="facial-field"><span>Avatar B</span><select id="avatar-b" disabled></select></label>
+            <label class="facial-field"><span>Voice B</span><select id="voice-b" disabled></select></label>
+          </div>
+        </section>
+        <section class="facial-section">
+          <h2>Scripted Dialogue</h2>
+          <label class="facial-field"><span>Speaker A · Turn 1</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">The stage is ready.</textarea></label>
+          <label class="facial-field"><span>Speaker B · Turn 2</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Start with the wide shot.</textarea></label>
+          <label class="facial-field"><span>Speaker A · Turn 3</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">I'll give the cue.</textarea></label>
+          <label class="facial-field"><span>Speaker B · Turn 4</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Ready when you are.</textarea></label>
+          <div class="speech-stage__fields">
+            <button id="play-dialogue" class="facial-command" type="button" disabled>Play Dialogue</button>
+            <button id="stop-dialogue" class="facial-command" type="button" disabled>Stop</button>
+          </div>
+        </section>
+        <section class="facial-section">
+          <h2>Run Evidence</h2>
+          <dl class="facial-metrics">
+            <div class="facial-metric"><dt>Speech model</dt><dd>tts/qwen</dd></div>
+            <div class="facial-metric"><dt>Gateway</dt><dd id="gateway-state">Checking</dd></div>
+          </dl>
+          <ol id="dialogue-evidence" class="speech-stage__evidence" aria-label="Completed turns"></ol>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
+    <script type="module" src="/src/cases/workbench-shell.ts"></script>
+    <script type="module" src="/src/speech-stage.ts"></script>
+  </body>
+</html>

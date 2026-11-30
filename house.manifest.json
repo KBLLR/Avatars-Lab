@@ -130,6 +130,7 @@
       { "id": "engine-lab", "label": "Performance Engine", "path": "/engine-lab.html" },
       { "id": "mocap-lab", "label": "Mocap Lab", "path": "/mocap-lab.html" },
       { "id": "gemma-avatar", "label": "Gemma Speech", "path": "/gemma-avatar.html" },
+      { "id": "speech-stage", "label": "Speech Stage", "path": "/speech-stage.html" },
       { "id": "corex-head", "label": "Core-X Head", "path": "/corex-head.html" },
       { "id": "said-face", "label": "SAiD Face", "path": "/said-face.html" },
       { "id": "audio2face", "label": "Audio2Face Lab", "path": "/audio2face.html" },
