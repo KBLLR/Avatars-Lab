@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+const defaultDirector = "text/qwen2.5-coder-7b-instruct-4bit";
+const residentHealth = (model) => ({
+  services: { "mlx-llm": { status: "healthy", model_loaded: Boolean(model), current_model: model } },
+});
+const guardHeaders = (model) => ({
+  "X-CoreX-Loaded-Model-Guard": "1",
+  "X-CoreX-Loaded-Model-Only": model,
+});
+
 const makeTestWav = (durationSeconds = 4, sampleRate = 8_000) => {
   const sampleCount = durationSeconds * sampleRate;
   const buffer = Buffer.alloc(44 + sampleCount * 2);
@@ -282,8 +291,13 @@ test("Performance Engine runs a threaded, editable multi-actor production", asyn
     .toBe("avatar-labs.performance-project.v1");
   expect(publishes[0].capabilities.performance_engine_project.actors).toHaveLength(2);
 
-  await page.setViewportSize({ width: 820, height: 900 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("navigation", { name: "Avatar Labs navigation" })
+    .getByRole("link", { name: "Performance Engine" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#performanceInspector")).toHaveJSProperty("inert", true);
   await page.locator("#inspectorToggle").click();
+  await expect(page.locator("#inspectorToggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#inspectorClose")).toBeFocused();
   await expect(page.locator("#performanceInspector")).toHaveClass(/is-open/);
   const mobileBounds = await page.evaluate(() => ({
     body: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
@@ -294,6 +308,10 @@ test("Performance Engine runs a threaded, editable multi-actor production", asyn
   expect(mobileBounds.body).toEqual(mobileBounds.viewport);
   expect(Math.round(mobileBounds.timelineBottom)).toBe(mobileBounds.viewport[1]);
   expect(Math.round(mobileBounds.inspectorBottom)).toBe(mobileBounds.viewport[1]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#performanceInspector")).toHaveJSProperty("inert", true);
+  await expect(page.locator("#inspectorToggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#inspectorToggle")).toBeFocused();
   expect(failedAssets).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -304,13 +322,14 @@ test("Performance Director council creates a verified editable show from the com
   let bodyActorId = "";
   let stageResponses = 0;
 
-  await page.route("http://127.0.0.1:8090/v1/models", (route) => route.fulfill({
+  await page.route("**/api/llm/health", (route) => route.fulfill({ json: residentHealth(defaultDirector) }));
+  await page.route("**/api/llm/v1/models", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       data: [{ id: "text/qwen2.5-coder-7b-instruct-4bit", _service: "mlx-llm", loaded: true, is_default: true }],
     }),
   }));
-  await page.route("http://127.0.0.1:8090/v1/responses", async (route) => {
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
     const request = JSON.parse(route.request().postData() || "{}");
     directorRequests.push(request);
     const prompt = String(request.input || "");
@@ -360,14 +379,14 @@ test("Performance Director council creates a verified editable show from the com
       selection_reason: "The brief calls for a clear build and peak.",
       plan: { title: "Verified Motion Show", sections },
     });
-    const truncateStageResponse = prompt.includes("STAGE DIRECTOR") && stageResponses === 1;
-    if (truncateStageResponse) content = content.slice(0, -90);
+    const malformedStageResponse = prompt.includes("STAGE DIRECTOR") && stageResponses === 1;
+    if (malformedStageResponse) content = "Malformed director output";
     await route.fulfill({
+      headers: guardHeaders(defaultDirector),
       contentType: "application/json",
       body: JSON.stringify({
         id: `response-${directorRequests.length}`,
-        status: truncateStageResponse ? "incomplete" : "completed",
-        incomplete_details: truncateStageResponse ? { reason: "max_output_tokens" } : undefined,
+        status: "completed",
         output: [{ type: "message", content: [{ type: "output_text", text: content }] }],
       }),
     });
@@ -403,7 +422,7 @@ test("Performance Director council creates a verified editable show from the com
   await expect(page.locator("#directorProvenance")).toContainText("Performance Director");
   await expect(page.locator("#directorProvenance")).toContainText("performance -> stage -> camera -> postfx");
   expect(directorRequests).toHaveLength(5);
-  expect(directorRequests.every((request) => request.model === "text/qwen2.5-coder-7b-instruct-4bit")).toBe(true);
+  expect(directorRequests.every((request) => !("model" in request))).toBe(true);
   const stageRequests = directorRequests.filter((request) => String(request.input || "").includes("STAGE DIRECTOR"));
   expect(stageRequests).toHaveLength(2);
   expect(stageRequests[0].max_output_tokens).toBeGreaterThanOrEqual(2_000);
@@ -445,7 +464,8 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
   test.setTimeout(180_000);
   const ttsRequests = [];
   const directorRequests = [];
-  await page.route("http://127.0.0.1:8090/v1/models", (route) => route.fulfill({
+  await page.route("**/api/llm/health", (route) => route.fulfill({ json: residentHealth("text/director-test") }));
+  await page.route("**/api/llm/v1/models", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       data: [
@@ -455,7 +475,7 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
       ],
     }),
   }));
-  await page.route("http://127.0.0.1:8090/voice-snip/transcribe-file", (route) => route.fulfill({
+  await page.route("**/api/audio/voice-snip/transcribe-file", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       text: "We rise together then answer from the dark",
@@ -467,18 +487,18 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
       ],
     }),
   }));
-  await page.route("http://127.0.0.1:8090/voice-snip/diarise", (route) => route.fulfill({
+  await page.route("**/api/audio/voice-snip/diarise", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({ segments: [
       { start: 0, end: 2, speaker_id: "SPEAKER_00" },
       { start: 2, end: 4, speaker_id: "SPEAKER_01" },
     ] }),
   }));
-  await page.route("http://127.0.0.1:8090/v1/audio/speech", async (route) => {
+  await page.route("**/api/audio/v1/audio/speech", async (route) => {
     ttsRequests.push(JSON.parse(route.request().postData() || "{}"));
     await route.fulfill({ contentType: "audio/wav", body: makeTestWav(1) });
   });
-  await page.route("http://127.0.0.1:8090/v1/responses", async (route) => {
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
     const request = JSON.parse(route.request().postData() || "{}");
     directorRequests.push(request);
     const prompt = String(request.input || "");
@@ -519,6 +539,7 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
       plan: { title: "Diarised Duet", sections },
     });
     await route.fulfill({
+      headers: guardHeaders("text/director-test"),
       contentType: "application/json",
       body: JSON.stringify({
         id: `analysis-response-${directorRequests.length}`,
@@ -542,6 +563,8 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
   await expect(page.locator(".speaker-assignment-row")).toHaveCount(2);
   expect((await page.evaluate(() => window.__performanceEngineResult)).analysisReady).toBe(true);
 
+  await expect(page.locator("#directorVoiceEnabled")).not.toBeChecked();
+  await page.locator("#directorVoiceEnabled").check();
   await page.fill("#directorBrief", "A cinematic duet with dynamic singer coverage, practical light, and a physical celebration at the lift.");
   await page.locator("#createShowButton").click();
   await expect(page.locator("#directorPlanningOverlay")).toBeVisible();
@@ -589,13 +612,13 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
 
 test("Singer review repairs an empty diarisation result and persists the corrected lipsync routing", async ({ page }) => {
   test.setTimeout(150_000);
-  await page.route("http://127.0.0.1:8090/v1/models", (route) => route.fulfill({
+  await page.route("**/api/llm/v1/models", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       data: [{ id: "stt/whisper", _service: "mlx-audio", _audio_lane: "stt", loaded: true, is_default: true }],
     }),
   }));
-  await page.route("http://127.0.0.1:8090/voice-snip/transcribe-file", (route) => route.fulfill({
+  await page.route("**/api/audio/voice-snip/transcribe-file", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       text: "We rise together then answer from the dark",
@@ -607,7 +630,7 @@ test("Singer review repairs an empty diarisation result and persists the correct
       ],
     }),
   }));
-  await page.route("http://127.0.0.1:8090/voice-snip/diarise", (route) => route.fulfill({
+  await page.route("**/api/audio/voice-snip/diarise", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({ segments: [] }),
   }));
@@ -644,15 +667,21 @@ test("Singer review repairs an empty diarisation result and persists the correct
 test("Performance Director failure preserves the current project without a heuristic show", async ({ page }) => {
   test.setTimeout(150_000);
   let responseAttempts = 0;
-  await page.route("http://127.0.0.1:8090/v1/models", (route) => route.fulfill({
+  let unsafeAttempts = 0;
+  await page.route("**/api/llm/v1/responses", (route) => {
+    unsafeAttempts += 1;
+    return route.abort();
+  });
+  await page.route("**/api/llm/health", (route) => route.fulfill({ json: residentHealth(defaultDirector) }));
+  await page.route("**/api/llm/v1/models", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       data: [{ id: "text/qwen2.5-coder-7b-instruct-4bit", _service: "mlx-llm", loaded: true, is_default: true }],
     }),
   }));
-  await page.route("http://127.0.0.1:8090/v1/responses", (route) => {
+  await page.route("**/api/llm/v1/responses/resident", (route) => {
     responseAttempts += 1;
-    return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "director offline" }) });
+    return route.fulfill({ status: 404, json: { error: "route not found" } });
   });
 
   await page.goto("/engine-lab.html", { waitUntil: "domcontentloaded" });
@@ -664,14 +693,49 @@ test("Performance Director failure preserves the current project without a heuri
   await page.fill("#directorBrief", "Create a show, but do not replace the current edit if the director is unavailable.");
   await page.locator("#createShowButton").click();
   await expect(page.locator("#directorState")).toHaveText("Failed", { timeout: 30_000 });
-  await expect(page.locator("#directorStatus")).toContainText("503");
-  expect(responseAttempts).toBe(2);
+  await expect(page.locator("#directorStatus")).toContainText("resident-only Gateway route is unavailable");
+  expect(responseAttempts).toBe(1);
+  expect(unsafeAttempts).toBe(0);
   expect(await page.locator("#projectTitle").inputValue()).toBe(before.title);
   expect(await page.locator(".timeline-clip").count()).toBe(before.clips);
   await expect(page.locator("#directorProvenance")).toBeHidden();
   await page.locator("#saveLocalButton").click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("avatarLabs.performanceEngine.project.v1") || "null"));
   expect(saved.direction).toBeUndefined();
+});
+
+test("A completed direction cannot replace an edit made during planning", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.route("**/api/llm/health", (route) => route.fulfill({ json: residentHealth(defaultDirector) }));
+  await page.route("**/api/llm/v1/models", (route) => route.fulfill({ json: { data: [] } }));
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
+    await page.locator("#projectTitle").fill("Operator edit during planning");
+    await page.locator("#projectTitle").press("Tab");
+    await route.fulfill({
+      headers: guardHeaders(defaultDirector),
+      json: {
+        status: "completed",
+        output: [{ type: "message", content: [{
+          type: "output_text",
+          text: JSON.stringify({
+            plan: { title: "Director draft", sections: [{
+              label: "Opening", start_ms: 0, end_ms: 30_000, role: "solo", mood: "neutral", actions: [],
+            }] },
+          }),
+        }] }],
+      },
+    });
+  });
+  await page.goto("/engine-lab.html?renderer=webgl", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__performanceEngineResult?.ready === true);
+  for (const id of ["directorStageEnabled", "directorCameraEnabled", "directorPostFxEnabled"]) {
+    await page.locator(`#${id}`).uncheck();
+  }
+  await page.locator("#directorBrief").fill("Prepare a quiet opening.");
+  await page.locator("#createShowButton").click();
+  await expect(page.locator("#directorStatus")).toContainText("The project changed during planning");
+  await expect(page.locator("#projectTitle")).toHaveValue("Operator edit during planning");
+  await expect(page.locator("#directorProvenance")).toBeHidden();
 });
 
 test("Performance Engine forces WebGL2 and rejects foreign project schemas", async ({ page }) => {

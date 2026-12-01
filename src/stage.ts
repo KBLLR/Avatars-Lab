@@ -1,7 +1,7 @@
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import { initLipsync, speakWithLipsync } from "./modules/lipsync";
 import { effectsManager } from "./effects/manager";
-import { populateModelSelect } from "./runtime/model-registry";
+import { populateModelSelect, readResidentTextModel } from "./runtime/model-registry";
 import { getMlxConfig, setOverride, readOverrides } from "./mlx-config";
 import { createResidentAnalysisController } from "./stage/resident-analysis";
 import { createAudioController } from "./stage/audio";
@@ -401,20 +401,7 @@ const initModelSelectors = async () => {
 
 const setRuntimeStatusText = (text: string) => setRuntimeStatusTextModule(els, text);
 const getResidentDirectorModel = async () => {
-  let model: string | undefined;
-  if (config.llmBaseUrl) {
-    try {
-      const response = await fetch(`${config.llmBaseUrl.replace(/\/$/, "")}/health`, {
-        cache: "no-store", signal: AbortSignal.timeout(4000),
-      });
-      if (response.ok) {
-        const health = await response.json();
-        const llm = health?.services?.["mlx-llm"];
-        if (llm?.status === "healthy" && llm.model_loaded === true
-          && typeof llm.current_model === "string" && llm.current_model.startsWith("text/")) model = llm.current_model;
-      }
-    } catch { /* Treat unreadable health as unavailable. */ }
-  }
+  const model = await readResidentTextModel(config.llmBaseUrl);
   els.directorModelSelect.replaceChildren(new Option(model ?? "Resident unavailable", model ?? ""));
   setChip(els.llmChip, "LLM", model ?? "Resident unavailable");
   return model;
