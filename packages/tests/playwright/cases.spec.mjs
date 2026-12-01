@@ -192,6 +192,147 @@ test("Stage Director keeps the complete canvas inside desktop viewports", async 
   }
 });
 
+const loadDanceStudio = async (page, baseURL) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+  });
+  await page.goto("/dance-studio.html", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Dance Studio", exact: true })).toBeVisible();
+  await expect(page.locator("#status")).toHaveText("Dance Studio ready", { timeout: 45_000 });
+  return errors;
+};
+
+test("Dance Studio plays and saves a two-source local choreography in WebGL2", async ({ page, baseURL }) => {
+  const errors = await loadDanceStudio(page, baseURL);
+  expect(await page.locator("#avatar canvas").evaluate((el) => !!el.getContext("webgl2"))).toBe(true);
+  await page.getByRole("button", { name: "Add Dance to timeline", exact: true }).click();
+  await page.getByRole("button", { name: "Add Salsa Dancing to timeline", exact: true }).click();
+  await page.getByRole("tab", { name: "Animations" }).press("End");
+  await expect(page.getByRole("tab", { name: "Choreography" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".timeline-clip")).toHaveCount(2);
+  await expect(page.locator("#playhead")).toHaveCount(1);
+  await page.getByLabel("Choreography name").fill("Local two-source rehearsal");
+  await page.getByRole("button", { name: "Save choreography" }).click();
+  await expect(page.locator("#status")).toHaveText("Saved: Local two-source rehearsal");
+
+  await page.getByRole("slider", { name: "Playback speed" }).press("End");
+  await expect(page.locator("#speedVal")).toHaveText("2.0×");
+  const first = page.waitForResponse((response) => response.url().endsWith("dance_mixamo_northern_soul_01.fbx"));
+  const second = page.waitForResponse((response) => response.url().endsWith("/rpm/masculine/fbx/Salsa%20Dancing.fbx"));
+  await page.getByRole("button", { name: "Play timeline" }).click();
+  expect((await first).status()).toBe(200);
+  await expect(page.locator("#status")).toHaveText("Step 1 · Dance");
+  await expect.poll(() => page.locator("#playhead").evaluate((node) => parseFloat(node.style.left))).toBeGreaterThan(0);
+  expect((await second).status()).toBe(200);
+  await expect(page.locator("#status")).toHaveText("Step 2 · Salsa Dancing");
+  await expect(page.locator("#status")).toHaveText("Choreography complete", { timeout: 15_000 });
+  await expect(page.locator("#timeDisplay")).toHaveText("00:16 / 00:16");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("#status")).toHaveText("Dance Studio ready");
+  await page.getByRole("tab", { name: "Choreography" }).click();
+  await page.getByRole("button", { name: "Load Local two-source rehearsal" }).click();
+  await expect(page.locator(".timeline-clip")).toHaveCount(2);
+  await expect(page.getByLabel("Choreography name")).toHaveValue("Local two-source rehearsal");
+  expect(errors).toEqual([]);
+});
+
+test("Dance Studio keeps saved references when the local motion catalog is unavailable", async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("avatarLabs.danceLibrary.v2", JSON.stringify({ choreographies: [{
+      id: "old", name: "Saved local draft", style: "freestyle", mood: "energetic", duration_ms: 1000,
+      steps: [{ clip_id: "missing-motion", start_ms: 0, duration_ms: 1000 }],
+    }] }));
+  });
+  await page.route("**/performance-assets/catalog.json", (route) => route.fulfill({ status: 503 }));
+  // Register this receipt after the general local-only route.
+  await page.route("**/*", (route) => {
+    if (route.request().url().endsWith("/performance-assets/catalog.json")) return route.fallback();
+    const url = new URL(route.request().url());
+    return url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+  });
+  const motions = [];
+  page.on("request", (request) => { if (request.url().endsWith(".fbx")) motions.push(request.url()); });
+  await page.goto("/dance-studio.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#status")).toHaveText("Dance Studio ready", { timeout: 45_000 });
+  await expect(page.locator("#animationList")).toHaveText("Local motion catalog unavailable or empty.");
+  await expect(page.getByRole("button", { name: "Generate choreography" })).toBeDisabled();
+  await page.getByRole("tab", { name: "Choreography" }).click();
+  await page.getByRole("button", { name: "Load Saved local draft" }).click();
+  await expect(page.locator("#stepsList")).toContainText("Motion unavailable for this avatar");
+  await page.getByRole("button", { name: "Play timeline" }).click();
+  await expect(page.locator("#status")).toContainText("missing-motion");
+  expect(motions).toEqual([]);
+});
+
+test("Dance Studio stops a pending FBX preview and can play again", async ({ page, baseURL }) => {
+  const errors = await loadDanceStudio(page, baseURL);
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  let requested = false;
+  await page.route("**/dance_mixamo_northern_soul_01.fbx", async (route) => {
+    requested = true;
+    await wait;
+    await route.continue();
+  });
+  const preview = page.getByRole("button", { name: "Preview Dance", exact: true });
+  await preview.click();
+  await expect.poll(() => requested).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page.locator("#status")).toHaveText("Stopped");
+  } finally {
+    release();
+  }
+  await preview.click();
+  await expect(page.locator("#status")).toHaveText("Playing: Dance", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.locator("#status")).toHaveText("Stopped");
+  expect(errors).toEqual([]);
+});
+
+test("Dance Studio loops an authored timeline at the selected playback speed", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  await page.route("**/performance-assets/catalog.json", async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const clip = payload.animations.find((entry) => entry.url.endsWith("dance_mixamo_northern_soul_01.fbx"));
+    await route.fulfill({ json: { ...payload, animations: [{ ...clip, durationMs: 1800 }] } });
+  });
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/performance-assets/catalog.json") return route.fallback();
+    return url.origin === origin && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+  });
+  await page.goto("/dance-studio.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#status")).toHaveText("Dance Studio ready", { timeout: 45_000 });
+  await page.getByRole("slider", { name: "Target BPM" }).press("End");
+  await expect(page.locator("#bpmVal")).toHaveText("180");
+  await page.getByRole("button", { name: "Generate choreography" }).click();
+  await page.getByRole("button", { name: "Save choreography" }).click();
+  const generated = await page.evaluate(() => JSON.parse(localStorage.getItem("avatarLabs.danceLibrary.v2")).choreographies[0]);
+  expect(generated.bpm).toBe(180);
+  expect(generated.steps.length).toBeGreaterThan(1);
+  expect(generated.steps.every((step) => step.speed === 1.5)).toBe(true);
+  await page.getByRole("button", { name: "New draft" }).click();
+  await page.getByRole("tab", { name: "Animations" }).click();
+  await page.getByRole("button", { name: "Add Dance to timeline", exact: true }).click();
+  await page.getByRole("slider", { name: "Playback speed" }).press("End");
+  await page.getByText("Loop playback", { exact: true }).click();
+  await page.getByRole("button", { name: "Play timeline" }).click();
+  await expect(page.locator("#status")).toHaveText("Step 1 · Dance");
+  const progress = () => page.locator("#playhead").evaluate((node) => parseFloat(node.style.left));
+  await expect.poll(progress, { intervals: [20] }).toBeGreaterThan(60);
+  await expect.poll(progress, { intervals: [20] }).toBeLessThan(30);
+  await expect(page.locator("#status")).toHaveText("Step 1 · Dance");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.locator("#playhead")).toHaveCSS("left", "0px");
+});
+
 for (const route of avatarRoutes) {
   test(`${route.path} loads a real full-body avatar`, async ({ page }) => {
     const errors = [];

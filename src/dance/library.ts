@@ -53,6 +53,15 @@ const inferDanceStylesAndMoods = (label: string, category: string, origin?: stri
   return extra;
 };
 
+const isChoreography = (choreo: Choreography | null): choreo is Choreography =>
+  !!choreo && typeof choreo.id === "string" && typeof choreo.name === "string"
+  && typeof choreo.style === "string" && typeof choreo.mood === "string"
+  && Number.isFinite(choreo.duration_ms) && choreo.duration_ms > 0
+  && Array.isArray(choreo.steps) && choreo.steps.length > 0 && choreo.steps.every((step) =>
+    !!step && typeof step.clip_id === "string" && Number.isFinite(step.start_ms) && step.start_ms >= 0
+    && (step.duration_ms === undefined || (Number.isFinite(step.duration_ms) && step.duration_ms > 0))
+    && (step.speed === undefined || (Number.isFinite(step.speed) && step.speed > 0)));
+
 const generateId = (): string => {
   return `dance_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 };
@@ -71,15 +80,14 @@ export class DanceLibraryManager {
     };
   }
 
-  async load(): Promise<void> {
-    // Load static JSON template first (for choreographies and poses)
-    try {
-      const response = await fetch(LIBRARY_URL);
-      if (response.ok) {
-        this.library = await response.json();
+  async load({ studioOnly = false } = {}): Promise<void> {
+    if (!studioOnly) {
+      try {
+        const response = await fetch(LIBRARY_URL);
+        if (response.ok) this.library = await response.json();
+      } catch {
+        console.warn("Failed to load dance library from", LIBRARY_URL);
       }
-    } catch {
-      console.warn("Failed to load dance library from", LIBRARY_URL);
     }
 
     // Hydrate real FBX clips from the live performance-assets catalog
@@ -88,8 +96,13 @@ export class DanceLibraryManager {
       if (catalogRes.ok) {
         const payload = await catalogRes.json();
         const entries: CatalogAnimationEntry[] = Array.isArray(payload?.animations)
-          ? payload.animations
-          : [];
+          ? payload.animations.filter((entry: CatalogAnimationEntry) => !studioOnly || (
+            payload.schema === "avatar-labs.animation-catalog.v1"
+            && (entry.rig === "rpm" || entry.rig === "mixamo")
+            && ["F", "M", "any"].includes(entry.body)
+            && /^\/performance-assets\/(?:rpm|animations)\/.+\.fbx$/i.test(entry.url)
+            && Number.isFinite(entry.durationMs) && entry.durationMs > 0
+          )) : [];
         if (entries.length > 0) {
           const now = new Date().toISOString();
           const mapClip = (entry: CatalogAnimationEntry, typeOverride?: AnimationClip["type"]): AnimationClip => {
@@ -108,6 +121,8 @@ export class DanceLibraryManager {
               tags: mergedTags,
               mood: mergedTags.includes("energetic") ? "happy" : "neutral",
               intensity: entry.category === "dance" ? "high" : entry.category === "idle" ? "low" : "medium",
+              rig: entry.rig === "rpm" || entry.rig === "mixamo" ? entry.rig : undefined,
+              body: entry.body === "F" || entry.body === "M" ? entry.body : "any",
               created_at: now,
             };
           };
@@ -119,11 +134,13 @@ export class DanceLibraryManager {
 
           this.library.animations = [
             ...danceEntries.map((e) => mapClip(e, "dance")),
-            ...gestureEntries.slice(0, 10).map((e) => mapClip(e, "gesture")),
+            ...(studioOnly ? gestureEntries : gestureEntries.slice(0, 10)).map((e) => mapClip(e, "gesture")),
           ];
           this.library.idle = idleEntries.map((e) => mapClip(e, "idle"));
           this.library.expressions = gestureEntries.map((e) => mapClip(e, "gesture"));
           this.library.locomotion = locomotionEntries.map((e) => mapClip(e, "transition"));
+
+          if (studioOnly) this.library.poses = idleEntries.map((entry) => ({ ...mapClip(entry, "pose"), mood: "neutral" }));
 
           // Ensure poses point to valid live FBX clips
           const defaultIdleUrl = this.library.idle[0]?.url || entries[0]?.url || "";
@@ -137,7 +154,7 @@ export class DanceLibraryManager {
 
           // Remap template choreographies to valid live clip IDs
           const validDanceIds = this.library.animations.map((a) => a.id);
-          if (validDanceIds.length > 0) {
+          if (!studioOnly && validDanceIds.length > 0) {
             this.library.choreographies = (this.library.choreographies || []).map((choreo) => ({
               ...choreo,
               steps: (choreo.steps || []).map((step, idx) => ({
@@ -176,6 +193,21 @@ export class DanceLibraryManager {
 
   export(): string {
     return JSON.stringify(this.library, null, 2);
+  }
+
+  importChoreographies(json: string): boolean {
+    try {
+      const parsed = JSON.parse(json);
+      const incoming: unknown = parsed?.choreographies;
+      if (!Array.isArray(incoming) || !incoming.every(isChoreography)) return false;
+      const merged = new Map(this.library.choreographies.map((choreo) => [choreo.id, choreo]));
+      for (const choreography of incoming) merged.set(choreography.id, choreography);
+      this.library.choreographies = [...merged.values()];
+      this.dirty = true;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   import(json: string): boolean {
@@ -388,8 +420,8 @@ export const getDanceLibrary = (): DanceLibraryManager => {
   return instance;
 };
 
-export const initDanceLibrary = async (): Promise<DanceLibraryManager> => {
+export const initDanceLibrary = async (options?: { studioOnly?: boolean }): Promise<DanceLibraryManager> => {
   const library = getDanceLibrary();
-  await library.load();
+  await library.load(options);
   return library;
 };

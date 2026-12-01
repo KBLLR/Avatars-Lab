@@ -1,789 +1,366 @@
-/**
- * Dance Studio - Entry point for animation/choreography authoring
- *
- * Uses TalkingHead's playAnimation, playPose, and animQueue for
- * Mixamo-compatible FBX animations.
- */
-
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { upgradeTalkingHeadScene } from "./scene/studio-scene-template";
-import {
-  loadAvatarList,
-  resolveAvatarUrl,
-  findAvatarEntry,
-  getAvatarLabel,
-  type AvatarManifestEntry
-} from "./avatar/avatar-loader";
-import {
-  initDanceLibrary,
-  type DanceLibraryManager
-} from "./dance/library";
-import { getDanceDirector, type DanceDirector } from "./dance/director";
-import {
-  createDanceStateMachine,
-  type DanceStateMachine,
-  type DanceStateEvent
-} from "./dance/state-machine";
-import {
-  DANCE_STYLES,
-  DANCE_MOODS,
-  type AnimationClip,
-  type PoseClip,
-  type Choreography,
-  type ChoreographyStep,
-  type DanceStyle,
-  type DanceMood
-} from "./dance/types";
+import { loadAvatarList, resolveAvatarUrl, getAvatarLabel, type AvatarManifestEntry } from "./avatar/avatar-loader";
+import { initDanceLibrary, type DanceLibraryManager } from "./dance/library";
+import { getDanceDirector } from "./dance/director";
+import { createDanceStateMachine } from "./dance/state-machine";
+import { DANCE_STYLES, DANCE_MOODS, type AnimationClip, type PoseClip, type Choreography, type DanceStyle, type DanceMood } from "./dance/types";
 
-// Elements
+const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const els = {
-  avatar: document.getElementById("avatar") as HTMLElement,
-  avatarSelect: document.getElementById("avatarSelect") as HTMLSelectElement,
-  heroDesc: document.getElementById("heroDesc") as HTMLElement,
-  // Style & Mood
-  styleGrid: document.getElementById("styleGrid") as HTMLElement,
-  moodGrid: document.getElementById("moodGrid") as HTMLElement,
-  bpmSlider: document.getElementById("bpmSlider") as HTMLInputElement,
-  bpmVal: document.getElementById("bpmVal") as HTMLElement,
-  intensitySelect: document.getElementById("intensitySelect") as HTMLSelectElement,
-  generateBtn: document.getElementById("generateBtn") as HTMLButtonElement,
-  // Animation library
-  animationList: document.getElementById("animationList") as HTMLElement,
-  addAnimationBtn: document.getElementById("addAnimationBtn") as HTMLButtonElement,
-  importFbxBtn: document.getElementById("importFbxBtn") as HTMLButtonElement,
-  fbxFile: document.getElementById("fbxFile") as HTMLInputElement,
-  // Poses
-  poseList: document.getElementById("poseList") as HTMLElement,
-  addPoseBtn: document.getElementById("addPoseBtn") as HTMLButtonElement,
-  // Choreography
-  choreoName: document.getElementById("choreoName") as HTMLInputElement,
-  stepsList: document.getElementById("stepsList") as HTMLElement,
-  clearStepsBtn: document.getElementById("clearStepsBtn") as HTMLButtonElement,
-  saveChoreoBtn: document.getElementById("saveChoreoBtn") as HTMLButtonElement,
-  choreographyList: document.getElementById("choreographyList") as HTMLElement,
-  exportChoreoBtn: document.getElementById("exportChoreoBtn") as HTMLButtonElement,
-  importChoreoBtn: document.getElementById("importChoreoBtn") as HTMLButtonElement,
-  importFile: document.getElementById("importFile") as HTMLInputElement,
-  // Timeline
-  timelineTrack: document.getElementById("timelineTrack") as HTMLElement,
-  playhead: document.getElementById("playhead") as HTMLElement,
-  playBtn: document.getElementById("playBtn") as HTMLButtonElement,
-  stopBtn: document.getElementById("stopBtn") as HTMLButtonElement,
-  timeDisplay: document.getElementById("timeDisplay") as HTMLElement,
-  // Playback
-  speedSlider: document.getElementById("speedSlider") as HTMLInputElement,
-  speedVal: document.getElementById("speedVal") as HTMLElement,
-  loopToggle: document.getElementById("loopToggle") as HTMLInputElement,
-  playSelectedBtn: document.getElementById("playSelectedBtn") as HTMLButtonElement,
-  queueBtn: document.getElementById("queueBtn") as HTMLButtonElement,
-  // Tabs
-  tabs: document.querySelectorAll(".tab") as NodeListOf<HTMLButtonElement>,
-  tabContents: document.querySelectorAll(".tab-content") as NodeListOf<HTMLElement>,
-  // Status
-  status: document.getElementById("status") as HTMLElement
+  stage: element("avatar"), status: element("status"),
+  avatar: element<HTMLSelectElement>("avatarSelect"), style: element<HTMLSelectElement>("styleSelect"),
+  mood: element<HTMLSelectElement>("moodSelect"), intensity: element<HTMLSelectElement>("intensitySelect"),
+  bpm: element<HTMLInputElement>("bpmSlider"), bpmValue: element<HTMLOutputElement>("bpmVal"),
+  speed: element<HTMLInputElement>("speedSlider"), speedValue: element<HTMLOutputElement>("speedVal"),
+  loop: element<HTMLInputElement>("loopToggle"), generate: element<HTMLButtonElement>("generateBtn"),
+  animations: element("animationList"), poses: element("poseList"), steps: element("stepsList"),
+  choreographies: element("choreographyList"), name: element<HTMLInputElement>("choreoName"),
+  newDraft: element<HTMLButtonElement>("clearStepsBtn"), save: element<HTMLButtonElement>("saveChoreoBtn"),
+  export: element<HTMLButtonElement>("exportChoreoBtn"), import: element<HTMLButtonElement>("importChoreoBtn"),
+  importFile: element<HTMLInputElement>("importFile"), track: element("timelineTrack"), playhead: element("playhead"),
+  play: element<HTMLButtonElement>("playBtn"), stop: element<HTMLButtonElement>("stopBtn"), time: element("timeDisplay"),
+  tabs: Array.from(document.querySelectorAll<HTMLButtonElement>(".dance-tabs [role=tab]")),
 };
 
-// State
-let head: TalkingHead | null = null;
-let library: DanceLibraryManager | null = null;
-let director: DanceDirector | null = null;
-let stateMachine: DanceStateMachine | null = null;
+let library: DanceLibraryManager | undefined;
+let head: TalkingHead | undefined;
+let avatars: AvatarManifestEntry[] = [];
+let activeAvatar: AvatarManifestEntry | undefined;
 let avatarBaseUrl: string | null = null;
-let avatarManifest: AvatarManifestEntry[] = [];
+let loadingAvatar = false;
+let draft: Choreography | undefined;
+let savedId: string | undefined;
+let timelineFrame = 0;
+const player = createDanceStateMachine();
+const director = getDanceDirector();
 
-let selectedStyle: DanceStyle = "freestyle";
-let selectedMood: DanceMood = "energetic";
-let selectedAnimationId: string | null = null;
-let selectedPoseId: string | null = null;
-let selectedChoreographyId: string | null = null;
-
-let currentChoreography: Choreography | null = null;
-let isPlaying = false;
-let playbackStart = 0;
-let animationFrameId: number | null = null;
-
-const updateStatus = (msg: string) => {
-  els.status.textContent = msg;
+const status = (message: string, error = false): void => {
+  els.status.textContent = message;
+  els.status.classList.toggle("facial-error", error);
 };
 
 const formatTime = (ms: number): string => {
-  const sec = Math.floor(ms / 1000);
-  const min = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(min).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const seconds = Math.floor(ms / 1000);
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 };
 
-// ─────────────────────────────────────────────────────────────
-// Head Management
-// ─────────────────────────────────────────────────────────────
+const availableForAvatar = (clip: AnimationClip | PoseClip): boolean =>
+  !!activeAvatar && (clip.body === "any" || clip.body === (activeAvatar.body ?? "F"));
+const availableAnimations = (): AnimationClip[] => (library?.getAllAnimations() ?? []).filter(availableForAvatar);
 
-const createHead = async () => {
-  head = new TalkingHead(els.avatar, {
-    ttsEndpoint: "N/A",
-    // No lipsync needed for dance studio - disable to prevent init loop
-    lipsyncLang: "",
-    cameraView: "full",
-    cameraDistance: 1.2,
-    cameraX: 0,
-    cameraY: -0.1,
-    cameraRotateEnable: true,
-    mixerGainSpeech: 3,
-    lightAmbientIntensity: 0.2,
-    lightDirectIntensity: 1,
-    lightSpotIntensity: 20
-  });
-  upgradeTalkingHeadScene(head);
-  return head;
+const updateTimeline = (elapsed: number): void => {
+  const duration = draft?.duration_ms ?? 0;
+  const time = Math.min(elapsed, duration);
+  els.playhead.style.left = `${duration ? 100 * time / duration : 0}%`;
+  els.time.textContent = `${formatTime(time)} / ${formatTime(duration)}`;
 };
 
-const loadAvatar = async (name: string) => {
-  if (!head) return;
-  const avatarEntry = findAvatarEntry(avatarManifest, name);
-  const avatarLabel = avatarEntry ? getAvatarLabel(avatarEntry) : name;
-  updateStatus(`Loading ${avatarLabel}...`);
-  await head.showAvatar({
-    url: resolveAvatarUrl(avatarEntry?.file || name, avatarBaseUrl),
-    body: avatarEntry?.body || "F",
-    avatarMood: avatarEntry?.default_mood || "neutral"
-  });
-  upgradeTalkingHeadScene(head);
-  head.start();
-  updateStatus(`Avatar loaded: ${avatarLabel}`);
+const animateTimeline = (): void => {
+  updateTimeline(player.getElapsedTime());
+  if (player.getState() === "choreography") timelineFrame = requestAnimationFrame(animateTimeline);
 };
 
-// ─────────────────────────────────────────────────────────────
-// UI Builders
-// ─────────────────────────────────────────────────────────────
-
-const buildStyleGrid = () => {
-  els.styleGrid.innerHTML = "";
-  DANCE_STYLES.forEach((style) => {
-    const btn = document.createElement("button");
-    btn.className = "style-btn" + (style === selectedStyle ? " active" : "");
-    btn.textContent = style;
-    btn.addEventListener("click", () => {
-      selectedStyle = style;
-      document.querySelectorAll(".style-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      director?.setConfig({ style });
-    });
-    els.styleGrid.appendChild(btn);
-  });
+const syncControls = (): void => {
+  els.avatar.disabled = loadingAvatar || !avatars.length;
+  els.generate.disabled = !availableAnimations().length;
+  els.play.disabled = !activeAvatar || !draft?.steps.length;
+  els.stop.disabled = player.getState() === "idle";
+  els.save.disabled = !draft?.steps.length;
+  els.export.disabled = els.import.disabled = !library;
 };
 
-const buildMoodGrid = () => {
-  els.moodGrid.innerHTML = "";
-  DANCE_MOODS.forEach((mood) => {
-    const btn = document.createElement("button");
-    btn.className = "mood-btn" + (mood === selectedMood ? " active" : "");
-    btn.textContent = mood;
-    btn.addEventListener("click", () => {
-      selectedMood = mood;
-      document.querySelectorAll(".mood-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      director?.setConfig({ mood });
-    });
-    els.moodGrid.appendChild(btn);
-  });
+const makeCommand = (label: string, action: () => void, accessibleLabel?: string): HTMLButtonElement => {
+  const button = document.createElement("button");
+  button.className = "facial-command";
+  button.type = "button";
+  button.textContent = label;
+  if (accessibleLabel) button.setAttribute("aria-label", accessibleLabel);
+  button.addEventListener("click", action);
+  return button;
 };
 
-const renderAnimationList = () => {
-  if (!library) return;
-  const animations = library.getAllAnimations();
-  els.animationList.innerHTML = "";
-
-  if (animations.length === 0) {
-    els.animationList.innerHTML = '<div class="empty-state">No animations. Add some FBX files.</div>';
-    return;
+const makeEntry = (tag: "div" | "li", title: string, info: string, actions: HTMLButtonElement[] = []): HTMLElement => {
+  const entry = document.createElement(tag);
+  entry.className = "dance-entry";
+  const name = document.createElement("strong");
+  name.textContent = title;
+  const meta = document.createElement("span");
+  meta.className = "dance-meta";
+  meta.textContent = info;
+  entry.append(name, meta);
+  if (actions.length) {
+    const buttons = document.createElement("div");
+    buttons.className = "dance-fields";
+    buttons.append(...actions);
+    entry.appendChild(buttons);
   }
-
-  animations.forEach((anim) => {
-    const item = document.createElement("div");
-    item.className = "library-item" + (anim.id === selectedAnimationId ? " active" : "");
-    item.innerHTML = `
-      <div class="library-item-info">
-        <div class="library-item-name">${anim.name}</div>
-        <div class="library-item-meta">${anim.type} | ${anim.duration_ms}ms | ${anim.tags.join(", ") || "no tags"}</div>
-      </div>
-      <div class="library-item-actions">
-        <button class="play-anim-btn">Play</button>
-        <button class="add-step-btn">+</button>
-      </div>
-    `;
-
-    item.querySelector(".play-anim-btn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      playAnimation(anim);
-    });
-
-    item.querySelector(".add-step-btn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      addStepToChoreography(anim.id, anim.duration_ms);
-    });
-
-    item.addEventListener("click", () => {
-      selectedAnimationId = anim.id;
-      renderAnimationList();
-    });
-
-    els.animationList.appendChild(item);
-  });
+  return entry;
 };
 
-const renderPoseList = () => {
-  if (!library) return;
-  const poses = library.getAllPoses();
-  els.poseList.innerHTML = "";
-
-  if (poses.length === 0) {
-    els.poseList.innerHTML = '<div class="empty-state">No poses yet.</div>';
-    return;
-  }
-
-  poses.forEach((pose) => {
-    const item = document.createElement("div");
-    item.className = "library-item" + (pose.id === selectedPoseId ? " active" : "");
-    item.innerHTML = `
-      <div class="library-item-info">
-        <div class="library-item-name">${pose.name}</div>
-        <div class="library-item-meta">${pose.duration_ms}ms | ${pose.tags.join(", ") || "no tags"}</div>
-      </div>
-      <div class="library-item-actions">
-        <button class="play-pose-btn">Play</button>
-      </div>
-    `;
-
-    item.querySelector(".play-pose-btn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      playPose(pose);
-    });
-
-    item.addEventListener("click", () => {
-      selectedPoseId = pose.id;
-      renderPoseList();
-    });
-
-    els.poseList.appendChild(item);
-  });
+const renderList = (container: HTMLElement, items: HTMLElement[], empty: string): void => {
+  if (items.length) { container.replaceChildren(...items); return; }
+  const message = document.createElement(container.tagName === "OL" ? "li" : "p");
+  message.className = "facial-panel__summary";
+  message.textContent = empty;
+  container.replaceChildren(message);
 };
 
-const renderChoreographyList = () => {
-  if (!library) return;
-  const choreographies = library.getAllChoreographies();
-  els.choreographyList.innerHTML = "";
+const playbackOptions = () => ({ speed: els.speed.valueAsNumber, loop: els.loop.checked });
 
-  if (choreographies.length === 0) {
-    els.choreographyList.innerHTML = '<div class="empty-state">No saved choreographies.</div>';
-    return;
-  }
-
-  choreographies.forEach((choreo) => {
-    const item = document.createElement("div");
-    item.className = "library-item" + (choreo.id === selectedChoreographyId ? " active" : "");
-    item.innerHTML = `
-      <div class="library-item-info">
-        <div class="library-item-name">${choreo.name}</div>
-        <div class="library-item-meta">${choreo.style} | ${choreo.steps.length} steps | ${formatTime(choreo.duration_ms)}</div>
-      </div>
-      <div class="library-item-actions">
-        <button class="load-choreo-btn">Load</button>
-        <button class="play-choreo-btn">Play</button>
-      </div>
-    `;
-
-    item.querySelector(".load-choreo-btn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      loadChoreography(choreo);
-    });
-
-    item.querySelector(".play-choreo-btn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      loadChoreography(choreo);
-      playChoreography();
-    });
-
-    item.addEventListener("click", () => {
-      selectedChoreographyId = choreo.id;
-      renderChoreographyList();
-    });
-
-    els.choreographyList.appendChild(item);
-  });
+const playAnimation = (clip: AnimationClip): void => {
+  cancelAnimationFrame(timelineFrame);
+  updateTimeline(0);
+  player.play(clip, playbackOptions());
+  status(`Loading: ${clip.name}`);
 };
 
-const renderStepsList = () => {
-  els.stepsList.innerHTML = "";
-
-  if (!currentChoreography || currentChoreography.steps.length === 0) {
-    els.stepsList.innerHTML = '<div class="empty-state">No steps. Add animations from the library.</div>';
-    return;
-  }
-
-  currentChoreography.steps.forEach((step, index) => {
-    const anim = library?.getAnimation(step.clip_id);
-    const item = document.createElement("div");
-    item.className = "step-item";
-    item.innerHTML = `
-      <span class="step-num">${index + 1}</span>
-      <span class="step-name">${anim?.name || step.clip_id}</span>
-      <span class="step-duration">${step.duration_ms}ms</span>
-    `;
-    els.stepsList.appendChild(item);
-  });
+const playPose = (pose: PoseClip): void => {
+  cancelAnimationFrame(timelineFrame);
+  updateTimeline(0);
+  player.playPose(pose);
+  status(`Holding pose: ${pose.name}`);
 };
 
-const renderTimeline = () => {
-  els.timelineTrack.innerHTML = '<div id="playhead" style="left: 0%"></div>';
-
-  if (!currentChoreography || currentChoreography.duration_ms === 0) return;
-
-  const totalDuration = currentChoreography.duration_ms;
-
-  currentChoreography.steps.forEach((step) => {
-    const anim = library?.getAnimation(step.clip_id);
-    const clip = document.createElement("div");
-    clip.className = "timeline-clip";
-    const left = (step.start_ms / totalDuration) * 100;
-    const width = ((step.duration_ms || 1000) / totalDuration) * 100;
-    clip.style.left = `${left}%`;
-    clip.style.width = `${width}%`;
-    clip.textContent = anim?.name || "clip";
-    els.timelineTrack.appendChild(clip);
-  });
-
-  // Re-add playhead
-  const playhead = document.createElement("div");
-  playhead.id = "playhead";
-  playhead.style.left = "0%";
-  els.timelineTrack.appendChild(playhead);
+const renderMotions = (): void => {
+  const empty = !library?.getAllAnimations().length ? "Local motion catalog unavailable or empty." : "No compatible motions for this avatar.";
+  renderList(els.animations, availableAnimations().map((clip) => makeEntry(
+    "div", clip.name, `${clip.rig === "rpm" ? "RPM" : "Mixamo"} · ${clip.type} · ${formatTime(clip.duration_ms)}`,
+    [makeCommand("Preview", () => playAnimation(clip), `Preview ${clip.name}`),
+      makeCommand("Add to timeline", () => addStep(clip), `Add ${clip.name} to timeline`)],
+  )), empty);
+  renderList(els.poses, (library?.getAllPoses() ?? []).filter(availableForAvatar).map((pose) => makeEntry(
+    "div", pose.name, `${pose.rig === "rpm" ? "RPM" : "Mixamo"} · ${formatTime(pose.duration_ms)}`,
+    [makeCommand("Hold pose", () => playPose(pose), `Hold ${pose.name}`)],
+  )), "No compatible poses in the local catalog.");
+  syncControls();
 };
 
-// ─────────────────────────────────────────────────────────────
-// Playback
-// ─────────────────────────────────────────────────────────────
-
-const playAnimation = async (anim: AnimationClip) => {
-  if (!stateMachine) return;
-
-  const speed = parseFloat(els.speedSlider.value);
-  const loop = els.loopToggle.checked && anim.loopable;
-
-  updateStatus(`Playing: ${anim.name}`);
-  updateHeroDesc(`Playing: ${anim.name}`);
-
-  // Use state machine for proper lifecycle management
-  stateMachine.play(anim, { loop, speed });
-};
-
-const updateHeroDesc = (text: string) => {
-  if (els.heroDesc) {
-    els.heroDesc.textContent = text;
-  }
-};
-
-const playPose = async (pose: PoseClip) => {
-  if (!head) return;
-  updateStatus(`Posing: ${pose.name}`);
-
-  head.playPose(
-    pose.url,
-    null,
-    pose.duration_ms / 1000
-  );
-};
-
-const playChoreography = () => {
-  if (!stateMachine || !library || !currentChoreography) {
-    updateStatus("No choreography loaded");
-    return;
-  }
-
-  if (isPlaying) {
-    stopPlayback();
-  }
-
-  isPlaying = true;
-  playbackStart = performance.now();
-  updateStatus(`Playing: ${currentChoreography.name}`);
-  updateHeroDesc(`Choreography: ${currentChoreography.name}`);
-
-  // Build animation map for state machine
-  const animMap = new Map<string, AnimationClip>();
-  currentChoreography.steps.forEach((step) => {
-    const anim = library?.getAnimation(step.clip_id);
-    if (anim) animMap.set(step.clip_id, anim);
-  });
-
-  // Use state machine for choreography playback
-  stateMachine.playChoreography(
-    currentChoreography,
-    animMap,
-    {
-      loop: els.loopToggle.checked,
-      onStepChange: (stepIndex) => {
-        const step = currentChoreography!.steps[stepIndex];
-        const anim = library?.getAnimation(step.clip_id);
-        if (anim) {
-          updateStatus(`Step ${stepIndex + 1}: ${anim.name}`);
-        }
-      }
+const renderDraft = (): void => {
+  const duration = draft?.duration_ms ?? 0;
+  const timelineClips: HTMLDivElement[] = [];
+  const items = (draft?.steps ?? []).map((step) => {
+    const animation = library?.getAnimation(step.clip_id);
+    const durationMs = step.duration_ms ?? animation?.duration_ms;
+    const available = !!animation && availableForAvatar(animation);
+    const name = animation?.name ?? step.clip_id;
+    const node = makeEntry("li", name, available
+      ? `${formatTime(step.start_ms)} · ${formatTime(durationMs ?? 0)}` : "Motion unavailable for this avatar");
+    node.toggleAttribute("data-missing", !available);
+    if (duration > 0 && durationMs) {
+      const clip = document.createElement("div");
+      clip.className = "timeline-clip";
+      clip.textContent = name;
+      clip.style.left = `${100 * step.start_ms / duration}%`;
+      clip.style.width = `${100 * durationMs / duration}%`;
+      clip.toggleAttribute("data-missing", !available);
+      timelineClips.push(clip);
     }
-  );
-
-  // Start playhead animation
-  animatePlayhead();
+    return node;
+  });
+  els.track.replaceChildren(...timelineClips, els.playhead);
+  renderList(els.steps, items, "Add a motion from the catalog to begin.");
+  updateTimeline(0);
+  syncControls();
 };
 
-const animatePlayhead = () => {
-  if (!isPlaying || !currentChoreography) return;
-
-  const elapsed = performance.now() - playbackStart;
-  const progress = Math.min(elapsed / currentChoreography.duration_ms, 1);
-
-  const playhead = document.getElementById("playhead");
-  if (playhead) {
-    playhead.style.left = `${progress * 100}%`;
+const selectTab = (next: HTMLButtonElement, focus = false): void => {
+  for (const tab of els.tabs) {
+    const current = tab === next;
+    tab.setAttribute("aria-selected", String(current));
+    tab.tabIndex = current ? 0 : -1;
+    element(tab.getAttribute("aria-controls")!).hidden = !current;
   }
-
-  els.timeDisplay.textContent = `${formatTime(elapsed)} / ${formatTime(currentChoreography.duration_ms)}`;
-
-  if (progress < 1) {
-    animationFrameId = requestAnimationFrame(animatePlayhead);
-  }
+  if (focus) next.focus();
 };
 
-const stopPlayback = () => {
-  isPlaying = false;
-  if (animationFrameId) {
-    cancelAnimationFrame(animationFrameId);
-    animationFrameId = null;
-  }
-  stateMachine?.stop();
-  updateStatus("Stopped");
-  updateHeroDesc("Create choreographies with Mixamo-compatible animations.");
+const addStep = (clip: AnimationClip): void => {
+  if (!draft) return;
+  player.stop();
+  const start = draft.duration_ms;
+  draft.steps.push({ clip_id: clip.id, start_ms: start, duration_ms: clip.duration_ms, transition: "cut" });
+  draft.duration_ms += clip.duration_ms;
+  renderDraft();
+  status(`Added to timeline: ${clip.name}`);
 };
 
-// ─────────────────────────────────────────────────────────────
-// Choreography Management
-// ─────────────────────────────────────────────────────────────
+const playTimeline = (): void => {
+  if (!draft || !activeAvatar || !draft.steps.length) return;
+  const available = new Map(availableAnimations().map((clip) => [clip.id, clip]));
+  status(`Preparing ${draft.name}`);
+  player.playChoreography(draft, available, playbackOptions());
+};
 
-const createNewChoreography = () => {
-  currentChoreography = {
-    id: `choreo_${Date.now()}`,
-    name: els.choreoName.value || "New Choreography",
-    style: selectedStyle,
-    mood: selectedMood,
-    duration_ms: 0,
-    steps: [],
-    created_at: new Date().toISOString()
+const renderSaved = (): void => renderList(els.choreographies, (library?.getAllChoreographies() ?? []).map((choreo) => makeEntry(
+  "div", choreo.name, `${choreo.steps.length} steps · ${formatTime(choreo.duration_ms)}`,
+  [makeCommand("Load", () => loadDraft(choreo), `Load ${choreo.name}`),
+    makeCommand("Play", () => { loadDraft(choreo); playTimeline(); }, `Play ${choreo.name}`)],
+)), "No saved choreographies.");
+
+const loadDraft = (choreo: Choreography): void => {
+  player.stop();
+  draft = { ...choreo, steps: choreo.steps.map((step) => ({ ...step })) };
+  savedId = choreo.id;
+  els.name.value = choreo.name;
+  els.style.value = choreo.style;
+  els.mood.value = choreo.mood;
+  if (choreo.bpm) {
+    els.bpm.value = String(choreo.bpm);
+    els.bpmValue.value = els.bpm.value;
+  }
+  renderDraft();
+  status(`Loaded: ${choreo.name}`);
+};
+
+const newDraft = (): void => {
+  player.stop();
+  savedId = undefined;
+  draft = {
+    id: `draft_${Date.now()}`, name: "Untitled choreography", style: els.style.value as DanceStyle,
+    mood: els.mood.value as DanceMood, duration_ms: 0, steps: [], created_at: new Date().toISOString(),
   };
-  renderStepsList();
-  renderTimeline();
+  els.name.value = draft.name;
+  renderDraft();
 };
 
-const loadChoreography = (choreo: Choreography) => {
-  currentChoreography = { ...choreo, steps: [...choreo.steps] };
-  selectedChoreographyId = choreo.id;
-  els.choreoName.value = choreo.name;
-  renderStepsList();
-  renderTimeline();
-  renderChoreographyList();
-  updateStatus(`Loaded: ${choreo.name}`);
-};
-
-const addStepToChoreography = (clipId: string, durationMs: number) => {
-  if (!currentChoreography) {
-    createNewChoreography();
-  }
-
-  const startMs = currentChoreography!.duration_ms;
-
-  const step: ChoreographyStep = {
-    clip_id: clipId,
-    start_ms: startMs,
-    duration_ms: durationMs,
-    transition: "crossfade",
-    transition_ms: 300
+const saveDraft = (): void => {
+  if (!library || !draft || !draft.steps.length) return;
+  const saved = {
+    ...draft, steps: draft.steps.map((step) => ({ ...step })),
+    name: els.name.value.trim() || "Untitled choreography", style: els.style.value as DanceStyle,
+    mood: els.mood.value as DanceMood, bpm: els.bpm.valueAsNumber,
   };
-
-  currentChoreography!.steps.push(step);
-  currentChoreography!.duration_ms = startMs + durationMs;
-
-  renderStepsList();
-  renderTimeline();
-  updateStatus(`Added step: ${clipId}`);
-};
-
-const clearChoreography = () => {
-  if (!currentChoreography) return;
-  currentChoreography.steps = [];
-  currentChoreography.duration_ms = 0;
-  renderStepsList();
-  renderTimeline();
-  updateStatus("Choreography cleared");
-};
-
-const saveChoreography = () => {
-  if (!library || !currentChoreography) {
-    updateStatus("Nothing to save");
-    return;
-  }
-
-  currentChoreography.name = els.choreoName.value || "Untitled";
-  currentChoreography.style = selectedStyle;
-  currentChoreography.mood = selectedMood;
-
-  if (selectedChoreographyId) {
-    // Update existing
-    library.updateChoreography(selectedChoreographyId, currentChoreography);
-  } else {
-    // Add new
-    const saved = library.addChoreography(currentChoreography);
-    selectedChoreographyId = saved.id;
-    currentChoreography.id = saved.id;
-  }
-
+  const record = (savedId && library.updateChoreography(savedId, saved)) || library.addChoreography(saved);
+  savedId = record.id;
+  draft = { ...record, steps: record.steps.map((step) => ({ ...step })) };
   library.save();
-  renderChoreographyList();
-  updateStatus(`Saved: ${currentChoreography.name}`);
+  renderSaved();
+  status(`Saved: ${record.name}`);
 };
 
-const generateChoreography = () => {
-  if (!director) return;
-
-  const bpm = parseInt(els.bpmSlider.value, 10);
-  const intensity = els.intensitySelect.value as "low" | "medium" | "high";
-
-  director.setConfig({
-    style: selectedStyle,
-    mood: selectedMood,
-    bpm,
-    intensity
-  });
-
-  // Generate a 30-second choreography
-  const result = director.generateChoreography(30000, `${selectedStyle} ${selectedMood}`);
-
-  if (result.choreography.steps.length === 0) {
-    updateStatus("No matching animations found. Add some to the library.");
-    return;
-  }
-
-  currentChoreography = result.choreography;
-  selectedChoreographyId = null;
-  els.choreoName.value = currentChoreography.name;
-
-  renderStepsList();
-  renderTimeline();
-  updateStatus(`Generated: ${result.choreography.name} (${result.clips.length} clips)`);
+const generate = (): void => {
+  const style = els.style.value as DanceStyle;
+  const mood = els.mood.value as DanceMood;
+  director.setConfig({ style, mood, bpm: els.bpm.valueAsNumber,
+    intensity: els.intensity.value as "low" | "medium" | "high", allowTransitions: false });
+  const compatible = availableAnimations();
+  const matchingStyle = compatible.filter((clip) => clip.tags.includes(style));
+  const { choreography } = director.generateChoreography(30_000, `${style} ${mood}`, matchingStyle.length ? matchingStyle : compatible);
+  if (!choreography.steps.length) { status("No compatible animation could fill the timeline.", true); return; }
+  loadDraft(choreography);
+  savedId = undefined;
+  selectTab(els.tabs[2], true);
+  status(`Generated ${choreography.steps.length} steps from the local catalog.`);
 };
 
-// ─────────────────────────────────────────────────────────────
-// Import/Export
-// ─────────────────────────────────────────────────────────────
-
-const addDemoAnimation = () => {
-  if (!library) return;
-
-  // Add a demo animation entry (user would normally import FBX files)
-  const clip = library.addAnimation({
-    name: "Demo Dance",
-    description: "Sample animation clip",
-    url: "/animations/demo-dance.fbx",
-    source: "mixamo",
-    type: "dance",
-    duration_ms: 5000,
-    bpm: 120,
-    loopable: true,
-    tags: [selectedStyle, selectedMood]
-  });
-
-  library.save();
-  renderAnimationList();
-  updateStatus(`Added demo animation: ${clip.name}`);
-};
-
-const exportLibraryJson = () => {
-  if (!library) return;
-  const json = library.export();
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "dance-library.json";
-  a.click();
-  URL.revokeObjectURL(url);
-  updateStatus("Library exported");
-};
-
-const importLibraryJson = async (file: File) => {
-  if (!library) return;
-  const text = await file.text();
-  if (library.import(text)) {
-    library.save();
-    renderAnimationList();
-    renderPoseList();
-    renderChoreographyList();
-    updateStatus("Library imported");
-  } else {
-    updateStatus("Invalid library file");
+const loadAvatar = async (entry: AvatarManifestEntry): Promise<void> => {
+  if (!head || loadingAvatar) return;
+  player.detach();
+  loadingAvatar = true;
+  activeAvatar = undefined;
+  renderMotions();
+  const label = getAvatarLabel(entry);
+  status(`Loading ${label}...`);
+  try {
+    await player.settleLoads();
+    await head.showAvatar({ url: resolveAvatarUrl(entry.file, avatarBaseUrl), body: entry.body ?? "F", avatarMood: entry.default_mood ?? "neutral" });
+    upgradeTalkingHeadScene(head);
+    head.start();
+    player.attach(head);
+    activeAvatar = entry;
+    status("Dance Studio ready");
+  } catch (error) {
+    status(`Could not load ${label}. ${error instanceof Error ? error.message : String(error)}`, true);
+  } finally {
+    loadingAvatar = false;
+    renderMotions();
+    renderDraft();
   }
 };
 
-// ─────────────────────────────────────────────────────────────
-// Initialization
-// ─────────────────────────────────────────────────────────────
-
-const bindTabs = () => {
-  els.tabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const targetId = tab.dataset.tab + "Tab";
-
-      els.tabs.forEach((t) => t.classList.remove("active"));
-      els.tabContents.forEach((tc) => tc.classList.remove("active"));
-
-      tab.classList.add("active");
-      document.getElementById(targetId)?.classList.add("active");
-    });
-  });
-};
-
-const bindControls = () => {
-  // BPM slider
-  els.bpmSlider.addEventListener("input", () => {
-    els.bpmVal.textContent = els.bpmSlider.value;
-    director?.setConfig({ bpm: parseInt(els.bpmSlider.value, 10) });
-  });
-
-  // Speed slider
-  els.speedSlider.addEventListener("input", () => {
-    els.speedVal.textContent = parseFloat(els.speedSlider.value).toFixed(1) + "x";
-  });
-
-  // Generate button
-  els.generateBtn.addEventListener("click", generateChoreography);
-
-  // Add animation (demo)
-  els.addAnimationBtn.addEventListener("click", addDemoAnimation);
-
-  // Import FBX (placeholder - would need server-side processing)
-  els.importFbxBtn.addEventListener("click", () => {
-    updateStatus("FBX import requires server processing. Use Add Animation for demo.");
-  });
-
-  // Choreography controls
-  els.clearStepsBtn.addEventListener("click", clearChoreography);
-  els.saveChoreoBtn.addEventListener("click", saveChoreography);
-
-  // Playback controls
-  els.playBtn.addEventListener("click", playChoreography);
-  els.stopBtn.addEventListener("click", stopPlayback);
-  els.playSelectedBtn.addEventListener("click", () => {
-    if (selectedAnimationId) {
-      const anim = library?.getAnimation(selectedAnimationId);
-      if (anim) playAnimation(anim);
-    } else if (selectedPoseId) {
-      const pose = library?.getPose(selectedPoseId);
-      if (pose) playPose(pose);
-    }
-  });
-
-  els.queueBtn.addEventListener("click", () => {
-    if (selectedAnimationId) {
-      const anim = library?.getAnimation(selectedAnimationId);
-      if (anim) addStepToChoreography(anim.id, anim.duration_ms);
-    }
-  });
-
-  // Export/Import
-  els.exportChoreoBtn.addEventListener("click", exportLibraryJson);
-  els.importChoreoBtn.addEventListener("click", () => els.importFile.click());
-  els.importFile.addEventListener("change", () => {
-    const file = els.importFile.files?.[0];
-    if (file) importLibraryJson(file);
-  });
-
-  // Avatar select
-  els.avatarSelect.addEventListener("change", () => {
-    loadAvatar(els.avatarSelect.value);
-  });
-};
-
-const init = async () => {
-  updateStatus("Initializing Dance Studio...");
-
-  // Create head
-  await createHead();
-
-  // Load avatar list
-  const { avatars, baseUrl } = await loadAvatarList(els.avatarSelect);
-  avatarManifest = avatars;
-  avatarBaseUrl = baseUrl;
-
-  // Load initial avatar
-  if (avatars.length > 0) {
-    await loadAvatar(avatars[0].file);
+player.on((event) => {
+  if (event.type === "stateChange") {
+    syncControls();
+    cancelAnimationFrame(timelineFrame);
+    if (event.state === "choreography") animateTimeline();
+  } else if (event.type === "animationStart" && event.animation) {
+    status(event.step === undefined ? `Playing: ${event.animation.name}` : `Step ${event.step + 1} · ${event.animation.name}`);
+  } else if (event.type === "choreographyEnd") {
+    updateTimeline(draft?.duration_ms ?? 0);
+    status("Choreography complete");
+  } else if (event.type === "animationEnd") {
+    status("Preview complete");
+  } else if (event.type === "error") {
+    status(event.error?.message ?? "Motion playback failed.", true);
   }
-
-  // Initialize library and director
-  library = await initDanceLibrary();
-  director = getDanceDirector({
-    style: selectedStyle,
-    mood: selectedMood,
-    bpm: 120,
-    intensity: "medium"
-  });
-
-  // Initialize state machine
-  stateMachine = createDanceStateMachine({
-    autoReturnToIdle: true,
-    idleReturnDelay: 500,
-    transitionDuration: 300
-  });
-
-  // Attach to head
-  if (head) {
-    stateMachine.attach(head);
-  }
-
-  // Set idle animation if available
-  const defaultIdle = library.getDefaultIdle();
-  if (defaultIdle) {
-    stateMachine.setIdleAnimation(defaultIdle);
-  }
-
-  // Listen for state changes
-  stateMachine.on((event: DanceStateEvent) => {
-    if (event.type === "stateChange") {
-      if (event.state === "idle") {
-        isPlaying = false;
-        updateHeroDesc("Create choreographies with Mixamo-compatible animations.");
-      }
-    }
-    if (event.type === "choreographyEnd") {
-      isPlaying = false;
-      updateStatus("Choreography complete");
-    }
-  });
-
-  // Build UI
-  buildStyleGrid();
-  buildMoodGrid();
-  bindTabs();
-  bindControls();
-
-  // Render lists
-  renderAnimationList();
-  renderPoseList();
-  renderChoreographyList();
-
-  // Create initial empty choreography
-  createNewChoreography();
-
-  updateStatus("Dance Studio ready");
-};
-
-init().catch((err) => {
-  console.error("Dance Studio init error:", err);
-  updateStatus("Error: " + err.message);
 });
+
+els.tabs.forEach((tab, index) => {
+  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const count = els.tabs.length;
+    const next = event.key === "ArrowRight" ? (index + 1) % count : event.key === "ArrowLeft" ? (index + count - 1) % count
+      : event.key === "Home" ? 0 : event.key === "End" ? count - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    selectTab(els.tabs[next], true);
+  });
+});
+els.bpm.addEventListener("input", () => { els.bpmValue.value = els.bpm.value; });
+els.speed.addEventListener("input", () => { els.speedValue.value = `${els.speed.valueAsNumber.toFixed(1)}×`; });
+els.play.addEventListener("click", playTimeline);
+els.stop.addEventListener("click", () => { player.stop(); updateTimeline(0); status("Stopped"); });
+els.generate.addEventListener("click", generate);
+els.newDraft.addEventListener("click", () => { newDraft(); status("New choreography draft."); });
+els.save.addEventListener("click", saveDraft);
+els.avatar.addEventListener("change", () => {
+  const entry = avatars.find((avatar) => avatar.file === els.avatar.value);
+  if (entry) void loadAvatar(entry);
+});
+els.export.addEventListener("click", () => {
+  if (!library) return;
+  const url = URL.createObjectURL(new Blob([library.export()], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "dance-library.json";
+  link.click();
+  URL.revokeObjectURL(url);
+});
+els.import.addEventListener("click", () => els.importFile.click());
+els.importFile.addEventListener("change", async () => {
+  const file = els.importFile.files?.[0];
+  if (!file || !library) return;
+  try {
+    if (!library.importChoreographies(await file.text())) throw new Error("Invalid choreography JSON.");
+    library.save();
+    renderSaved();
+    status("Choreographies imported.");
+  } catch (error) {
+    status(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    els.importFile.value = "";
+  }
+});
+
+const init = async (): Promise<void> => {
+  els.style.replaceChildren(...DANCE_STYLES.map((style) => new Option(style, style)));
+  els.mood.replaceChildren(...DANCE_MOODS.map((mood) => new Option(mood, mood)));
+  els.style.value = "freestyle";
+  els.mood.value = "energetic";
+  newDraft();
+  library = await initDanceLibrary({ studioOnly: true });
+  renderSaved();
+  renderMotions();
+  const local = await loadAvatarList(els.avatar);
+  avatars = local.avatars.filter((entry) => entry.talkinghead_compatible !== false);
+  avatarBaseUrl = local.baseUrl;
+  if (!avatars.length) throw new Error("No TalkingHead-compatible avatars are available.");
+  els.avatar.replaceChildren(...avatars.map((avatar) => new Option(getAvatarLabel(avatar), avatar.file)));
+  head = new TalkingHead(els.stage, {
+    ttsEndpoint: "N/A", lipsyncLang: "", cameraView: "full", cameraDistance: 1.2, cameraX: 0, cameraY: -0.1,
+    cameraRotateEnable: true, lightAmbientIntensity: 0.2, lightDirectIntensity: 1, lightSpotIntensity: 20,
+  });
+  await loadAvatar(avatars[0]);
+};
+
+void init().catch((error) => status(error instanceof Error ? error.message : String(error), true));

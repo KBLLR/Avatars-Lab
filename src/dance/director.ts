@@ -48,9 +48,9 @@ export class DanceDirector {
   /**
    * Find animations matching current style/mood configuration
    */
-  findMatchingAnimations(): AnimationClip[] {
+  findMatchingAnimations(candidates = this.library.getAllAnimations()): AnimationClip[] {
     const { style, mood, intensity } = this.config;
-    let clips = this.library.getAllAnimations();
+    let clips = candidates;
 
     // Filter by style if specified
     if (style) {
@@ -80,10 +80,11 @@ export class DanceDirector {
    */
   generateChoreography(
     durationMs: number,
-    name?: string
+    name?: string,
+    candidates?: AnimationClip[],
   ): DanceDirectorOutput {
     const { style, mood, bpm, allowTransitions, minClipDuration, maxClipDuration } = this.config;
-    const clips = this.findMatchingAnimations();
+    const clips = this.findMatchingAnimations(candidates);
 
     if (clips.length === 0) {
       // Return empty choreography if no clips available
