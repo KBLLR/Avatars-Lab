@@ -34,12 +34,10 @@ or invalid GLBs are excluded from selectors instead of being served as HTML fall
 - `/gestures-lab.html`: pose, expression, and blendshape inspection.
 - `/multi-modal.html`: combined avatar, voice, text, and vision harness.
 - `/mlx-conversation.html`: local voice conversation and avatar actions.
-- `/composition-layer.html`: WebGL material, typography, and environment composition.
 - `/head-audio.html`: AudioWorklet and MFCC viseme diagnostics.
 
 The eight workbench cases share one responsive workbench bar and route picker. Five legacy
-avatar-bearing cases and the dedicated Performance Engine load real GLBs; Composition Layer
-and HeadAudio intentionally use their own specialized rendering/probe surfaces.
+avatar-bearing cases and the dedicated Performance Engine load real GLBs. HeadAudio uses a dedicated diagnostics surface.
 
 ## Stage Director
 

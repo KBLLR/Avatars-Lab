@@ -196,7 +196,7 @@ body[data-avatar-labs-workbench="true"] :is(button, input, textarea, select, .st
   border-radius: 2px !important;
 }
 
-body[data-avatar-labs-workbench="true"]:not([data-avatar-labs-case="composition-layer"])
+body[data-avatar-labs-workbench="true"]
   :is(input:not([type="range"]):not([type="checkbox"]), textarea, select) {
   color: var(--workbench-ink) !important;
   background: rgba(255, 255, 255, 0.06) !important;
@@ -376,53 +376,6 @@ body[data-avatar-labs-workbench="true"] #status {
   body[data-avatar-labs-workbench="true"] #canvas-column { grid-row: 1 !important; }
   body[data-avatar-labs-workbench="true"] #chat-column { grid-row: 2 !important; }
   body[data-avatar-labs-workbench="true"] #controls-column { grid-row: 3 !important; }
-
-  body[data-avatar-labs-case="composition-layer"] #poster-container {
-    width: calc(100vw - 16px) !important;
-    height: auto !important;
-    max-height: calc(100vh - 180px) !important;
-    aspect-ratio: 2 / 3;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] :is(#ui-left, #ui-right) {
-    top: 48px !important;
-    right: 8px !important;
-    left: 8px !important;
-    width: calc(100vw - 16px) !important;
-    max-height: calc(100vh - 220px) !important;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] :is(#ui-left, #ui-right).minimized {
-    width: 48px !important;
-    height: 48px !important;
-    min-height: 48px !important;
-    padding: 0 !important;
-    border-radius: 4px !important;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] #ui-left.minimized {
-    right: auto !important;
-    left: 8px !important;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] #ui-right.minimized {
-    right: 8px !important;
-    left: auto !important;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] #ui-bottom {
-    bottom: 0 !important;
-    padding: 6px 8px 8px !important;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] .gen-module {
-    gap: 6px !important;
-    padding: 9px 10px !important;
-  }
-
-  body[data-avatar-labs-case="composition-layer"] .gen-input-row {
-    min-width: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

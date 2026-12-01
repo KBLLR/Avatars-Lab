@@ -543,7 +543,6 @@ export default defineConfig({
         "dance-studio": resolve(root, "dance-studio.html"),
         info: resolve(root, "info.html"),
         settings: resolve(root, "settings.html"),
-        "composition-layer": resolve(root, "composition-layer.html"),
       },
     },
   },
