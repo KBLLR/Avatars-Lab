@@ -1,0 +1,38 @@
+.dance-viewport { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.dance-timeline { display: grid; gap: var(--space-3); padding: var(--space-4); background: var(--mat-5-fill); border: 1px dashed var(--border); }
+.dance-transport { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.dance-transport output { margin-left: auto; font: 11px/1.2 var(--font-mono); }
+.dance-track { position: relative; min-height: var(--space-9); overflow: hidden; background: var(--mat-4-fill); border: 1px dashed var(--border); }
+.dance-track:has(.timeline-clip) { min-height: 30px; }
+.timeline-clip {
+  position: absolute;
+  inset-block: 0;
+  padding: var(--space-3);
+  overflow: hidden;
+  color: var(--fg1);
+  background: var(--mat-6-fill);
+  border-right: 1px dashed var(--border);
+  font: 11px/1.5 var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeline-clip[data-missing] { color: var(--status-red); }
+#playhead { position: absolute; z-index: 1; inset-block: 0; left: 0; width: 2px; background: var(--accent); }
+.dance-fields, .dance-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.dance-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.18fr); }
+.dance-tab { display: grid; gap: var(--space-4); }
+.dance-tab[hidden] { display: none; }
+[data-corex-shell] .dance-tabs .facial-command { padding-inline: var(--space-1); font-size: 11px; }
+[data-corex-shell] .dance-tabs [aria-selected="true"] { color: var(--bg); background: var(--fg1); }
+.dance-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.dance-entry { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--border); background: var(--mat-4-fill); }
+.dance-entry strong { overflow-wrap: anywhere; }
+.dance-entry .dance-meta { color: var(--fg2); font: 11px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.dance-entry[data-missing] .dance-meta { color: var(--status-red); }
+.dance-entry .dance-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.facial-field output { color: var(--fg2); font: 11px/1.2 var(--font-mono); }
+@media (max-width: 820px) {
+  #lab-main.portrait-workbench { grid-template-rows: minmax(215px, 49%) minmax(0, 1fr); }
+  .dance-timeline { padding: var(--space-3); }
+  .dance-transport .facial-command { min-height: 31px; padding-inline: var(--space-3); }
+}

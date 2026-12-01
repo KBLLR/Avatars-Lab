@@ -27,6 +27,8 @@ export interface AnimationClip {
   tags: string[];
   mood?: Mood | string;           // Can be Mood enum or string from JSON
   intensity?: "low" | "medium" | "high";
+  rig?: "rpm" | "mixamo";
+  body?: "F" | "M" | "any";
   created_at: string;
 }
 
@@ -39,6 +41,8 @@ export interface PoseClip {
   duration_ms: number;            // How long to hold the pose
   tags: string[];
   mood?: Mood;
+  rig?: "rpm" | "mixamo";
+  body?: "F" | "M" | "any";
   created_at: string;
 }
 
