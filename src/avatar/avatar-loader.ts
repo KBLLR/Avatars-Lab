@@ -98,28 +98,27 @@ export const loadAvatarList = async (
   avatarSelect: HTMLSelectElement
 ): Promise<LoadAvatarListResult> => {
   const manifestUrls = buildAvatarManifestCandidates();
-  let response: Response | null = null;
+  let rawAvatars: AvatarManifest["avatars"] | undefined;
   let manifestUrl = "";
 
   for (const candidate of manifestUrls) {
     try {
       const attempt = await fetch(candidate, { cache: "no-store" });
-      if (attempt.ok) {
-        response = attempt;
-        manifestUrl = candidate;
-        break;
-      }
+      if (!attempt.ok) continue;
+      const manifest: AvatarManifest = await attempt.json();
+      if (!Array.isArray(manifest?.avatars)) continue;
+      rawAvatars = manifest.avatars;
+      manifestUrl = candidate;
+      break;
     } catch {
-      // Try next candidate.
+      // Dev or preview can return the HTML shell for a missing runtime manifest.
     }
   }
 
-  if (!response) {
-    throw new Error(`Failed to load avatar manifest. Tried: ${manifestUrls.join(", ")}`);
+  if (!rawAvatars) {
+    throw new Error("No avatar manifest was available. Run the house asset hydration step.");
   }
 
-  const data: AvatarManifest = await response.json();
-  const rawAvatars = Array.isArray(data.avatars) ? data.avatars : [];
   const candidates = rawAvatars.map(normalizeAvatarEntry);
   const baseUrl = manifestUrl ? new URL(".", manifestUrl).toString() : null;
   const isHydratedManifest = manifestUrl.endsWith("/runtime-manifest.json");

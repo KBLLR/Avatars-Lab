@@ -35,6 +35,9 @@ const els = {
 };
 
 const config = getMlxConfig();
+const audioBaseUrl = "/api/audio";
+const speechModel = config.ttsModel || "qwen";
+const transcriptionModel = config.sttModel || "whisper";
 let avatarBaseUrl: string | null = null;
 let avatarManifest: AvatarManifestEntry[] = [];
 
@@ -284,20 +287,18 @@ const state = {
   audioChunks: [] as Float32Array[],
   totalSamples: 0,
   messages: [{ role: "system", content: instructions }] as Array<Record<string, any>>,
-  busy: false
+  busy: false,
+  turnPending: false,
+  sessionAbort: null as AbortController | null,
 };
 
 const updateStatus = (text: string) => {
   els.status.textContent = text;
 };
 
-const setChip = (el: HTMLElement, label: string, value?: string) => {
-  el.textContent = `${label}: ${value || "-"}`;
-};
-
 const addBubble = (role: "user" | "assistant" | "tool", text: string) => {
   const bubble = document.createElement("div");
-  bubble.className = `bubble ${role === "tool" ? "assistant" : role}`;
+  bubble.className = "bubble " + role;
   bubble.textContent = text;
   els.log.appendChild(bubble);
   els.log.scrollTop = els.log.scrollHeight;
@@ -350,10 +351,10 @@ const mergeChunks = (chunks: Float32Array[], totalSamples: number) => {
 
 const updateModeUI = () => {
   const isPush = state.mode === "push";
-  els.pushModeBtn.classList.toggle("primary", isPush);
-  els.vadModeBtn.classList.toggle("primary", !isPush);
+  els.pushModeBtn.setAttribute("aria-pressed", String(isPush));
+  els.vadModeBtn.setAttribute("aria-pressed", String(!isPush));
   els.recordBtn.textContent = isPush ? "Hold to Talk" : "Auto-VAD Listening";
-  els.recordBtn.disabled = !state.sessionActive || !isPush;
+  els.recordBtn.disabled = !state.sessionActive || !isPush || state.turnPending;
 };
 
 const applyFunctionCall = (name: string, args: any) => {
@@ -510,29 +511,31 @@ const resetHead = () => {
   state.headaudio = null;
 };
 
-const callLLM = async (messages: Array<Record<string, any>>) => {
-  return requestOpenResponsesTurn({
-    baseUrl: config.llmBaseUrl,
-    model: config.llmModel,
+const callLLM = (messages: Array<Record<string, any>>, signal: AbortSignal, expectedModel?: string) =>
+  requestOpenResponsesTurn({
+    baseUrl: "/api/llm",
+    residentOnly: true,
+    expectedModel,
     messages,
-    tools: functionDefs,
+    tools: expectedModel ? undefined : functionDefs,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
   });
-};
 
-const speakResponse = async (text: string) => {
+const speakResponse = async (text: string, signal: AbortSignal) => {
   if (!state.head) return;
 
   const voice = els.voiceInput.value.trim() || config.ttsVoice;
-  const response = await fetch(`${config.audioBaseUrl}/v1/audio/speech`, {
+  const response = await fetch(audioBaseUrl + "/v1/audio/speech", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: config.ttsModel,
+      model: speechModel,
       input: text,
       voice,
       response_format: "wav",
       speed: 1.0
-    })
+    }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
   });
 
   if (!response.ok) {
@@ -543,6 +546,7 @@ const speakResponse = async (text: string) => {
   const wavBuffer = await response.arrayBuffer();
   await state.head.audioCtx.resume();
   const audioBuffer = await state.head.audioCtx.decodeAudioData(wavBuffer.slice(0));
+  signal.throwIfAborted();
 
   const pcm = new Int16Array(audioBuffer.length);
   const channel = audioBuffer.getChannelData(0);
@@ -559,90 +563,72 @@ const speakResponse = async (text: string) => {
       waitForAudioChunks: false
     },
     () => {
-      updateStatus("Speaking...");
+      if (!signal.aborted) updateStatus("Speaking");
     },
     () => {
-      updateStatus("Listening...");
+      if (!signal.aborted) updateStatus("Ready for input");
     }
   );
 
+  signal.throwIfAborted();
   state.head.streamAudio({
     audio: pcm.buffer
   });
   state.head.streamNotifyEnd();
 };
 
-const handleUserText = async (text: string) => {
-  if (!text) return;
-  if (!config.llmModel) {
-    updateStatus("Missing VITE_MLX_DEFAULT_LLM_MODEL");
-    return;
-  }
-
+const handleUserText = async (text: string, signal: AbortSignal) => {
   addBubble("user", text);
-  state.messages.push({ role: "user", content: text });
-  updateStatus("Thinking...");
+  const user = { role: "user", content: text };
+  const messages = [...state.messages, user];
+  updateStatus("Waiting for the resident model");
 
-  const llmResponse = await callLLM(state.messages);
-  const assistant = llmResponse?.choices?.[0]?.message;
-  if (!assistant) {
-    throw new Error("LLM response missing assistant message.");
-  }
-
-  state.messages.push(assistant);
+  const first = await callLLM(messages, signal);
+  signal.throwIfAborted();
+  const assistant = first.choices[0].message;
+  els.llmChip.textContent = first.model ?? "Resident only";
+  messages.push(assistant);
+  let reply = assistant.content;
 
   if (assistant.tool_calls?.length) {
-    const toolMessages = [] as Array<Record<string, any>>;
     for (const call of assistant.tool_calls) {
-      const name = call.function?.name;
-      const rawArgs = call.function?.arguments || "{}";
-      let args = {};
+      const name = call.function.name;
+      let result: unknown;
       try {
-        args = JSON.parse(rawArgs);
+        result = applyFunctionCall(name, JSON.parse(call.function.arguments));
       } catch {
-        args = {};
+        result = { ok: false, error: "Avatar action failed." };
       }
-      const result = applyFunctionCall(name, args);
-      toolMessages.push({
+      messages.push({
         role: "tool",
         tool_call_id: call.id,
-        content: JSON.stringify(result ?? { ok: true })
+        content: JSON.stringify(result),
       });
-      addBubble("tool", `${name}: ${rawArgs}`);
+      addBubble("tool", name);
     }
-
-    state.messages.push(...toolMessages);
-
-    if (!assistant.content) {
-      const followUp = await callLLM(state.messages);
-      const followMsg = followUp?.choices?.[0]?.message;
-      if (followMsg?.content) {
-        state.messages.push(followMsg);
-        addBubble("assistant", followMsg.content);
-        await speakResponse(followMsg.content);
-        return;
-      }
+    if (!reply) {
+      const followUp = await callLLM(messages, signal, first.model);
+      reply = followUp.choices[0].message.content;
     }
   }
 
-  if (assistant.content) {
-    addBubble("assistant", assistant.content);
-    await speakResponse(assistant.content);
-  }
+  signal.throwIfAborted();
+  if (!reply) throw new Error("The resident model returned no spoken reply.");
+  // Keep provider-specific call IDs only for the current tool round trip.
+  state.messages.push(user, { role: "assistant", content: reply });
+  addBubble("assistant", reply);
+  await speakResponse(reply, signal);
 };
 
-const sendToStt = async (wavBuffer: ArrayBuffer) => {
-  if (!config.sttModel) {
-    updateStatus("Missing VITE_MLX_DEFAULT_STT_MODEL");
-    return;
-  }
+const sendToStt = async (wavBuffer: ArrayBuffer, signal: AbortSignal) => {
   const form = new FormData();
   form.append("file", new Blob([wavBuffer], { type: "audio/wav" }), "speech.wav");
-  form.append("model", config.sttModel);
+  form.append("model", transcriptionModel);
 
-  const response = await fetch(`${config.audioBaseUrl}/v1/audio/transcriptions`, {
+  const response = await fetch(audioBaseUrl + "/v1/audio/transcriptions", {
     method: "POST",
-    body: form
+    body: form,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
   });
 
   if (!response.ok) {
@@ -655,7 +641,7 @@ const sendToStt = async (wavBuffer: ArrayBuffer) => {
 };
 
 const startRecording = (reason: string) => {
-  if (state.isRecording || !state.micProcessor || !state.head) return;
+  if (state.isRecording || state.turnPending || !state.micProcessor || !state.head || state.head.isSpeaking) return;
   state.isRecording = true;
   state.recordStart = performance.now();
   state.audioChunks = [];
@@ -675,16 +661,28 @@ const stopRecording = async () => {
     return;
   }
 
-  const wavBuffer = encodeWav(samples, state.head.audioCtx.sampleRate);
-  updateStatus("Transcribing...");
-  const text = await sendToStt(wavBuffer);
-  if (!text) {
-    updateStatus("No transcript returned.");
-    return;
+  const signal = state.sessionAbort?.signal;
+  if (!signal || signal.aborted) return;
+  state.turnPending = true;
+  updateModeUI();
+  try {
+    const wavBuffer = encodeWav(samples, state.head.audioCtx.sampleRate);
+    updateStatus("Transcribing speech");
+    const text = await sendToStt(wavBuffer, signal);
+    signal.throwIfAborted();
+    if (!text) {
+      updateStatus("No transcript returned.");
+      return;
+    }
+    await handleUserText(text, signal);
+  } catch (error) {
+    if (!signal.aborted) updateStatus(error instanceof Error ? error.message : "Conversation failed.");
+  } finally {
+    if (!signal.aborted) {
+      state.turnPending = false;
+      updateModeUI();
+    }
   }
-
-  updateStatus("Processing... ");
-  await handleUserText(text);
 };
 
 const updateMeter = (rms: number) => {
@@ -782,13 +780,6 @@ const loadAvatar = async (reload = false) => {
   if (!state.head || reload) {
     resetHead();
     await state.head.start();
-    if (state.head.audioCtx.state !== "running") {
-      try {
-        await state.head.audioCtx.resume();
-      } catch {
-        // Audio context resume may require user gesture; keep avatar loading.
-      }
-    }
   }
   const name = els.avatarSelect.value;
   if (!name) return;
@@ -801,10 +792,13 @@ const loadAvatar = async (reload = false) => {
     avatarMood: avatarEntry?.default_mood || "neutral"
   });
   upgradeTalkingHeadScene(state.head);
-  if (avatarEntry?.voice_id) {
-    els.voiceInput.value = avatarEntry.voice_id;
-    config.ttsVoice = avatarEntry.voice_id;
-  }
+  const provider = speechModel.replace(/^tts\//, "");
+  const avatarVoice = {
+    kokoro: avatarEntry?.kokoro_voice || avatarEntry?.voice_id,
+    chatterbox: avatarEntry?.chatterbox_voice,
+    qwen: avatarEntry?.voice_id !== avatarEntry?.kokoro_voice ? avatarEntry?.voice_id : undefined,
+  }[provider];
+  els.voiceInput.value = config.ttsVoice !== "default" ? config.ttsVoice : avatarVoice || "default";
   updateStatus("Avatar ready.");
   if (state.sessionActive) {
     await initHeadAudio();
@@ -813,19 +807,6 @@ const loadAvatar = async (reload = false) => {
 };
 
 const startSession = async () => {
-  if (!config.llmBaseUrl || !config.audioBaseUrl) {
-    updateStatus("Missing MLX base URLs. Set VITE_MLX_LLM_BASE_URL + VITE_MLX_AUDIO_BASE_URL.");
-    return;
-  }
-  if (!config.llmModel || !config.ttsModel || !config.sttModel) {
-    updateStatus("Missing model IDs. Set VITE_MLX_DEFAULT_LLM_MODEL, TTS, and STT.");
-    return;
-  }
-
-  setChip(els.llmChip, "LLM", config.llmModel);
-  setChip(els.ttsChip, "TTS", config.ttsModel);
-  setChip(els.sttChip, "STT", config.sttModel);
-
   if (!state.head) {
     state.head = createHead();
   }
@@ -838,7 +819,9 @@ const startSession = async () => {
   await initHeadAudio();
   await setupMic();
 
+  state.sessionAbort = new AbortController();
   state.sessionActive = true;
+  els.avatarSelect.disabled = true;
   els.startBtn.disabled = true;
   els.stopBtn.disabled = false;
   updateModeUI();
@@ -850,15 +833,17 @@ const startSession = async () => {
 };
 
 const stopSession = () => {
+  state.sessionAbort?.abort();
+  state.sessionAbort = null;
   state.sessionActive = false;
+  state.turnPending = false;
   state.isRecording = false;
   state.micStream?.getTracks().forEach((track) => track.stop());
   state.micStream = null;
-  state.micSource?.disconnect();
-  state.micAnalyser?.disconnect();
-  state.micProcessor?.disconnect();
-  state.silenceGain?.disconnect();
-  state.headaudio = null;
+  resetMicNodes();
+  state.head?.stopSpeaking();
+  els.avatarSelect.disabled = false;
+  els.levelMeter.style.width = "0%";
   updateStatus("Session stopped.");
   els.startBtn.disabled = false;
   els.stopBtn.disabled = true;
@@ -866,26 +851,25 @@ const stopSession = () => {
 };
 
 const init = async () => {
-  setChip(els.llmChip, "LLM", config.llmModel);
-  setChip(els.ttsChip, "TTS", config.ttsModel);
-  setChip(els.sttChip, "STT", config.sttModel);
+  els.ttsChip.textContent = speechModel;
+  els.sttChip.textContent = transcriptionModel;
   els.voiceInput.value = config.ttsVoice;
 
   try {
     await loadAvatarList();
+    await loadAvatar(true);
   } catch (error) {
-    updateStatus("Failed to load avatars. Check /public/avatars.");
-  }
-
-  loadAvatar(true).catch((error) => {
     updateStatus(error instanceof Error ? error.message : "Failed to load avatar preview.");
-  });
+  }
+  els.startBtn.disabled = !els.avatarSelect.value;
 
   updateModeUI();
 
   els.startBtn.addEventListener("click", () => {
     if (state.busy) return;
     state.busy = true;
+    els.startBtn.disabled = true;
+    els.avatarSelect.disabled = true;
     startSession()
       .catch((error) => {
         console.error(error);
@@ -893,15 +877,24 @@ const init = async () => {
       })
       .finally(() => {
         state.busy = false;
+        els.startBtn.disabled = state.sessionActive;
+        els.avatarSelect.disabled = state.sessionActive;
       });
   });
 
   els.stopBtn.addEventListener("click", () => stopSession());
 
-  els.avatarSelect.addEventListener("change", () => {
-    loadAvatar(true).catch((error) => {
-      updateStatus(error.message || "Failed to load avatar.");
-    });
+  els.avatarSelect.addEventListener("change", async () => {
+    els.startBtn.disabled = true;
+    els.avatarSelect.disabled = true;
+    try {
+      await loadAvatar(true);
+    } catch (error) {
+      updateStatus(error instanceof Error ? error.message : "Failed to load avatar.");
+    } finally {
+      els.startBtn.disabled = false;
+      els.avatarSelect.disabled = false;
+    }
   });
 
   els.pushModeBtn.addEventListener("click", () => {
@@ -913,6 +906,7 @@ const init = async () => {
   });
 
   els.vadModeBtn.addEventListener("click", () => {
+    if (state.mode === "vad") return;
     state.mode = "vad";
     updateModeUI();
     if (state.isRecording) {
@@ -935,6 +929,20 @@ const init = async () => {
 
   els.recordBtn.addEventListener("pointerup", stopHandler);
   els.recordBtn.addEventListener("pointerleave", stopHandler);
+  els.recordBtn.addEventListener("pointercancel", stopHandler);
+  els.recordBtn.addEventListener("keydown", (event) => {
+    if ((event.key === " " || event.key === "Enter") && state.sessionActive && state.mode === "push") {
+      event.preventDefault();
+      startRecording("push");
+    }
+  });
+  els.recordBtn.addEventListener("keyup", (event) => {
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      stopHandler();
+    }
+  });
+  els.recordBtn.addEventListener("blur", stopHandler);
 };
 
 init().catch((error) => {

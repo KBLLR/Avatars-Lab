@@ -15,23 +15,14 @@ export function extractOpenResponseText(payload: any): string {
   return parts.join("");
 }
 
-export async function requestResidentReply(options: {
-  baseUrl: string;
-  input: readonly { role: "user" | "assistant"; content: string }[];
-  instructions: string;
-  maxOutputTokens: number;
-  signal?: AbortSignal;
-}): Promise<string> {
-  const response = await fetch(options.baseUrl.replace(/\/$/, "") + "/v1/responses/resident", {
+async function fetchResidentPayload(
+  baseUrl: string, body: Record<string, unknown>, signal?: AbortSignal, expectedModel?: string,
+) {
+  const response = await fetch(baseUrl.replace(/\/$/, "") + "/v1/responses/resident", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      input: options.input,
-      instructions: options.instructions,
-      max_output_tokens: options.maxOutputTokens,
-      stream: false,
-    }),
-    signal: options.signal,
+    body: JSON.stringify({ ...body, stream: false }),
+    signal,
   });
 
   if (!response.ok) {
@@ -47,10 +38,29 @@ export async function requestResidentReply(options: {
     await response.body?.cancel();
     throw new Error("The Gateway did not verify resident-model admission.");
   }
+  if (expectedModel && model !== expectedModel) {
+    await response.body?.cancel();
+    throw new Error("The resident model changed before the tool result was completed.");
+  }
   const payload = await response.json();
   if (payload?.status !== "completed" || payload.model !== model) {
     throw new Error("The admitted model did not return a verified, complete reply.");
   }
+  return payload;
+}
+
+export async function requestResidentReply(options: {
+  baseUrl: string;
+  input: readonly { role: "user" | "assistant"; content: string }[];
+  instructions: string;
+  maxOutputTokens: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const payload = await fetchResidentPayload(options.baseUrl, {
+    input: options.input,
+    instructions: options.instructions,
+    max_output_tokens: options.maxOutputTokens,
+  }, options.signal);
   return extractOpenResponseText(payload).trim();
 }
 
@@ -115,35 +125,42 @@ function toLegacyAssistant(payload: any) {
 
 export async function requestOpenResponsesTurn(options: {
   baseUrl: string;
-  model: string;
   messages: LegacyMessage[];
   tools?: LegacyTool[];
   signal?: AbortSignal;
-}) {
+} & ({ model: string; residentOnly?: false } | { residentOnly: true; expectedModel?: string })) {
   const instructions = options.messages
     .filter((message) => message.role === "system")
     .map((message) => String(message.content || ""))
     .filter(Boolean)
     .join("\n\n");
-  const response = await fetch(`${options.baseUrl.replace(/\/$/, "")}/v1/responses`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      model: options.model,
-      input: normalizeInput(options.messages),
-      ...(instructions ? { instructions } : {}),
-      ...(options.tools?.length ? { tools: normalizeTools(options.tools), tool_choice: "auto" } : {}),
-      stream: false,
-    }),
-    signal: options.signal,
-  });
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`OpenResponses error (${response.status}): ${detail}`);
+  const body = {
+    input: normalizeInput(options.messages),
+    ...(instructions ? { instructions } : {}),
+    ...(options.tools?.length ? { tools: normalizeTools(options.tools), tool_choice: "auto" } : {}),
+  };
+
+  let payload;
+  if (options.residentOnly === true) {
+    payload = await fetchResidentPayload(
+      options.baseUrl, { ...body, max_output_tokens: 512 }, options.signal, options.expectedModel,
+    );
+  } else {
+    const response = await fetch(options.baseUrl.replace(/\/$/, "") + "/v1/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ ...body, model: options.model, stream: false }),
+      signal: options.signal,
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error("OpenResponses error (" + response.status + "): " + detail);
+    }
+    payload = await response.json();
   }
-  const payload = await response.json();
   return {
     id: payload.id,
+    model: payload.model as string | undefined,
     choices: [{ message: toLegacyAssistant(payload), finish_reason: payload.status }],
     usage: payload.usage,
   };
