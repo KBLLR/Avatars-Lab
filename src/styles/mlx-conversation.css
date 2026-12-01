@@ -1,0 +1,40 @@
+.conversation-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+[data-corex-shell] #startBtn { grid-column: auto; }
+[data-corex-shell] .conversation-controls button[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--status-blue);
+  background: var(--mat-4-fill);
+}
+
+.conversation-meter {
+  block-size: var(--space-3);
+  background: var(--bg-input);
+  border: 1px dashed var(--border);
+}
+.conversation-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--status-blue);
+}
+
+.conversation-log {
+  display: grid;
+  gap: var(--space-4);
+  max-block-size: 15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.conversation-log:focus-visible { outline: 2px solid var(--status-blue); outline-offset: -2px; }
+.conversation-log .bubble {
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+  overflow-wrap: anywhere;
+}
+.conversation-log .bubble.assistant { background: var(--mat-4-fill); }
+.conversation-log .bubble.tool { color: var(--fg2); font: 11px/1.5 var(--font-mono); }
