@@ -1,8 +1,9 @@
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import { initLipsync, speakWithLipsync } from "./modules/lipsync";
 import { effectsManager } from "./effects/manager";
+import { populateModelSelect } from "./runtime/model-registry";
 import { getMlxConfig, setOverride, readOverrides } from "./mlx-config";
-import { createAnalysisController } from "./stage/analysis";
+import { createResidentAnalysisController } from "./stage/resident-analysis";
 import { createAudioController } from "./stage/audio";
 import { bootstrapStage } from "./stage/bootstrap";
 import { initPerformanceLibrary } from "./data-pool/index";
@@ -33,7 +34,6 @@ import { getDanceDirector } from "./dance/director";
 import {
   getElements,
   lightPresets,
-  directorModelFallback,
   gestures,
   moods,
   cameraViews,
@@ -44,9 +44,7 @@ import {
 } from "./stage/index";
 import {
   initModelSelectors as initModelSelectorsModule,
-  refreshRuntimePanel as refreshRuntimePanelModule,
-  loadRuntimeModel as loadRuntimeModelModule,
-  unloadRuntimeModel as unloadRuntimeModelModule,
+  updateRuntimePanel,
   setRuntimeStatusText as setRuntimeStatusTextModule,
   initTtsSelectors
 } from "./runtime/index";
@@ -107,7 +105,7 @@ let els: ReturnType<typeof getElements>;
 let avatarManifest: AvatarManifestEntry[] = [];
 let stageInspector: ReturnType<typeof initStageInspector> | null = null;
 
-const config = getMlxConfig();
+const config = { ...getMlxConfig(), llmBaseUrl: "/api/llm", audioBaseUrl: "/api/audio" };
 const engineLabEnabled = document.body?.dataset.engineLab === "true";
 
 // Types now imported from ./stage/types: StageState
@@ -202,7 +200,7 @@ const applyPlanDirty = () => {
   }
 };
 
-let analysisController: ReturnType<typeof createAnalysisController> | null = null;
+let analysisController: ReturnType<typeof createResidentAnalysisController> | null = null;
 const analyzePerformance = () => analysisController?.analyzePerformance() ?? Promise.resolve();
 let performanceController: ReturnType<typeof createPerformanceController> | null = null;
 const performSong = () => performanceController?.performSong() ?? Promise.resolve();
@@ -398,12 +396,38 @@ const initModelSelectors = async () => {
     (chip, label, value) => setChip(chip, label, value)
   );
   updateState({ modelRegistry: registry });
+  populateModelSelect(els.directorModelSelect, []);
 };
 
 const setRuntimeStatusText = (text: string) => setRuntimeStatusTextModule(els, text);
-const refreshRuntimePanel = () => refreshRuntimePanelModule(els, config.llmBaseUrl);
-const unloadRuntimeModel = () => unloadRuntimeModelModule(els, config.llmBaseUrl);
-const loadRuntimeModel = () => loadRuntimeModelModule(els, config.llmBaseUrl);
+const getResidentDirectorModel = async () => {
+  let model: string | undefined;
+  if (config.llmBaseUrl) {
+    try {
+      const response = await fetch(`${config.llmBaseUrl.replace(/\/$/, "")}/health`, {
+        cache: "no-store", signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const health = await response.json();
+        const llm = health?.services?.["mlx-llm"];
+        if (llm?.status === "healthy" && llm.model_loaded === true
+          && typeof llm.current_model === "string" && llm.current_model.startsWith("text/")) model = llm.current_model;
+      }
+    } catch { /* Treat unreadable health as unavailable. */ }
+  }
+  els.directorModelSelect.replaceChildren(new Option(model ?? "Resident unavailable", model ?? ""));
+  setChip(els.llmChip, "LLM", model ?? "Resident unavailable");
+  return model;
+};
+const refreshRuntimePanel = async () => {
+  els.llmRuntimeRefresh.disabled = true;
+  try {
+    const model = await getResidentDirectorModel();
+    updateRuntimePanel(els, model ? { status: "healthy", loaded: true, model_id: model, model_type: "MLX text" } : null);
+  } finally {
+    els.llmRuntimeRefresh.disabled = false;
+  }
+};
 
 const loadAvatarList = async () => {
   const { avatars, baseUrl } = await loadAvatarListModule(els.avatarSelect);
@@ -453,7 +477,9 @@ const loadAvatar = async () => {
 };
 
 const transcribeAudio = async () => {
-  if (!state.audioFile) {
+  if (state.isTranscribing || state.isAnalyzing || state.performing || state.isPreparing) return;
+  const file = state.audioFile;
+  if (!file || !state.audioBuffer) {
     updateStatus(els, "Select an audio file first.");
     return;
   }
@@ -462,48 +488,48 @@ const transcribeAudio = async () => {
     return;
   }
 
-  els.transcribeBtn.disabled = true;
+  updateState({ isTranscribing: true });
   els.transcribeBtn.textContent = "Transcribing...";
-  let text: string;
-  let wordTimings: WordTiming | null;
   try {
-    ({ text, wordTimings } = await transcribeAudioFile(
-      state.audioFile,
-      {
-        audioBaseUrl: config.audioBaseUrl,
-        sttModel: config.sttModel
-      },
-      (msg) => updateStatus(els, msg)
-    ));
+    const { text, wordTimings } = await transcribeAudioFile(file, {
+      audioBaseUrl: config.audioBaseUrl,
+      sttModel: config.sttModel,
+    }, (message) => updateStatus(els, message));
+    if (state.audioFile !== file) return;
+    if (!text.trim()) throw new Error("No words were returned. Enter a transcript or create a local rehearsal.");
+    els.transcript.value = text;
+    applyTranscript(text, wordTimings);
+    updateStatus(els, "Transcript ready. Analyze or create a local rehearsal.");
   } finally {
     els.transcribeBtn.textContent = "Transcribe";
-    stageInspector?.sync(state);
+    updateState({ isTranscribing: false });
   }
+};
 
-  updateState({
-    transcriptText: text,
-    wordTimings,
-    plan: null,
-    planSource: "none",
-    directorNotes: ""
-  });
-
-  els.transcript.value = text;
-  setAnalysisOverlay(els, false);
-  updateState({
-    analysisSegments: resetAnalysisThoughts(els, "Transcript ready. Analyze performance.")
-  });
-  els.playBtn.disabled = true;
+const applyTranscript = (text: string, wordTimings: WordTiming | null): void => {
+  updateState({ transcriptText: text.trim(), wordTimings, plan: null, planApproved: false,
+    planSource: "none", directorNotes: "", lastDirectorModel: undefined });
   applyPlanApproved(false);
   renderPlan([]);
-  els.heroLyrics.textContent = "Transcript ready. Analyze performance.";
-  updateHero(els, undefined, state.audioFile ? state.audioFile.name : undefined, "Transcript Ready");
-  updateStatus(els, "Transcript ready. Analyze performance to stage the song.");
 };
 
 // fallbackPlan wrapper using imported createFallbackPlan
 const fallbackPlan = (durationMs: number, timings: WordTiming | null): MergedPlan =>
   createFallbackPlan(durationMs, timings, state.transcriptText);
+
+const createLocalRehearsal = (): void => {
+  if (!state.audioBuffer || state.isAnalyzing || state.isTranscribing || state.performing || state.isPreparing) return;
+  const durationMs = state.audioBuffer.duration * 1000;
+  const plan = {
+    ...fallbackPlan(durationMs, state.wordTimings),
+    title: "Local rehearsal",
+  };
+  updateState({ plan, planApproved: false, planSource: "heuristic", directorNotes: "Local timing and staging presets.",
+    analysisSeed: null, lastDirectorModel: undefined, lastDirectorStyle: undefined });
+  applyPlanApproved(false);
+  renderPlan(plan.sections);
+  updateStatus(els, "Local rehearsal ready for review.");
+};
 
 const renderPlan = (sections: PlanSection[]) => {
   els.planList.innerHTML = "";
@@ -550,7 +576,9 @@ const renderPlan = (sections: PlanSection[]) => {
     node.className = "plan-item plan-section";
 
     const header = document.createElement("div");
-    header.innerHTML = `<strong>${index + 1}. ${section.label}</strong>`;
+    const heading = document.createElement("strong");
+    heading.textContent = `${index + 1}. ${section.label}`;
+    header.appendChild(heading);
     const meta = document.createElement("div");
     meta.className = "plan-meta";
     meta.textContent = `${Math.round(section.start_ms / 1000)}s - ${Math.round(section.end_ms / 1000)}s · ${section.role}`;
@@ -766,33 +794,24 @@ const renderPlan = (sections: PlanSection[]) => {
 };
 
 const handleFile = async (file: File) => {
-  updateState({
-    audioFile: file,
-    transcriptText: "",
-    plan: null,
-    planSource: "none",
-    directorNotes: ""
-  });
-  els.playBtn.disabled = true;
+  updateState({ audioFile: file, audioBuffer: null });
   els.transcript.value = "";
-  applyPlanApproved(false);
-  setAnalysisOverlay(els, false);
-  updateState({
-    analysisSegments: resetAnalysisThoughts(els, "Awaiting performance analysis.")
-  });
-  renderPlan([]);
-  updateStatus(els, "Loading audio...");
-  resetHead();
-  await loadAvatar();
-  await initHeadAudio();
-  if (state.head) {
-    const audioBuffer = await decodeAudioFile(file, state.head.audioCtx);
+  applyTranscript("", null);
+  updateStatus(els, `Decoding ${file.name}...`);
+  const head = state.head;
+  if (!head) throw new Error("Wait for the avatar stage to initialize before loading audio.");
+  try {
+    const audioBuffer = await decodeAudioFile(file, head.audioCtx);
+    if (state.audioFile !== file || state.head !== head) return;
     updateState({ audioBuffer });
+    setChip(els.audioChip, "Audio", file.name);
+    updateHero(els, undefined, file.name, "Audio ready");
+    els.heroLyrics.textContent = "";
+    updateStatus(els, "Audio ready. Enter a transcript or create a local rehearsal.");
+  } catch (error) {
+    if (state.audioFile !== file) return;
+    throw error;
   }
-  setChip(els.audioChip, "Audio", `${file.name}`);
-  updateHero(els, undefined, file.name);
-  els.heroLyrics.textContent = "Audio loaded. Transcribe, then analyze to enable performance.";
-  updateStatus(els, "Audio loaded. Transcribe, then analyze to continue.");
 };
 
 const init = async () => {
@@ -801,6 +820,11 @@ const init = async () => {
   stageInspector = initStageInspector(els, { enabled: !engineLabEnabled });
   bindStateUi();
   stageInspector.sync(state);
+  els.transcript.addEventListener("input", () => {
+    applyTranscript(els.transcript.value, null);
+    updateStatus(els, state.transcriptText ? "Transcript edited. Word timing will be estimated." : "Transcript cleared.");
+  });
+  els.localPlanBtn.addEventListener("click", createLocalRehearsal);
   const audioController = createAudioController({
     els,
     config,
@@ -826,17 +850,17 @@ const init = async () => {
       }
     }
   };
-  analysisController = createAnalysisController({
+  analysisController = createResidentAnalysisController({
     els,
-    config,
+    llmBaseUrl: config.llmBaseUrl,
+    getResidentModel: getResidentDirectorModel,
     getState: () => state,
     updateState,
-    decodeAudio: decodeAudioFile,
     applyPlanApproved,
     renderPlan,
     enqueueAnalysisVoice: audioController.enqueueAnalysisVoice,
+    stopAnalysisVoice: audioController.stopAnalysisVoice,
     buildWordTimings,
-    directorModelFallback
   });
   performanceController = createPerformanceController({
     els,
@@ -893,8 +917,7 @@ const init = async () => {
   await bootstrapStage({
     els,
     config,
-    directorModelFallback,
-    getLightLabel: (presetId) => lightPresets[presetId]?.label || presetId,
+      getLightLabel: (presetId) => lightPresets[presetId]?.label || presetId,
     getState: () => state,
     updateState,
     applyPlanApproved,
@@ -925,8 +948,6 @@ const init = async () => {
         updateStatus: (message) => updateStatus(els, message),
         applyPlanApproved,
         refreshRuntimePanel,
-        unloadRuntimeModel,
-        loadRuntimeModel,
         setRuntimeStatusText,
         // Duo Mode callbacks
         onDuoMutualGaze: () => {

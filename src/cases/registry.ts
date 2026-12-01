@@ -132,7 +132,7 @@ export const AVATAR_LAB_CASES: AvatarLabCase[] = [
     id: "stage",
     code: "STG",
     title: "Stage Director",
-    description: "Single & Duo avatar stage with Harmony LLM timeline direction and Warehouse publishing.",
+    description: "Rehearse audio with one or two avatars, review local or resident-model staging, and save performances to Warehouse.",
     href: "/stage.html",
     icon: "MicVocal",
     status: "active",

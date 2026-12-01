@@ -32,6 +32,7 @@ import { chunkSections, mergeChunkedPlans, shouldChunk } from "../utils/chunker"
 export interface OrchestratorOptions {
   baseUrl: string;
   model: string;
+  residentOnly?: boolean;
   style?: string;
   seed?: string;
   timeoutMs?: number;
@@ -87,6 +88,7 @@ export class DirectorOrchestrator {
     const directorOpts: DirectorOptions = {
       baseUrl: options.baseUrl,
       model: options.model,
+      residentOnly: options.residentOnly,
       style: options.style,
       seed: options.seed,
       timeoutMs: options.timeoutMs,
@@ -109,6 +111,7 @@ export class DirectorOrchestrator {
     const directorOpts: DirectorOptions = {
       baseUrl: this.options.baseUrl,
       model: this.options.model,
+      residentOnly: this.options.residentOnly,
       style: this.options.style,
       seed: newSeed,
       timeoutMs: this.options.timeoutMs,
@@ -174,6 +177,7 @@ export class DirectorOrchestrator {
         );
       }
 
+      this.requireDirectorPlan("Performance", performanceResult, signal);
       onStageComplete?.("performance", performanceResult);
 
       // Check if performance succeeded
@@ -197,7 +201,7 @@ export class DirectorOrchestrator {
         performancePlan: performanceResult.plan
       };
 
-      if (this.options.parallelStageCamera !== false) {
+      if (!this.options.residentOnly && this.options.parallelStageCamera !== false) {
         // Run Stage, Camera, and PostFX in parallel for speed if enabled
         const promises: Promise<DirectorResult | undefined>[] = [
           // Stage Director
@@ -269,8 +273,10 @@ export class DirectorOrchestrator {
                 onThoughts: (thoughts) => onThoughts?.("stage", thoughts)
               }
             );
+            this.requireDirectorPlan("Stage", stageResult, signal);
             onStageComplete?.("stage", stageResult);
           } catch (err) {
+            if (this.options.residentOnly || signal.aborted) throw err;
             console.warn("Stage director failed:", err);
           }
         }
@@ -295,8 +301,10 @@ export class DirectorOrchestrator {
                 onThoughts: (thoughts) => onThoughts?.("camera", thoughts)
               }
             );
+            this.requireDirectorPlan("Camera", cameraResult, signal);
             onStageComplete?.("camera", cameraResult);
           } catch (err) {
+            if (this.options.residentOnly || signal.aborted) throw err;
             console.warn("Camera director failed:", err);
           }
         }
@@ -315,8 +323,10 @@ export class DirectorOrchestrator {
                 onThoughts: (thoughts) => onThoughts?.("postfx", thoughts)
               }
             );
+            this.requireDirectorPlan("PostFX", postFxResult, signal);
             onStageComplete?.("postfx", postFxResult);
           } catch (err) {
+            if (this.options.residentOnly || signal.aborted) throw err;
             console.warn("PostFX director failed:", err);
           }
         }
@@ -388,6 +398,13 @@ export class DirectorOrchestrator {
   /**
    * Run performance director with chunking for long songs
    */
+  private requireDirectorPlan(stage: string, result: DirectorResult, signal?: AbortSignal): void {
+    if (signal?.aborted) throw new Error("Analysis cancelled.");
+    if (this.options.residentOnly && !result.plan?.sections.length) {
+      throw result.error || new Error(`${stage} director returned no valid sections.`);
+    }
+  }
+
   private async runChunkedPerformance(
     sections: InputSection[],
     durationMs: number,
@@ -433,6 +450,7 @@ export class DirectorOrchestrator {
         }
       );
 
+      this.requireDirectorPlan("Performance", result, options.signal);
       results.push(result.plan);
 
       // Small delay between chunks to prevent overwhelming

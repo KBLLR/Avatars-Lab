@@ -14,6 +14,8 @@ export interface StageElements {
   transcript: HTMLTextAreaElement;
   transcribeBtn: HTMLButtonElement;
   analyzeBtn: HTMLButtonElement;
+  localPlanBtn: HTMLButtonElement;
+  analysisVoiceToggle: HTMLInputElement;
   playBtn: HTMLButtonElement;
   lipsyncBtn: HTMLButtonElement;
   stopBtn: HTMLButtonElement;
@@ -131,6 +133,8 @@ export const getElements = (): StageElements => {
     transcript: document.getElementById("transcript") as HTMLTextAreaElement,
     transcribeBtn: document.getElementById("transcribeBtn") as HTMLButtonElement,
     analyzeBtn: document.getElementById("analyzeBtn") as HTMLButtonElement,
+    localPlanBtn: document.getElementById("localPlanBtn") as HTMLButtonElement,
+    analysisVoiceToggle: document.getElementById("analysisVoiceToggle") as HTMLInputElement,
     playBtn: control("stagePlayBtn", "playBtn"),
     lipsyncBtn: control("stageLipsyncBtn", "lipsyncBtn"),
     stopBtn: control("stageStopBtn", "stopBtn"),

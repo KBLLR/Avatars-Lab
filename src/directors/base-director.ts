@@ -20,6 +20,7 @@ import { formatDirectorStylePrompt } from "./style-templates";
 export interface DirectorOptions {
   baseUrl: string;
   model: string;
+  residentOnly?: boolean;
   style?: string;
   seed?: string;
   timeoutMs?: number;
@@ -63,6 +64,7 @@ export abstract class BaseDirector {
   protected readonly stage: DirectorStage;
   protected readonly baseUrl: string;
   protected readonly model: string;
+  private readonly residentOnly?: boolean;
   protected readonly style: string;
   protected readonly seed: string;
   protected readonly timeoutMs: number;
@@ -75,6 +77,7 @@ export abstract class BaseDirector {
     this.stage = stage;
     this.baseUrl = options.baseUrl;
     this.model = options.model;
+    this.residentOnly = options.residentOnly;
     this.style = options.style || "cinematic";
     this.seed = options.seed || new Date().toISOString();
     this.timeoutMs = options.timeoutMs ?? 45000;
@@ -150,6 +153,7 @@ export abstract class BaseDirector {
       let response = await requestLLM({
         baseUrl: this.baseUrl,
         model: this.model,
+        residentOnly: this.residentOnly,
         prompt,
         maxTokens: tokenBudget,
         temperature: 0.4,
@@ -224,6 +228,7 @@ export abstract class BaseDirector {
         response = await requestLLM({
           baseUrl: this.baseUrl,
           model: this.model,
+          residentOnly: this.residentOnly,
           prompt: `${prompt}\n\nRETRY REQUIREMENT: The previous response was incomplete or malformed. Return a complete, compact JSON object. Keep every required section, shorten notes, and include only essential actions.`,
           maxTokens: retryBudget,
           temperature: 0.2,

@@ -87,7 +87,7 @@ export const updatePlanDetails = (
     if (section.notes) details.push(`   notes: ${section.notes}`);
     if (section.actions?.length) details.push(`   actions: ${section.actions.length}`);
   });
-  const header = `Source: ${state.planSource === "llm" ? "Director LLM" : "Fallback"} · Sections: ${sections.length}`;
+  const header = `Source: ${state.planSource === "llm" ? "Director model" : "Local rehearsal"} · Sections: ${sections.length}`;
   if (els.planDetails) els.planDetails.textContent = [header, ...details].join("\n");
   if (els.directorNotes) els.directorNotes.textContent = state.directorNotes || "Director notes unavailable.";
 };

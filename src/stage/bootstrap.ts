@@ -6,7 +6,7 @@ import type { MlxConfig } from "../runtime/types";
 export interface BootstrapDeps {
   els: StageElements;
   config: MlxConfig;
-  directorModelFallback: string;
+  directorModelFallback?: string;
   getLightLabel: (presetId: string) => string;
   getState: () => StageState;
   updateState: (partial: Partial<StageState>) => void;
@@ -71,8 +71,7 @@ export const bootstrapStage = async ({
   setChip(els.sttChip, "STT", config.sttModel || "-");
   setChip(els.chatChip, "Chat", config.llmModel || "-");
   setChip(els.vlmChip, "VLM", config.vlmModel || "-");
-  const defaultDirector = config.directorModel || directorModelFallback;
-  setChip(els.llmChip, "LLM", defaultDirector);
+  setChip(els.llmChip, "LLM", directorModelFallback ? config.directorModel || directorModelFallback : "Checking resident model");
   setChip(els.embedChip, "Embed", config.embedModel || "-");
   setChip(els.audioChip, "Audio", "-");
   updateHero(undefined, undefined, "Awaiting Audio");

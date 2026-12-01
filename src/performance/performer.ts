@@ -31,7 +31,7 @@ import type { StageElements } from "../stage/elements";
 import type { EffectsManager } from "../effects/manager";
 
 export interface PerformanceDeps {
-  els: Pick<StageElements, "soloOnly" | "hudScene" | "hudCamera" | "hudLights" | "hudMode">;
+  els: Pick<StageElements, "soloOnly" | "hudScene" | "hudCamera" | "hudLights" | "hudMode" | "heroLyrics">;
   effectsManager?: EffectsManager;
   useEngine?: boolean;
   getState: () => StageState;
@@ -202,7 +202,9 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
 
   let engine: EngineStateMachine | null = null;
 
-  const performSong = async () => {
+  let playbackRevision = 0;
+
+  const preparePerformance = async (revision: number) => {
     const state = getState();
     const isDuoMode = state.duoMode && state.duoManager;
     const useEngine = Boolean(useEngineOption) && !isDuoMode;
@@ -216,17 +218,13 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
       updateStatus("Audio not loaded.");
       return;
     }
-    if (!state.transcriptText) {
-      updateStatus("Transcript required. Run transcribe first.");
-      return;
-    }
     if (!state.plan || !state.planApproved) {
       updateStatus("Approve the performance plan before performing.");
       return;
     }
 
     const unlocked = await ensureAudioContext("Perform");
-    if (!unlocked) return;
+    if (!unlocked || revision !== playbackRevision) return;
 
     // For Duo Mode, get the primary head from duoManager
     const activeHead = isDuoMode
@@ -239,6 +237,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     }
 
     await ensureLipsync(activeHead);
+    if (revision !== playbackRevision) return;
     if (isDuoMode) {
       state.duoManager!.start();
     } else {
@@ -322,22 +321,27 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
         scheduleAction(action, markerCallbacks, markerTimes, schedulerContext)
       );
 
-      const endTime = Math.max(durationMs - 500, durationMs * 0.99);
-      markerCallbacks.push(() => {
-        applyLightPreset("spotlight");
-        updateStatus("Performance complete. Ready for next act.");
-      });
-      markerTimes.push(endTime);
-
       markers = { markers: markerCallbacks, mtimes: markerTimes };
     } else {
-      markers = buildMarkersFromPlan(activePlan, durationMs, schedulerContext);
+      markers = buildMarkersFromPlan(activePlan, schedulerContext);
       if (engine) {
         engine.stop();
         engine.dispose();
         engine = null;
       }
     }
+
+    if (revision !== playbackRevision) return;
+    // Schedule just inside the audio buffer so TalkingHead delivers the last marker.
+    markers.mtimes.push(Math.max(0, durationMs - 25));
+    markers.markers.push(() => {
+      if (revision !== playbackRevision || !getState().performing) return;
+      updateState({ performing: false, lyricActive: false });
+      els.heroLyrics.textContent = "";
+      applyLightPreset("spotlight");
+      setHud("Idle", getState().cameraSettings.view, "Spotlight", "Ready");
+      updateStatus("Performance complete. Ready for next act.");
+    });
 
     const hasVisemes = visemeTimings.visemes.length > 0;
 
@@ -396,7 +400,25 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     }
   };
 
+  const performSong = async () => {
+    const state = getState();
+    if (state.performing || state.isPreparing || state.isAnalyzing || state.isTranscribing) return;
+    const revision = ++playbackRevision;
+    updateState({ isPreparing: true });
+    try {
+      await preparePerformance(revision);
+    } catch (error) {
+      if (revision === playbackRevision) {
+        stopPerformance();
+        throw error;
+      }
+    } finally {
+      if (revision === playbackRevision) updateState({ isPreparing: false });
+    }
+  };
+
   const stopPerformance = () => {
+    playbackRevision += 1;
     const state = getState();
     const isDuoMode = state.duoMode && state.duoManager;
 
@@ -415,7 +437,8 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     // Apply spotlight preset when stopped
     applyLightPreset("spotlight");
 
-    updateState({ performing: false, lyricActive: false });
+    updateState({ performing: false, isPreparing: false, lyricActive: false });
+    els.heroLyrics.textContent = "";
     setHud(
       "Idle",
       state.cameraSettings.view,

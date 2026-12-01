@@ -18,13 +18,17 @@ const avatarRoutes = [
   { path: "/multi-modal.html" },
 ];
 
-test("all legacy cases expose the shared workbench shell", async ({ browser }) => {
+test("all workbench cases expose case navigation", async ({ browser }) => {
   for (const path of workbenchRoutes) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route("**/avatars/*.glb", (route) => route.abort());
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".case-workbench-bar")).toBeVisible();
-    await expect(page.locator(".case-workbench-bar__picker select")).toHaveValue(path);
+    if (await page.locator("body[data-corex-shell]").count()) {
+      await expect(page.locator("#lab-rail [aria-current=page]")).toHaveAttribute("href", path);
+    } else {
+      await expect(page.locator(".case-workbench-bar")).toBeVisible();
+      await expect(page.locator(".case-workbench-bar__picker select")).toHaveValue(path);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
     await page.close();
   }
@@ -175,13 +179,15 @@ test("Stage Director keeps the complete canvas inside desktop viewports", async 
     const stage = await page.locator("#stage").boundingBox();
     const panel = await page.locator("#panel").boundingBox();
 
-    await expect(page.locator(".case-workbench-bar__identity strong")).toHaveText("Stage Director");
+    await expect(page.getByRole("heading", { name: "Stage Director", exact: true })).toBeVisible();
     await expect(page.locator(".stage-column h1, .stage-column h2, #panel > h1")).toHaveCount(0);
     expect(stage).not.toBeNull();
     expect(panel).not.toBeNull();
     expect(Math.round(stage.y)).toBe(60);
-    expect(Math.round(stage.y + stage.height)).toBeLessThanOrEqual(viewport.height - 20);
-    expect(Math.round(panel.y + panel.height)).toBeLessThanOrEqual(viewport.height - 20);
+    expect(Math.round(stage.y + stage.height)).toBe(viewport.height);
+    expect(Math.round(panel.y + panel.height)).toBe(viewport.height);
+    expect(panel.x).toBeGreaterThan(stage.x);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height);
     await page.close();
   }
 });
@@ -218,7 +224,7 @@ test("workbench cases remain contained on mobile", async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.route("**/avatars/*.glb", (route) => route.abort());
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".case-workbench-bar")).toBeVisible();
+    await expect(page.locator(".case-workbench-bar, .lab-header")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(844);
     await page.close();
