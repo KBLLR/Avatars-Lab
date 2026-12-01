@@ -1,995 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Avatar Labs Stage</title>
+    <title>Stage Director / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
-    <style>
-      :root {
-        /* Core-X Architectural Workbench tokens */
-        --bg: #121315;
-        --fg: #f0f2f5;
-        --muted: #9aa0a6;
-        --border: rgba(255, 255, 255, 0.12);
-        --surface: rgba(22, 24, 28, 0.94);
-        --hover: rgba(255, 255, 255, 0.08);
-        --code-bg: rgba(255, 255, 255, 0.06);
-        /* Accent colors */
-        --accent: #60a5fa;
-        --accent-2: #f87171;
-        --accent-3: #34d399;
-        /* Legacy aliases */
-        --panel: var(--surface);
-        --text: var(--fg);
-        --card: var(--surface);
-        --line: var(--border);
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        min-height: 100vh;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-        color: var(--fg);
-        background: var(--bg);
-        overflow: hidden;
-        -webkit-font-smoothing: antialiased;
-      }
-
-      #app {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 420px;
-        min-height: 100vh;
-        padding: 20px;
-        gap: 20px;
-      }
-
-      #stage {
-        position: relative;
-        overflow: hidden;
-        border-radius: 0;
-        border: 1px dashed var(--border);
-        background: radial-gradient(circle at 50% 35%, #1c1e22 0%, #101113 100%);
-        flex: 1;
-        min-height: 0;
-      }
-
-      #avatar {
-        position: absolute;
-        inset: 0;
-      }
-
-      #spotlights {
-        position: absolute;
-        inset: 0;
-        background:
-          linear-gradient(rgba(45, 40, 36, 0.04) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(45, 40, 36, 0.04) 1px, transparent 1px);
-        background-size: 48px 48px;
-        pointer-events: none;
-      }
-
-      #analysisOverlay {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(5, 8, 14, 0.55);
-        backdrop-filter: blur(14px) saturate(1.1);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.3s ease;
-        z-index: 4;
-      }
-
-      #analysisOverlay.active {
-        opacity: 1;
-        pointer-events: auto;
-      }
-
-      #analysisCard {
-        width: min(520px, 90%);
-        padding: 18px 20px;
-        border-radius: 16px;
-        background: rgba(10, 14, 22, 0.9);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
-      }
-
-      .analysis-title {
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.2em;
-        color: var(--muted);
-        margin-bottom: 10px;
-      }
-
-      #analysisStep {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-weight: 600;
-        margin-bottom: 10px;
-      }
-
-      .analysis-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--accent);
-        box-shadow: 0 0 12px rgba(255, 179, 71, 0.7);
-        animation: pulse 1.2s ease-in-out infinite;
-      }
-
-      .analysis-progress {
-        width: 100%;
-        height: 4px;
-        background: rgba(255, 255, 255, 0.1);
-        border-radius: 2px;
-        overflow: hidden;
-        margin-bottom: 12px;
-      }
-
-      .analysis-progress-bar {
-        height: 100%;
-        background: linear-gradient(
-          90deg,
-          var(--accent),
-          var(--accent-2),
-          var(--accent-3)
-        );
-        background-size: 200% 100%;
-        border-radius: 2px;
-        transition: width 0.3s ease;
-        animation: progress-shimmer 2s ease-in-out infinite;
-      }
-
-      @keyframes progress-shimmer {
-        0% {
-          background-position: 200% 0;
-        }
-        100% {
-          background-position: -200% 0;
-        }
-      }
-
-      .analysis-stages {
-        display: flex;
-        gap: 10px;
-        margin-bottom: 12px;
-      }
-
-      .analysis-stage-badge {
-        flex: 1;
-        padding: 6px 10px;
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        color: var(--muted);
-        text-align: center;
-        transition: all 0.3s ease;
-      }
-
-      .analysis-stage-badge.active {
-        background: rgba(255, 179, 71, 0.15);
-        border-color: rgba(255, 179, 71, 0.4);
-        color: var(--accent);
-      }
-
-      .analysis-stage-badge.complete {
-        background: rgba(91, 242, 214, 0.12);
-        border-color: rgba(91, 242, 214, 0.3);
-        color: var(--accent-3);
-      }
-
-      .analysis-stage-badge.failed {
-        background: rgba(255, 95, 122, 0.12);
-        border-color: rgba(255, 95, 122, 0.3);
-        color: var(--accent-2);
-      }
-
-      #analysisThoughts {
-        font-size: 13px;
-        line-height: 1.6;
-        color: var(--text);
-        white-space: pre-wrap;
-        max-height: 200px;
-        overflow-y: auto;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        padding-top: 10px;
-        scroll-behavior: smooth;
-      }
-
-      #analysisThoughts::-webkit-scrollbar {
-        width: 4px;
-      }
-
-      #analysisThoughts::-webkit-scrollbar-track {
-        background: rgba(255, 255, 255, 0.05);
-        border-radius: 2px;
-      }
-
-      #analysisThoughts::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.2);
-        border-radius: 2px;
-      }
-
-      .streaming-cursor {
-        display: inline-block;
-        width: 2px;
-        height: 14px;
-        background: var(--accent);
-        animation: blink 0.8s step-end infinite;
-        margin-left: 2px;
-        vertical-align: middle;
-      }
-
-      @keyframes blink {
-        0%,
-        50% {
-          opacity: 1;
-        }
-        51%,
-        100% {
-          opacity: 0;
-        }
-      }
-
-      #analysisHint {
-        margin-top: 10px;
-        font-size: 11px;
-        color: var(--muted);
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .analysis-timer {
-        font-variant-numeric: tabular-nums;
-        color: var(--accent);
-      }
-
-      @keyframes pulse {
-        0% {
-          transform: scale(1);
-          opacity: 0.8;
-        }
-        50% {
-          transform: scale(1.4);
-          opacity: 1;
-        }
-        100% {
-          transform: scale(1);
-          opacity: 0.8;
-        }
-      }
-
-      /* Floating Action Bar */
-      .stage-actions {
-        position: absolute;
-        bottom: 16px;
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 16px;
-        border-radius: 8px;
-        background: rgba(9, 9, 11, 0.85);
-        border: 1px solid var(--border);
-        backdrop-filter: blur(16px) saturate(1.2);
-        opacity: 1;
-        pointer-events: auto;
-        transition: opacity 0.2s, transform 0.2s;
-        z-index: 5;
-      }
-
-      #stage:hover .stage-actions,
-      .stage-actions:focus-within,
-      .stage-actions.visible {
-        opacity: 1;
-        pointer-events: auto;
-      }
-
-      .stage-actions button {
-        padding: 6px 14px;
-        font-size: 12px;
-        border-radius: 6px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        color: var(--fg);
-      }
-
-      .stage-actions button.primary {
-        background: var(--fg);
-        color: var(--bg);
-        border: none;
-      }
-
-      .stage-actions button:hover {
-        background: var(--hover);
-        border-color: var(--muted);
-      }
-
-      .stage-actions button.primary:hover {
-        opacity: 0.9;
-        background: var(--fg);
-      }
-
-      .stage-actions .divider {
-        width: 1px;
-        height: 20px;
-        background: var(--border);
-      }
-
-      /* Minimal HUD - bottom left */
-      .stage-hud-mini {
-        position: absolute;
-        bottom: 16px;
-        left: 16px;
-        display: flex;
-        gap: 8px;
-        font-size: 10px;
-        font-family: 'JetBrains Mono', monospace;
-        color: var(--muted);
-        opacity: 0.7;
-        transition: opacity 0.2s;
-        z-index: 3;
-      }
-
-      #stage:hover .stage-hud-mini {
-        opacity: 1;
-      }
-
-      .stage-hud-mini span {
-        padding: 4px 8px;
-        border-radius: 4px;
-        background: rgba(9, 9, 11, 0.7);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-      }
-
-      /* Lyrics overlay - centered bottom */
-      #heroLyrics {
-        position: absolute;
-        bottom: 70px;
-        left: 50%;
-        transform: translateX(-50%);
-        text-align: center;
-        font-size: 16px;
-        line-height: 1.6;
-        color: rgba(255, 255, 255, 0.9);
-        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-        max-width: 80%;
-        pointer-events: none;
-        z-index: 3;
-      }
-
-      #heroLyrics .current {
-        color: var(--accent);
-        font-weight: 600;
-      }
-
-      /* Hidden legacy elements */
-      #stageHud,
-      #hero {
-        display: none;
-      }
-
-      #panel {
-        padding: 14px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        overflow-y: auto;
-        height: 100%;
-        min-height: 0;
-      }
-
-      #panel > * {
-        flex: 0 0 auto;
-      }
-
-      h1 {
-        margin: 0;
-        font-size: 22px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-
-      h1 span {
-        font-size: 12px;
-        color: var(--muted);
-        text-transform: uppercase;
-        letter-spacing: 0.2em;
-      }
-
-      .status {
-        position: relative;
-        padding: 10px 12px 10px 30px;
-        border-radius: 8px;
-        background: var(--hover);
-        font-size: 13px;
-        color: var(--muted);
-        border: 1px solid var(--border);
-      }
-
-      .status::before {
-        position: absolute;
-        top: 50%;
-        left: 12px;
-        width: 7px;
-        height: 7px;
-        background: var(--muted);
-        border-radius: 50%;
-        transform: translateY(-50%);
-        content: "";
-      }
-
-      .status[data-phase="ready"]::before,
-      .status[data-phase="performing"]::before {
-        background: var(--accent-2);
-      }
-
-      .status[data-phase="working"]::before,
-      .status[data-phase="analyzing"]::before {
-        background: var(--accent-3);
-      }
-
-      .stage-workflow {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 4px;
-        padding: 0;
-        margin: 0;
-        list-style: none;
-      }
-
-      .stage-workflow li {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        gap: 6px;
-        padding: 7px 8px;
-        color: var(--muted);
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 9px;
-        text-transform: uppercase;
-        border: 1px solid var(--border);
-      }
-
-      .stage-workflow b {
-        display: grid;
-        flex: 0 0 16px;
-        width: 16px;
-        height: 16px;
-        place-items: center;
-        font-size: 9px;
-        font-weight: 600;
-        border: 1px solid currentColor;
-        border-radius: 50%;
-      }
-
-      .stage-workflow li[data-state="current"] {
-        color: var(--fg);
-        background: var(--hover);
-        border-color: var(--fg);
-      }
-
-      .stage-workflow li[data-state="complete"] {
-        color: var(--accent-2);
-      }
-
-      .card {
-        padding: 12px;
-        border-radius: 8px;
-        background: var(--bg);
-        border: 1px solid var(--border);
-        display: grid;
-        gap: 12px;
-        overflow: hidden;
-      }
-
-      .card-header {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        cursor: pointer;
-        margin: -12px -12px 0;
-        padding: 11px 12px;
-        border-radius: 8px 8px 0 0;
-        color: inherit;
-        text-align: left;
-        background: transparent;
-        border: 0;
-        transition: background 0.15s;
-        user-select: none;
-      }
-
-      .card.collapsed .card-header {
-        margin-bottom: -12px;
-        border-radius: 8px;
-      }
-
-      .card-header-tail {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .card-meta {
-        color: var(--muted);
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 9px;
-        text-transform: uppercase;
-      }
-
-      .card-header:hover {
-        background: var(--hover);
-      }
-
-      .card-title {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        color: var(--muted);
-        margin: 0;
-      }
-
-      .card-toggle {
-        width: 20px;
-        height: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--muted);
-        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        font-size: 10px;
-      }
-
-      .card.collapsed .card-toggle {
-        transform: rotate(-90deg);
-      }
-
-      .card-body {
-        display: grid;
-        gap: 12px;
-        transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-                    opacity 0.2s ease;
-        grid-template-rows: 1fr;
-      }
-
-      .card.collapsed .card-body {
-        grid-template-rows: 0fr;
-        opacity: 0;
-        pointer-events: none;
-      }
-
-      .card-body[hidden] {
-        display: none;
-      }
-
-      .card-body-inner {
-        overflow: hidden;
-        display: grid;
-        gap: 12px;
-      }
-
-      label {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: var(--muted);
-      }
-
-      select,
-      input[type="text"],
-      input[type="number"],
-      input[type="color"],
-      textarea {
-        width: 100%;
-        padding: 8px 12px;
-        border-radius: 6px;
-        border: 1px solid var(--border);
-        background: var(--surface);
-        color: var(--fg);
-        font-size: 13px;
-        font-family: inherit;
-        transition: border-color 0.15s;
-      }
-
-      select:focus,
-      input[type="text"]:focus,
-      input[type="number"]:focus,
-      textarea:focus {
-        outline: none;
-        border-color: var(--muted);
-      }
-
-      textarea {
-        min-height: 120px;
-        resize: vertical;
-      }
-
-      input[type="range"] {
-        width: 100%;
-      }
-
-      .row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-      }
-
-      .triple {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
-      }
-
-      .slider-row {
-        display: grid;
-        grid-template-columns: 1fr 48px;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .slider-row.icon {
-        grid-template-columns: 34px 1fr 48px;
-      }
-
-      .slider-icon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 24px;
-        border-radius: 4px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        color: var(--muted);
-        font-size: 10px;
-        font-weight: 600;
-        font-family: 'JetBrains Mono', monospace;
-        letter-spacing: 0.02em;
-        text-transform: uppercase;
-      }
-
-      button {
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px 16px;
-        background: var(--surface);
-        color: var(--fg);
-        font-size: 13px;
-        font-weight: 500;
-        font-family: inherit;
-        cursor: pointer;
-        transition: all 0.15s;
-      }
-
-      button:hover {
-        background: var(--hover);
-        border-color: var(--muted);
-      }
-
-      button.primary {
-        background: var(--fg);
-        color: var(--bg);
-        border: none;
-      }
-
-      button.primary:hover {
-        opacity: 0.9;
-      }
-
-      button.ghost {
-        background: transparent;
-        border-color: transparent;
-      }
-
-      button.ghost:hover {
-        background: var(--hover);
-        border-color: var(--border);
-      }
-
-      button.cancel-mode {
-        background: var(--accent-2);
-        color: white;
-        border: none;
-      }
-
-      button[disabled] {
-        opacity: 0.4;
-        cursor: not-allowed;
-      }
-
-      button[disabled]:hover {
-        background: var(--surface);
-        border-color: var(--border);
-      }
-
-      .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
-      .chip {
-        padding: 4px 10px;
-        border-radius: 4px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        font-size: 11px;
-        font-family: 'JetBrains Mono', monospace;
-        color: var(--muted);
-      }
-
-      .runtime-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-      }
-
-      .runtime-item {
-        padding: 10px 12px;
-        border-radius: 6px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        min-height: 54px;
-      }
-
-      .runtime-item span {
-        display: block;
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: var(--muted);
-        margin-bottom: 4px;
-      }
-
-      .runtime-value {
-        font-size: 12px;
-        font-weight: 500;
-        font-family: 'JetBrains Mono', monospace;
-        color: var(--fg);
-        word-break: break-all;
-      }
-
-      .runtime-actions {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
-
-      .runtime-status {
-        font-size: 12px;
-        color: var(--muted);
-      }
-
-      .toggle {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        color: var(--muted);
-      }
-
-      .plan {
-        display: grid;
-        gap: 8px;
-        max-height: 240px;
-        overflow-y: auto;
-      }
-
-      .plan-toolbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-
-      .plan-status {
-        font-size: 11px;
-        color: var(--muted);
-      }
-
-      .plan-details {
-        font-size: 12px;
-        line-height: 1.6;
-        color: var(--muted);
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 12px;
-        min-height: 100px;
-        white-space: pre-wrap;
-      }
-
-      .plan-item {
-        padding: 10px 12px;
-        border-radius: 6px;
-        border: 1px solid var(--border);
-        background: var(--surface);
-        font-size: 12px;
-      }
-
-      .plan-item strong {
-        color: var(--accent-3);
-      }
-
-      .plan-section {
-        display: grid;
-        gap: 6px;
-      }
-
-      .plan-meta {
-        font-size: 11px;
-        color: var(--muted);
-      }
-
-      .plan-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
-      .chip-select {
-        appearance: none;
-        border: 1px solid var(--border);
-        background: var(--surface);
-        color: var(--fg);
-        border-radius: 4px;
-        padding: 4px 10px;
-        font-size: 11px;
-        font-family: inherit;
-      }
-
-      .chip-select.mood {
-        border-color: var(--accent-3);
-      }
-      .chip-select.gesture {
-        border-color: var(--accent);
-      }
-      .chip-select.camera {
-        border-color: var(--accent-2);
-      }
-      .chip-select.light {
-        border-color: #60a5fa;
-      }
-      .chip-select.role {
-        border-color: var(--muted);
-      }
-      .chip-select.action {
-        border-color: #a78bfa;
-      }
-
-      .chip-inline {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
-        border-radius: 4px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        font-size: 11px;
-      }
-
-      .chip-inline input {
-        width: 100px;
-        border: none;
-        background: transparent;
-        color: var(--fg);
-        font-size: 11px;
-        font-family: inherit;
-      }
-
-      /* Stage Hero */
-      .stage-column {
-        display: flex;
-        flex-direction: column;
-        gap: 0;
-        height: 100%;
-        min-height: 0;
-      }
-
-      .stage-hero {
-        padding: 16px 4px 12px;
-        background: transparent;
-      }
-
-      .stage-hero + #stage {
-        border-radius: 12px;
-      }
-
-      .stage-hero .eyebrow {
-        display: block;
-        font-size: 10px;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.2em;
-        color: var(--accent);
-        margin-bottom: 4px;
-      }
-
-      .stage-hero .hero-title {
-        font-size: 28px;
-        font-weight: 600;
-        color: var(--fg);
-        margin: 0 0 8px 0;
-        line-height: 1.1;
-      }
-
-      .stage-hero .hero-desc {
-        font-size: 13px;
-        color: var(--muted);
-        margin: 0;
-        line-height: 1.5;
-        max-width: 400px;
-      }
-
-      @media (max-width: 1100px) {
-        #app {
-          display: flex;
-          flex-direction: column;
-          padding: 12px;
-          gap: 12px;
-          min-height: auto;
-        }
-        .stage-column {
-          position: sticky;
-          top: 12px;
-          z-index: 10;
-        }
-        .stage-hero {
-          padding: 12px 4px 8px;
-        }
-        .stage-hero .hero-title {
-          font-size: 20px;
-        }
-        #stage {
-          min-height: 40vh;
-          max-height: 50vh;
-          border-radius: 12px;
-          margin-bottom: 0;
-        }
-        #panel {
-          height: auto;
-          overflow-y: visible;
-          padding: 16px;
-          gap: 12px;
-        }
-        body {
-          overflow: auto;
-        }
-        /* Smaller card padding on mobile */
-        .card {
-          padding: 14px;
-        }
-        .card-header {
-          margin: -14px -14px 0;
-          padding: 12px 14px;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/stage-director.css" />
   </head>
-  <body>
-    <div id="app">
+  <body data-corex-shell data-avatar-labs-case-frame="stage">
+    <a class="lab-skip" href="#app">Skip to Stage Director</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Stage Director</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="app" tabindex="-1">
       <div class="stage-column">
-        <div id="stage">
+        <section id="stage" data-theme="vectra" aria-label="Performance stage">
           <div id="avatar"></div>
           <div id="spotlights"></div>
 
@@ -997,7 +25,7 @@
           <div class="stage-actions" id="stageActions">
             <button id="stagePlayBtn" class="primary" disabled>Perform</button>
             <button id="stageLipsyncBtn" disabled>Lipsync</button>
-            <span class="divider"></span>
+            <span class="divider" aria-hidden="true"></span>
             <button id="stageStopBtn">Stop</button>
           </div>
 
@@ -1059,16 +87,16 @@
             <span>Mode</span><strong id="hudMode">Awaiting</strong>
           </div>
         </div>
-      </div>
+      </section>
       </div>
 
-      <div id="panel">
-        <div class="status" id="status" role="status" aria-live="polite" data-phase="idle">Upload a song to begin staging.</div>
+      <aside id="panel" aria-label="Stage Director inspector" tabindex="0">
+        <div class="status" id="status" role="status" aria-live="polite" data-phase="idle">Load audio to begin staging.</div>
         <ol class="stage-workflow" aria-label="Performance workflow">
-          <li data-stage-step="audio" data-state="current"><b>1</b><span>Audio</span></li>
-          <li data-stage-step="transcript" data-state="pending"><b>2</b><span>Transcript</span></li>
-          <li data-stage-step="plan" data-state="pending"><b>3</b><span>Plan</span></li>
-          <li data-stage-step="perform" data-state="pending"><b>4</b><span>Perform</span></li>
+          <li data-stage-step="audio" data-state="current"><span>Audio</span></li>
+          <li data-stage-step="transcript" data-state="pending"><span>Transcript</span></li>
+          <li data-stage-step="plan" data-state="pending"><span>Plan</span></li>
+          <li data-stage-step="perform" data-state="pending"><span>Perform</span></li>
         </ol>
 
         <div class="card" id="cardAudio">
@@ -1079,23 +107,24 @@
           <div class="card-body">
             <div class="card-body-inner">
               <div class="section">
-                <label>Avatar</label>
+                <label for="avatarSelect">Avatar</label>
                 <select id="avatarSelect"></select>
               </div>
               <div class="section">
-                <label>Song File</label>
+                <label for="songInput">Song File</label>
                 <input
                   id="songInput"
                   type="file"
                   accept=".m4a,.mp3,.webm,.mp4,.mpga,.wav,.mpeg"
                 />
               </div>
-              <div class="row">
-                <button id="transcribeBtn">Transcribe</button>
-                <button id="analyzeBtn">Analyze Performance</button>
+              <button id="transcribeBtn" type="button" disabled>Transcribe</button>
+              <label for="transcript">Transcript</label>
+              <textarea id="transcript" placeholder="Enter lyrics or dialogue" disabled></textarea>
+              <div class="row stage-choices">
+                <button id="analyzeBtn" class="primary" type="button" disabled>Analyze with resident model</button>
+                <button id="localPlanBtn" type="button" disabled>Create local rehearsal</button>
               </div>
-              <label>Transcript</label>
-              <textarea id="transcript" readonly></textarea>
             </div>
           </div>
         </div>
@@ -1107,7 +136,7 @@
           </button>
           <div class="card-body">
             <div class="card-body-inner">
-              <label>Director Style</label>
+              <label for="directorStyle">Director style</label>
               <select id="directorStyle">
                 <option value="cinematic">Cinematic</option>
                 <option value="intimate">Intimate</option>
@@ -1130,6 +159,10 @@
               <div class="toggle">
                 <input id="directorEnablePostFx" type="checkbox" checked />
                 <label for="directorEnablePostFx">PostFX Director</label>
+              </div>
+              <div class="toggle">
+                <input id="analysisVoiceToggle" type="checkbox" />
+                <label for="analysisVoiceToggle">Speak director briefings</label>
               </div>
             </div>
           </div>
@@ -1181,7 +214,7 @@
           </button>
           <div class="card-body">
             <div class="card-body-inner">
-              <label>Title</label>
+              <label for="dataPoolTitle">Title</label>
               <input
                 id="dataPoolTitle"
                 type="text"
@@ -1195,7 +228,7 @@
                 <button id="dataPoolSave" class="primary">Save</button>
                 <button id="dataPoolRefresh" class="ghost">Refresh</button>
               </div>
-              <label>Saved Performances</label>
+              <label for="dataPoolSelect">Saved Performances</label>
               <select id="dataPoolSelect"></select>
               <div class="row">
                 <button id="dataPoolLoad">Load</button>
@@ -1212,19 +245,19 @@
           </button>
           <div class="card-body">
             <div class="card-body-inner">
-              <label>Chat LLM Model</label>
+              <label for="llmModelSelect">Chat LLM Model</label>
               <select id="llmModelSelect"></select>
-              <label>VLM Model</label>
+              <label for="vlmModelSelect">VLM Model</label>
               <select id="vlmModelSelect"></select>
-              <label>Director Model</label>
-              <select id="directorModelSelect"></select>
-              <label>STT Model</label>
+              <label for="directorModelSelect">Resident director model</label>
+              <select id="directorModelSelect" disabled></select>
+              <label for="sttModelSelect">STT Model</label>
               <select id="sttModelSelect"></select>
-              <label>Embeddings Model</label>
+              <label for="embedModelSelect">Embeddings Model</label>
               <select id="embedModelSelect"></select>
-              <label>TTS Model</label>
+              <label for="ttsModelSelect">TTS Model</label>
               <select id="ttsModelSelect"></select>
-              <label>Voice ID</label>
+              <label for="voiceSelect">Voice ID</label>
               <select id="voiceSelect"></select>
             </div>
           </div>
@@ -1233,7 +266,7 @@
         <div class="card collapsed" id="cardRuntime" data-collapse-mobile>
           <button class="card-header" aria-expanded="false">
             <span class="card-title">Runtime Diagnostics</span>
-            <span class="card-header-tail"><span class="card-meta">Local</span><span class="card-toggle" aria-hidden="true">▼</span></span>
+            <span class="card-header-tail"><span class="card-meta">Read only</span><span class="card-toggle" aria-hidden="true">▼</span></span>
           </button>
           <div class="card-body">
             <div class="card-body-inner">
@@ -1278,7 +311,7 @@
           </button>
           <div class="card-body">
             <div class="card-body-inner">
-              <label>View</label>
+              <label for="cameraView">View</label>
               <select id="cameraView">
                 <option value="full">Full</option>
                 <option value="mid">Mid</option>
@@ -1356,19 +389,19 @@
           </button>
           <div class="card-body">
             <div class="card-body-inner">
-              <label>Preset</label>
+              <label for="lightPreset">Preset</label>
               <select id="lightPreset"></select>
               <div class="triple">
                 <div>
-                  <label>Ambient</label>
+                  <label for="ambientColor">Ambient</label>
                   <input id="ambientColor" type="color" />
                 </div>
                 <div>
-                  <label>Direct</label>
+                  <label for="directColor">Direct</label>
                   <input id="directColor" type="color" />
                 </div>
                 <div>
-                  <label>Spot</label>
+                  <label for="spotColor">Spot</label>
                   <input id="spotColor" type="color" />
                 </div>
               </div>
@@ -1423,6 +456,7 @@
                 </button>
                 <span class="plan-status" id="planStatus">Pending analysis</span>
               </div>
+              <p id="planSourceBadge" class="runtime-status">No plan yet</p>
               <div class="plan" id="planList"></div>
               <div class="plan-details" id="planDetails">
                 No performance plan yet.
@@ -1441,10 +475,11 @@
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </aside>
+    </main>
 
     <script type="module" src="/src/stage.ts"></script>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script>
       // Sync compact HUD with renderer state.

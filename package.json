@@ -19,7 +19,7 @@
     "test:gemma": "playwright test packages/tests/playwright/gemma-avatar.spec.mjs packages/tests/playwright/speech-gateway.spec.mjs --config playwright.config.mjs",
     "test:speech-stage": "playwright test packages/tests/playwright/speech-stage.spec.mjs --config playwright.config.mjs",
     "test:openresponses": "playwright test packages/tests/playwright/openresponses.spec.mjs --config playwright.config.mjs",
-    "test:cases": "playwright test packages/tests/playwright/cases.spec.mjs --config playwright.config.mjs",
+    "test:cases": "playwright test packages/tests/playwright/cases.spec.mjs packages/tests/playwright/stage-director.spec.mjs --config playwright.config.mjs",
     "test:performance": "playwright test packages/tests/playwright/performance-engine.spec.mjs --config playwright.config.mjs",
     "test:browser": "npm run test:launcher && npm run test:gemma && npm run test:speech-stage && npm run test:openresponses && npm run test:cases && npm run test:performance",
     "benchmark:gemma": "node scripts/benchmark-gemma-avatar.mjs",

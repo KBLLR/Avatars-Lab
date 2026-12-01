@@ -179,13 +179,15 @@ test("Stage Director keeps the complete canvas inside desktop viewports", async 
     const stage = await page.locator("#stage").boundingBox();
     const panel = await page.locator("#panel").boundingBox();
 
-    await expect(page.locator(".case-workbench-bar__identity strong")).toHaveText("Stage Director");
+    await expect(page.getByRole("heading", { name: "Stage Director", exact: true })).toBeVisible();
     await expect(page.locator(".stage-column h1, .stage-column h2, #panel > h1")).toHaveCount(0);
     expect(stage).not.toBeNull();
     expect(panel).not.toBeNull();
     expect(Math.round(stage.y)).toBe(60);
-    expect(Math.round(stage.y + stage.height)).toBeLessThanOrEqual(viewport.height - 20);
-    expect(Math.round(panel.y + panel.height)).toBeLessThanOrEqual(viewport.height - 20);
+    expect(Math.round(stage.y + stage.height)).toBe(viewport.height);
+    expect(Math.round(panel.y + panel.height)).toBe(viewport.height);
+    expect(panel.x).toBeGreaterThan(stage.x);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height);
     await page.close();
   }
 });

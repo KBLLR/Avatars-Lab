@@ -51,8 +51,8 @@ export interface BindControlsDeps {
   updateStatus: (message: string) => void;
   applyPlanApproved: (approved: boolean) => void;
   refreshRuntimePanel: () => Promise<void>;
-  unloadRuntimeModel: () => Promise<void>;
-  loadRuntimeModel: () => Promise<void>;
+  unloadRuntimeModel?: () => Promise<void>;
+  loadRuntimeModel?: () => Promise<void>;
   setRuntimeStatusText: (text: string) => void;
   // Duo Mode callbacks
   onDuoMutualGaze?: () => void;
@@ -148,7 +148,7 @@ export const bindControls = ({
     });
   }
 
-  if (els.directorModelSelect) {
+  if (els.directorModelSelect && !els.directorModelSelect.disabled) {
     els.directorModelSelect.addEventListener("change", () => {
       const value = els.directorModelSelect.value;
       if (value) {
@@ -211,7 +211,7 @@ export const bindControls = ({
     });
   }
 
-  if (els.llmRuntimeUnload) {
+  if (els.llmRuntimeUnload && unloadRuntimeModel) {
     els.llmRuntimeUnload.addEventListener("click", () => {
       unloadRuntimeModel().catch(() => {
         setRuntimeStatusText("Failed to unload model.");
@@ -219,7 +219,7 @@ export const bindControls = ({
     });
   }
 
-  if (els.llmRuntimeLoad) {
+  if (els.llmRuntimeLoad && loadRuntimeModel) {
     els.llmRuntimeLoad.addEventListener("click", () => {
       loadRuntimeModel().catch(() => {
         setRuntimeStatusText("Failed to load model.");

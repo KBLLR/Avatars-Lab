@@ -15,9 +15,9 @@ const setText = (id: string, value: string) => {
 
 const phaseIndex = (state: StageState): number => {
   if (!state.audioFile) return 0;
-  if (!state.transcriptText) return 1;
-  if (!state.plan || !state.planApproved) return 2;
-  return 3;
+  if (state.planApproved && state.plan) return 3;
+  if (!state.plan && !state.transcriptText) return 1;
+  return 2;
 };
 
 export const initStageInspector = (
@@ -84,15 +84,28 @@ export const initStageInspector = (
       item.setAttribute("aria-current", index === current ? "step" : "false");
     });
 
-    els.transcribeBtn.disabled = !state.audioFile || state.isAnalyzing || state.performing;
-    els.analyzeBtn.disabled = state.performing || (!state.transcriptText && !state.isAnalyzing);
-    els.lipsyncBtn.disabled = !state.transcriptText || state.performing;
-    els.playBtn.disabled = !state.planApproved || state.performing;
-    if (els.dataPoolSave) els.dataPoolSave.disabled = !state.transcriptText;
+    const busy = state.performing || state.isPreparing || state.isAnalyzing || state.isTranscribing;
+    els.songInput.disabled = busy;
+    els.avatarSelect.disabled = busy;
+    els.duoModeToggle.disabled = busy;
+    els.avatarASelect.disabled = busy;
+    els.avatarBSelect.disabled = busy;
+    els.transcript.disabled = !state.audioBuffer || busy;
+    els.transcribeBtn.disabled = !state.audioBuffer || busy;
+    els.analyzeBtn.disabled = state.isAnalyzing
+      ? els.analyzeBtn.textContent === "Stopping..."
+      : busy || !state.audioBuffer || !state.transcriptText;
+    els.localPlanBtn.disabled = !state.audioBuffer || busy;
+    els.approveBtn.disabled = !state.plan || state.planApproved || busy;
+    els.lipsyncBtn.disabled = !state.transcriptText || busy;
+    els.playBtn.disabled = !state.planApproved || !state.audioBuffer || busy;
+    if (els.dataPoolSave) els.dataPoolSave.disabled = busy || !state.transcriptText;
+    if (els.dataPoolLoad) els.dataPoolLoad.disabled = busy;
 
     setText("audioCardMeta", state.audioFile ? "Loaded" : "Required");
     setText("directorCardMeta", els.directorStyle.selectedOptions[0]?.textContent || "Cinematic");
     setText("planCardMeta", state.planApproved ? "Approved" : state.plan ? "Review" : "Pending");
+    setText("planSourceBadge", state.planSource === "heuristic" ? "Local rehearsal" : state.planSource === "llm" ? `Director plan${state.lastDirectorModel ? ` · ${state.lastDirectorModel}` : ""}` : "No plan yet");
     setText("controlsCardMeta", state.duoMode ? "Duo" : "Solo");
     setText("cameraCardMeta", state.cameraSettings.view);
     setText("lightingCardMeta", state.lightPreset);

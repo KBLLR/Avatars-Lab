@@ -277,7 +277,6 @@ export const scheduleAction = (
 
 export const buildMarkersFromPlan = (
   plan: { sections: PlanSection[]; actions?: PlanAction[] },
-  durationMs: number,
   ctx: SchedulerContext
 ): ScheduledMarkers => {
   const markers: Array<() => void> = [];
@@ -336,14 +335,6 @@ export const buildMarkersFromPlan = (
   });
 
   plan.actions?.forEach((action) => scheduleAction(action, markers, mtimes, ctx));
-
-  // Add END marker to reset to spotlight when performance finishes
-  const endTime = Math.max(durationMs - 500, durationMs * 0.99);
-  markers.push(() => {
-    ctx.applyLightPreset("spotlight");
-    ctx.updateStatus("Performance complete. Ready for next act.");
-  });
-  mtimes.push(endTime);
 
   return { markers, mtimes };
 };

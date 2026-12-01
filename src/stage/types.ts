@@ -1,6 +1,6 @@
+import type { DirectorOrchestrator } from "../pipeline/orchestrator";
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import type { HeadAudio } from "@met4citizen/headaudio/dist/headaudio.min.mjs";
-import type { DirectorOrchestrator } from "../pipeline/orchestrator";
 import type { MergedPlan, WordTiming, DirectorStage } from "../directors/types";
 import type { DuoHeadManager } from "../avatar/duo-head-manager";
 
@@ -71,8 +71,10 @@ export interface LightPresetConfig {
 }
 
 export interface StageState {
+  orchestrator: DirectorOrchestrator | null;
   isAnalyzing: boolean;
-  isPlaying: boolean;
+  isTranscribing: boolean;
+  isPreparing: boolean;
   audioFile: File | null;
   transcriptText: string;
   plan: PerformancePlan | null;
@@ -81,7 +83,6 @@ export interface StageState {
   head: TalkingHead | null;
   headaudio: HeadAudio | null;
   audioBuffer: AudioBuffer | null;
-  orchestrator: DirectorOrchestrator | null;
   analysisVoiceQueue: Promise<void>;
   cameraSettings: CameraSettings;
   stageLightingBase: LightingBase;
@@ -112,8 +113,10 @@ export interface StageState {
 }
 
 export const createInitialState = (): StageState => ({
+  orchestrator: null,
   isAnalyzing: false,
-  isPlaying: false,
+  isTranscribing: false,
+  isPreparing: false,
   audioFile: null,
   transcriptText: "",
   plan: null,
@@ -122,7 +125,6 @@ export const createInitialState = (): StageState => ({
   head: null,
   headaudio: null,
   audioBuffer: null,
-  orchestrator: null,
   analysisVoiceQueue: Promise.resolve(),
   cameraSettings: {
     view: "head",

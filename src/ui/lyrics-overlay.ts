@@ -41,12 +41,13 @@ export const updateLyricsOverlay = (
   const windowSize = 6;
   const start = Math.max(0, nextIndex - 2);
   const end = Math.min(words.length, start + windowSize);
-  const line = words.slice(start, end).map((word, idx) => {
-    const absoluteIndex = start + idx;
-    const cls = absoluteIndex === nextIndex ? "current" : "word";
-    return `<span class="${cls}">${word}</span>`;
+  const line = words.slice(start, end).flatMap((word, idx) => {
+    const span = document.createElement("span");
+    span.className = start + idx === nextIndex ? "current" : "word";
+    span.textContent = word;
+    return idx === 0 ? [span] : [document.createTextNode(" "), span];
   });
-  els.heroLyrics.innerHTML = line.join(" ");
+  els.heroLyrics.replaceChildren(...line);
 
   if (nowMs > state.audioBuffer.duration * 1000 + 500) {
     if (state.lyricActive) {

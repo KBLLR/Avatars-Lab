@@ -9,6 +9,7 @@ export interface LLMRequestOptions {
   baseUrl: string;
   prompt: string;
   model: string;
+  residentOnly?: boolean;
   systemPrompt?: string;
   maxTokens?: number;
   temperature?: number;
@@ -35,7 +36,7 @@ export interface LLMResponse {
 export class LLMRequestError extends Error {
   constructor(
     message: string,
-    public readonly code: "timeout" | "network" | "server" | "parse" | "cancelled",
+    public readonly code: "timeout" | "network" | "server" | "parse" | "cancelled" | "resident",
     public readonly statusCode?: number,
     public readonly retryable: boolean = false
   ) {
@@ -57,6 +58,7 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
     baseUrl,
     prompt,
     model,
+    residentOnly = false,
     systemPrompt = DEFAULT_SYSTEM_PROMPT,
     maxTokens = 1500,
     temperature = 0.4,
@@ -102,7 +104,8 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
 
       onProgress?.(`Requesting LLM (attempt ${attempt + 1}/${retries + 1})...`);
 
-      const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/responses`, {
+      const route = residentOnly ? "/v1/responses/resident" : "/v1/responses";
+      const response = await fetch(`${baseUrl.replace(/\/$/, "")}${route}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -110,7 +113,7 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
         },
         signal: controller.signal,
         body: JSON.stringify({
-          model,
+          model: residentOnly ? undefined : model,
           temperature,
           max_output_tokens: maxTokens,
           stream,
@@ -119,10 +122,18 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
         })
       });
 
-      // Clear timeout since we got a response
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
+      if (residentOnly) {
+        const guarded = response.headers.get("X-CoreX-Loaded-Model-Guard") === "1";
+        const admittedModel = response.headers.get("X-CoreX-Loaded-Model-Only");
+        if (!response.ok || !guarded || admittedModel !== model) {
+          await response.body?.cancel();
+          const detail = response.status === 404 || !guarded
+            ? "The resident-only Gateway route is unavailable."
+            : !response.ok
+              ? `The resident-only Gateway refused analysis (HTTP ${response.status}).`
+              : "The resident model changed. Refresh diagnostics before retrying.";
+          throw new LLMRequestError(detail, "resident", response.status);
+        }
       }
 
       if (!response.ok) {
@@ -138,12 +149,15 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
 
       // Handle streaming response
       if (stream && response.body && onChunk) {
-        const content = await parseStreamingResponse(response.body, onChunk, controller.signal);
+        const content = await parseStreamingResponse(response.body, onChunk, controller.signal, residentOnly);
         return { content, finishReason: "stop" };
       }
 
       // Handle regular JSON response
       const data = await response.json();
+      if (residentOnly && data?.status !== "completed") {
+        throw new LLMRequestError("The resident model did not complete its response.", "server");
+      }
       const content = extractOpenResponseText(data);
       const finishReason = data?.status;
       const incompleteReason = typeof data?.incomplete_details?.reason === "string"
@@ -201,6 +215,7 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
       onProgress?.(`Request failed: ${lastError.message}. Retrying...`);
 
     } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
       if (externalSignal) {
         externalSignal.removeEventListener("abort", handleExternalAbort);
       }
@@ -216,72 +231,47 @@ export async function requestLLM(options: LLMRequestOptions): Promise<LLMRespons
 async function parseStreamingResponse(
   body: ReadableStream<Uint8Array>,
   onChunk: (chunk: string, accumulated: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireCompletion = false,
 ): Promise<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let accumulated = "";
+  let completed = false;
+
+  const consumeLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data: ") || trimmed === "data: [DONE]") return;
+    let payload;
+    try { payload = JSON.parse(trimmed.slice(6)); } catch { return; }
+    if (payload?.type === "response.completed") completed = true;
+    if (requireCompletion && ["response.failed", "response.incomplete", "error"].includes(payload?.type)) {
+      throw new LLMRequestError("The resident model did not complete its response.", "server");
+    }
+    const delta = payload?.type === "response.output_text.delta" ? payload.delta || payload.data?.delta : "";
+    if (typeof delta === "string" && delta) {
+      accumulated += delta;
+      onChunk(delta, accumulated);
+    }
+  };
 
   try {
     while (true) {
-      if (signal?.aborted) {
-        throw new LLMRequestError("Streaming cancelled", "cancelled", undefined, false);
-      }
-
+      if (signal?.aborted) throw new DOMException("Streaming cancelled", "AbortError");
       const { done, value } = await reader.read();
       if (done) break;
-
       buffer += decoder.decode(value, { stream: true });
-
-      // Process complete SSE messages
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-
-        if (!trimmed || trimmed === "data: [DONE]") {
-          continue;
-        }
-
-        if (trimmed.startsWith("data: ")) {
-          try {
-            const jsonStr = trimmed.slice(6);
-            const payload = JSON.parse(jsonStr);
-            const delta = payload?.type === "response.output_text.delta"
-              ? payload.delta || payload.data?.delta
-              : "";
-
-            if (delta) {
-              accumulated += delta;
-              onChunk(delta, accumulated);
-            }
-          } catch {
-            // Partial JSON, continue collecting
-          }
-        }
-      }
+      lines.forEach(consumeLine);
     }
-
-    // Process any remaining buffer
-    if (buffer.trim() && buffer.trim().startsWith("data: ") && buffer.trim() !== "data: [DONE]") {
-      try {
-        const payload = JSON.parse(buffer.trim().slice(6));
-        const delta = payload?.type === "response.output_text.delta"
-          ? payload.delta || payload.data?.delta
-          : "";
-        if (delta) {
-          accumulated += delta;
-          onChunk(delta, accumulated);
-        }
-      } catch {
-        // Ignore parse errors on final chunk
-      }
-    }
-
+    consumeLine(buffer + decoder.decode());
+    if (requireCompletion && !completed) throw new LLMRequestError("The resident response stream ended early.", "server");
     return accumulated;
-
+  } catch (error) {
+    void reader.cancel().catch(() => undefined);
+    throw error;
   } finally {
     reader.releaseLock();
   }

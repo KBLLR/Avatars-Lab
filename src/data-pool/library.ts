@@ -177,6 +177,7 @@ export const initPerformanceLibrary = (deps: PerformanceLibraryDeps): Performanc
         wordTimings: record.wordTimings || null,
         plan: record.plan || null,
         planSource: record.planSource || "none",
+        lastDirectorModel: undefined,
         directorNotes: record.directorNotes || "",
         analysisSeed: record.analysisSeed || null,
         analysisVoiceQueue: Promise.resolve(),
