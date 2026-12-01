@@ -1,41 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HeadAudio Harness</title>
+    <title>HeadAudio Diagnostics / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
-    <style>
-      body {
-        margin: 0;
-        font-family: "Space Grotesk", "IBM Plex Sans", "Segoe UI", sans-serif;
-        background: #0e1624;
-        color: #f6f2ea;
-      }
-      main {
-        padding: 32px;
-        display: grid;
-        gap: 12px;
-      }
-      .status {
-        padding: 12px 16px;
-        border-radius: 10px;
-        background: #1a2a3e;
-      }
-      code {
-        background: rgba(255, 255, 255, 0.08);
-        padding: 2px 6px;
-        border-radius: 6px;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/portrait-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-galleries.css" />
   </head>
-  <body>
-    <main>
-      <h1>HeadAudio Viseme Harness</h1>
-      <div class="status" id="status">Initializing...</div>
-      <div id="metrics"></div>
+  <body data-corex-shell data-avatar-labs-case-frame="head-audio">
+    <a class="lab-skip" href="#lab-main">Skip to HeadAudio Diagnostics</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/gemma-avatar.html">Gemma Speech</a><h1>HeadAudio Diagnostics</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="lab-gallery" tabindex="-1">
+      <div class="portrait-review">
+        <section class="gallery-pane portrait-review__media portrait-review__group" aria-labelledby="sample-title">
+          <h2 id="sample-title">Speech sample</h2>
+          <p class="gallery-copy">Play the bundled speech sample and check the visemes emitted by the browser’s AudioWorklet.</p>
+          <div class="facial-actions">
+            <button type="button" class="facial-command facial-command--primary" id="runSample">Run speech sample</button>
+          </div>
+          <p id="status" class="lab-status" role="status">Ready to run</p>
+        </section>
+        <aside class="gallery-pane facial-panel portrait-review__controls" aria-label="Viseme inspector" tabindex="0">
+          <section class="facial-section">
+            <h2>Run evidence</h2>
+            <dl class="facial-metrics">
+              <div class="facial-metric"><dt>Source</dt><dd>Bundled WAV</dd></div>
+              <div class="facial-metric"><dt>Processor</dt><dd>Browser AudioWorklet</dd></div>
+              <div class="facial-metric"><dt>Viseme events</dt><dd id="eventCount">—</dd></div>
+              <div class="facial-metric"><dt>Distinct keys</dt><dd id="keyCount">—</dd></div>
+              <div class="facial-metric"><dt>Sample duration</dt><dd id="duration">—</dd></div>
+            </dl>
+          </section>
+        </aside>
+      </div>
     </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/head-audio.ts"></script>
-    <script type="module" src="/src/cases/workbench-shell.ts"></script>
   </body>
 </html>
