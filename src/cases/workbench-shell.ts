@@ -216,18 +216,4 @@ document.getElementById("caseVaultList")?.addEventListener("click", (event) => {
   }
 });
 
-if (currentCase?.id === "composition-layer" && window.matchMedia("(max-width: 700px)").matches) {
-  const panels = Array.from(document.querySelectorAll<HTMLElement>(".panel"));
-  panels.forEach((panel) => panel.classList.add("minimized"));
-  panels.forEach((panel) => {
-    panel.addEventListener("click", () => {
-      if (!panel.classList.contains("minimized")) {
-        panels.filter((candidate) => candidate !== panel).forEach((candidate) => {
-          candidate.classList.add("minimized");
-        });
-      }
-    });
-  });
-}
-
 document.documentElement.dataset.avatarLabsCaseShell = "ready";
