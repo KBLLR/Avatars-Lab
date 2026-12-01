@@ -1,7 +1,11 @@
 for (const clip of document.querySelectorAll<HTMLVideoElement>(".portrait-clips video")) {
   const showError = () => {
     const status = clip.parentElement?.querySelector<HTMLElement>("[role=status]");
-    if (status) status.textContent = "Clip unavailable. Check that the local review media is mounted.";
+    if (status) {
+      status.textContent = clip.closest("[data-b3-preview]")
+        ? "Clip unavailable. Check that the B3 research drive is mounted and B3 media is enabled in the local preview."
+        : "Clip unavailable. Check that the local review media is mounted.";
+    }
   };
   clip.addEventListener("error", showError);
   if (clip.error) showError();

@@ -1,5 +1,5 @@
 import { AudioLines, Images, Upload, X, createElement } from "lucide";
-import { extractOpenResponseText } from "./runtime/openresponses-client";
+import { requestResidentReply } from "./runtime/openresponses-client";
 import { corexClient, type VoiceRecord } from "./runtime/corex-client";
 
 const form = document.querySelector<HTMLFormElement>("#chat-form")!;
@@ -356,21 +356,17 @@ form.addEventListener("submit", async (event) => {
   addTurn("You", content);
   chatStatus.textContent = "Waiting for a local reply.";
   try {
-    const response = await fetch("/api/llm/v1/responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "text/gpt-oss-20b-optiq-4bit",
-        instructions: `You are the selected character in the Core-X Avatar Labs portrait harness. The selected character label is ${JSON.stringify(driver.persona)}. Reply directly in one short sentence, at most 18 words, with plain text suitable for speech.`,
-        input: [...history.slice(-6), { role: "user", content }],
-        reasoning: { effort: "low" },
-        stream: false,
-        max_output_tokens: 384,
-      }),
+    lastReply = await requestResidentReply({
+      baseUrl: "/api/llm",
+      instructions: [
+        "You are the selected character in the Core-X Avatar Labs portrait harness.",
+        "The selected character label is " + JSON.stringify(driver.persona) + ".",
+        "Reply directly in one short sentence, at most 18 words, with plain text suitable for speech.",
+      ].join(" "),
+      input: [...history.slice(-6), { role: "user", content }],
+      maxOutputTokens: 384,
       signal: AbortSignal.timeout(90000),
     });
-    if (!response.ok) throw new Error(`Gateway reply failed (HTTP ${response.status}).`);
-    lastReply = extractOpenResponseText(await response.json()).trim();
     if (!lastReply) throw new Error("The local model returned no reply.");
     if (lastReply.length > 360) {
       lastReply = lastReply.slice(0, 356).replace(/\s+\S*$/, "") + "…";

@@ -1,53 +1,60 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MuseTalk MLX / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
-    <style>
-      .portrait-review {
-        box-sizing: border-box;
-        max-width: 75rem;
-        margin: auto;
-        padding: clamp(1rem, 3vw, 2rem);
-        overflow-y: auto;
-      }
-      .portrait-clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
-      .portrait-clips figure { margin: 0; }
-      .portrait-clips video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #111; }
-      .portrait-clips figcaption { margin-bottom: .5rem; }
-      .portrait-gallery { margin-bottom: 3rem; }
-      .portrait-gallery select { font: inherit; margin: .5rem 0; }
-      .portrait-gallery fieldset { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
-      .portrait-gallery fieldset label { display: grid; }
-      .portrait-clips p:empty { display: none; }
-    </style>
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/portrait-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-galleries.css" />
   </head>
-  <body>
-    <main class="portrait-review">
-      <h1>MuseTalk MLX</h1>
-      <h2>kbllr B3 reference</h2>
-      <p>B3 compares a mouth-closed 3D driving clip with a saved MuseTalk MLX FP16 render.</p>
-      <div class="portrait-clips">
-        <figure>
-          <figcaption>Driving clip</figcaption>
-          <video aria-label="kbllr B3 driving clip" controls playsinline preload="metadata" src="/b3-preview/driving.mp4"></video>
-          <p role="status"></p>
-        </figure>
-        <figure>
-          <figcaption>Talking render</figcaption>
-          <video aria-label="kbllr B3 talking render" controls playsinline preload="metadata" src="/b3-preview/talking.mp4"></video>
-          <p role="status"></p>
-        </figure>
+  <body data-corex-shell data-avatar-labs-case-frame="musetalk">
+    <a class="lab-skip" href="#lab-main">Skip to MuseTalk MLX</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>MuseTalk MLX</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="lab-main" class="lab-gallery" tabindex="-1">
+      <div class="portrait-review">
+        <section class="gallery-pane portrait-review__media portrait-review__group" aria-labelledby="comparison-title" tabindex="0">
+          <h2 id="comparison-title">kbllr B3 comparison</h2>
+          <div class="portrait-clips" data-b3-preview>
+            <figure>
+              <figcaption>Silent driving clip</figcaption>
+              <video aria-label="kbllr B3 driving clip" controls playsinline preload="metadata" src="/b3-preview/driving.mp4"></video>
+              <p role="status"></p>
+            </figure>
+            <figure>
+              <figcaption>MuseTalk FP16 render</figcaption>
+              <video aria-label="kbllr B3 talking render" controls playsinline preload="metadata" src="/b3-preview/talking.mp4"></video>
+              <p role="status"></p>
+            </figure>
+          </div>
+        </section>
+        <aside class="gallery-pane facial-panel portrait-review__controls" aria-label="B3 run inspector" tabindex="0">
+          <section class="facial-section">
+            <h2>Saved render</h2>
+            <p class="facial-panel__summary">Offline run on the M3 Max with cached face preprocessing.</p>
+            <dl class="facial-metrics">
+              <div class="facial-metric"><dt>Duration</dt><dd>5.36 s</dd></div>
+              <div class="facial-metric"><dt>Output</dt><dd>800 × 450 · 25 fps</dd></div>
+              <div class="facial-metric"><dt>Render time</dt><dd>14.03 s</dd></div>
+            </dl>
+          </section>
+          <section class="facial-section">
+            <h2>B3 operator review</h2>
+            <dl class="facial-metrics">
+              <div class="facial-metric"><dt>Identity</dt><dd>4/5</dd></div>
+              <div class="facial-metric"><dt>Lip sync</dt><dd>4/5</dd></div>
+              <div class="facial-metric"><dt>Visible flaws</dt><dd>4/5</dd></div>
+            </dl>
+          </section>
+        </aside>
       </div>
-      <h2>Reviewed run</h2>
-      <dl>
-        <dt>Output</dt><dd>5.36 s · 800 × 450 · 25 fps</dd>
-        <dt>Render time</dt><dd>14.03 s with cached face preprocessing</dd>
-        <dt>Operator review</dt><dd>4/5 each for identity, lip sync, and visible flaws</dd>
-      </dl>
     </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script type="module" src="/src/talking-portrait.ts"></script>
   </body>
