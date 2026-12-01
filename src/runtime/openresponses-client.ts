@@ -15,6 +15,45 @@ export function extractOpenResponseText(payload: any): string {
   return parts.join("");
 }
 
+export async function requestResidentReply(options: {
+  baseUrl: string;
+  input: readonly { role: "user" | "assistant"; content: string }[];
+  instructions: string;
+  maxOutputTokens: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const response = await fetch(options.baseUrl.replace(/\/$/, "") + "/v1/responses/resident", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      input: options.input,
+      instructions: options.instructions,
+      max_output_tokens: options.maxOutputTokens,
+      stream: false,
+    }),
+    signal: options.signal,
+  });
+
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 409) {
+      throw new Error("No resident model was admitted. Check the Core-X Memory panel before retrying.");
+    }
+    throw new Error("Resident-only Gateway request unavailable (HTTP " + response.status + ").");
+  }
+
+  const model = response.headers.get("X-CoreX-Loaded-Model-Only");
+  if (response.headers.get("X-CoreX-Loaded-Model-Guard") !== "1" || !model || model === "auto") {
+    await response.body?.cancel();
+    throw new Error("The Gateway did not verify resident-model admission.");
+  }
+  const payload = await response.json();
+  if (payload?.status !== "completed" || payload.model !== model) {
+    throw new Error("The admitted model did not return a verified, complete reply.");
+  }
+  return extractOpenResponseText(payload).trim();
+}
+
 function normalizeTools(tools: LegacyTool[]) {
   return tools.map((tool) => {
     const fn = tool.function || tool;
