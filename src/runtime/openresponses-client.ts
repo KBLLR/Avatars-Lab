@@ -43,7 +43,13 @@ async function fetchResidentPayload(
     throw new Error("The resident model changed before the tool result was completed.");
   }
   const payload = await response.json();
-  if (payload?.status !== "completed" || payload.model !== model) {
+  const hasCompletedOutput =
+    Array.isArray(payload?.output) &&
+    payload.output.some((item: any) => item?.status === "completed");
+  const isCompleted =
+    payload?.status === "completed" ||
+    (payload?.status == null && payload?.finish_reason === "stop" && hasCompletedOutput);
+  if (!isCompleted || payload.model !== model) {
     throw new Error("The admitted model did not return a verified, complete reply.");
   }
   return payload;
