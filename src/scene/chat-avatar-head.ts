@@ -15,6 +15,7 @@ export {
 const COREX_CALIBRATED_HEADS = new Set([
   "vee", "sofia", "eli", "susi-q",
   "raffaella", "evren", "malina", "trunks", "mystery-girl", "mystery-girl-2",
+  "elias", "ziwe",
 ]);
 
 export function usesCoreXHeadFinish(headId: string): boolean {
