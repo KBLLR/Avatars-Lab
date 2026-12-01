@@ -1,24 +1,36 @@
 import type { RegistryModel } from "./types";
 
-export const readResidentTextModel = async (baseUrl?: string, signal?: AbortSignal): Promise<string | undefined> => {
-  if (!baseUrl) return;
+export type ResidentTextStatus =
+  | { state: "ready"; model: string }
+  | { state: "empty" | "unavailable" | "unverified" };
+
+export const readResidentTextStatus = async (baseUrl?: string, signal?: AbortSignal): Promise<ResidentTextStatus> => {
+  if (!baseUrl) return { state: "unavailable" };
   const timeout = AbortSignal.timeout(4_000);
   try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/health`, {
+    const response = await fetch(baseUrl.replace(/\/$/, "") + "/health", {
       cache: "no-store",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (response.ok) {
-      const health = await response.json();
-      const llm = health?.services?.["mlx-llm"];
-      if (llm?.status === "healthy" && llm.model_loaded === true &&
-        typeof llm.current_model === "string" && llm.current_model.startsWith("text/")) {
-        return llm.current_model;
-      }
+    if (!response.ok) return { state: "unavailable" };
+    const health = await response.json();
+    const llm = health?.services?.["mlx-llm"];
+    if (llm?.status !== "healthy") return { state: "unavailable" };
+    if (llm.model_loaded === false && llm.current_model == null) return { state: "empty" };
+    if (llm.model_loaded === true && typeof llm.current_model === "string" &&
+        /^text\/[!-~]+$/.test(llm.current_model)) {
+      return { state: "ready", model: llm.current_model };
     }
+    return { state: "unverified" };
   } catch {
     signal?.throwIfAborted();
+    return { state: "unavailable" };
   }
+};
+
+export const readResidentTextModel = async (baseUrl?: string, signal?: AbortSignal): Promise<string | undefined> => {
+  const residency = await readResidentTextStatus(baseUrl, signal);
+  return residency.state === "ready" ? residency.model : undefined;
 };
 
 type GatewayModel = {
