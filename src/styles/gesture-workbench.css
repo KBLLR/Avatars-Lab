@@ -1,0 +1,42 @@
+.gesture-fields, .gesture-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gesture-fields { display: grid; gap: var(--space-4); }
+
+.gesture-section {
+  border-top: 1px dashed var(--border);
+  padding-block: var(--space-5);
+}
+.gesture-section > summary {
+  padding: var(--space-3) var(--space-2);
+  color: var(--fg1);
+  font: 600 13px/1.2 var(--font-heading);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.gesture-section__body { display: grid; gap: var(--space-5); padding-block: var(--space-5) var(--space-2); }
+.gesture-tags { min-width: 0; margin: 0; padding: 0; border: 0; }
+.gesture-tags legend {
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font: 600 11px/1.2 var(--font-heading);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.gesture-chip-list { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+[data-corex-shell] .gesture-chip-list .facial-command {
+  min-height: 28px;
+  padding: var(--space-2) var(--space-3);
+  font: 11px/1.2 var(--font-mono);
+  text-transform: none;
+}
+[data-corex-shell] .gesture-section [aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--fg1);
+  border-color: var(--fg1);
+}
+.gesture-clips, .gesture-morphs { display: grid; gap: var(--space-2); }
+.gesture-clips .facial-command { display: grid; justify-items: start; text-align: left; overflow-wrap: anywhere; }
+.gesture-clips .facial-command span { font: 11px/1.4 var(--font-mono); text-transform: none; }
+.gesture-morphs .facial-field { padding: var(--space-3) var(--space-4); border: 1px dashed var(--border); }
+.gesture-morphs .facial-field span { display: flex; justify-content: space-between; gap: var(--space-3); }
+.gesture-morphs output { font: 11px/1.4 var(--font-mono); }

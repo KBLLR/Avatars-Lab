@@ -7,6 +7,16 @@ import type { GestureClip, GestureLibrary } from "./types";
 const LIBRARY_URL = "/gestures/library.json";
 const STORAGE_KEY = "avatarLabs.gestureLibrary";
 
+const isGestureLibrary = (value: unknown): value is GestureLibrary => {
+  const library = value as Partial<GestureLibrary> | null;
+  return !!library && typeof library.version === "string" && library.version.length > 0
+    && Array.isArray(library.clips) && library.clips.every((clip) =>
+      !!clip && typeof clip.id === "string" && typeof clip.name === "string"
+      && Array.isArray(clip.tags) && clip.tags.every((tag) => typeof tag === "string")
+      && Number.isSafeInteger(clip.duration_ms) && clip.duration_ms > 0,
+    );
+};
+
 // Generate a simple UUID
 const generateId = (): string => {
   return `clip_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -32,8 +42,11 @@ export class GestureLibraryManager {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
-        this.library = JSON.parse(stored);
-        return;
+        const parsed: unknown = JSON.parse(stored);
+        if (isGestureLibrary(parsed)) {
+          this.library = parsed;
+          return;
+        }
       } catch {
         console.warn("Failed to parse stored gesture library");
       }
@@ -43,7 +56,8 @@ export class GestureLibraryManager {
     try {
       const response = await fetch(LIBRARY_URL);
       if (response.ok) {
-        this.library = await response.json();
+        const parsed: unknown = await response.json();
+        if (isGestureLibrary(parsed)) this.library = parsed;
       }
     } catch {
       console.warn("Failed to load gesture library from", LIBRARY_URL);
@@ -71,8 +85,8 @@ export class GestureLibraryManager {
    */
   import(json: string): boolean {
     try {
-      const parsed = JSON.parse(json);
-      if (parsed.version && Array.isArray(parsed.clips)) {
+      const parsed: unknown = JSON.parse(json);
+      if (isGestureLibrary(parsed)) {
         this.library = parsed;
         this.dirty = true;
         return true;

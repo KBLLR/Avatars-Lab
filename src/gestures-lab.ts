@@ -1,57 +1,30 @@
-/**
- * Gestures Lab - Entry point for gesture authoring
- */
-
 import { TalkingHead } from "@met4citizen/talkinghead";
+import type { Mesh, Object3D } from "three";
 import { upgradeTalkingHeadScene } from "./scene/studio-scene-template";
 import {
-  loadAvatarList,
-  resolveAvatarUrl,
-  findAvatarEntry,
-  getAvatarLabel,
-  type AvatarManifestEntry
+  loadAvatarList, resolveAvatarUrl, getAvatarLabel, type AvatarManifestEntry,
 } from "./avatar/avatar-loader";
-import {
-  GestureLibraryManager,
-  initGestureLibrary
-} from "./gestures/library";
-import {
-  BUILTIN_GESTURES,
-  GESTURE_TAGS,
-  type GestureClip
-} from "./gestures/types";
-import {
-  initDanceLibrary,
-  type DanceLibraryManager
-} from "./dance/library";
-import type { AnimationClip } from "./dance/types";
+import { initGestureLibrary, type GestureLibraryManager } from "./gestures/library";
+import { BUILTIN_GESTURES, GESTURE_TAGS, type GestureClip } from "./gestures/types";
+import { loadPerformanceCatalog } from "./performance-engine/catalog";
+import type { PerformanceCatalog } from "./performance-engine/types";
 
-// Elements
+const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const els = {
-  avatar: document.getElementById("avatar") as HTMLElement,
-  avatarSelect: document.getElementById("avatarSelect") as HTMLSelectElement,
-  heroDesc: document.getElementById("heroDesc") as HTMLElement,
-  clipName: document.getElementById("clipName") as HTMLInputElement,
-  clipDescription: document.getElementById("clipDescription") as HTMLTextAreaElement,
-  clipDuration: document.getElementById("clipDuration") as HTMLInputElement,
-  gestureGrid: document.getElementById("gestureGrid") as HTMLElement,
-  emojiGrid: document.getElementById("emojiGrid") as HTMLElement,
-  moodSelect: document.getElementById("moodSelect") as HTMLSelectElement,
-  tagList: document.getElementById("tagList") as HTMLElement,
-  previewBtn: document.getElementById("previewBtn") as HTMLButtonElement,
-  saveBtn: document.getElementById("saveBtn") as HTMLButtonElement,
-  libraryList: document.getElementById("libraryList") as HTMLElement,
-  exportBtn: document.getElementById("exportBtn") as HTMLButtonElement,
-  importBtn: document.getElementById("importBtn") as HTMLButtonElement,
-  importFile: document.getElementById("importFile") as HTMLInputElement,
-  status: document.getElementById("status") as HTMLElement,
-  morphGrid: document.getElementById("morphGrid") as HTMLElement,
-  resetMorphsBtn: document.getElementById("resetMorphsBtn") as HTMLButtonElement,
-  animationGrid: document.getElementById("animationGrid") as HTMLElement,
-  stopAnimBtn: document.getElementById("stopAnimBtn") as HTMLButtonElement
+  stage: element("avatar"), status: element("status"),
+  avatar: element<HTMLSelectElement>("avatarSelect"), framing: element<HTMLSelectElement>("framingSelect"),
+  name: element<HTMLInputElement>("clipName"), description: element<HTMLTextAreaElement>("clipDescription"),
+  duration: element<HTMLInputElement>("clipDuration"), mood: element<HTMLSelectElement>("moodSelect"),
+  gesture: element<HTMLSelectElement>("gestureSelect"), expression: element<HTMLSelectElement>("expressionSelect"),
+  tags: element("tagList"), clips: element("libraryList"), morphs: element("morphGrid"),
+  animation: element<HTMLSelectElement>("animationSelect"), animationStatus: element("animationStatus"),
+  preview: element<HTMLButtonElement>("previewBtn"), save: element<HTMLButtonElement>("saveBtn"),
+  newClip: element<HTMLButtonElement>("newClipBtn"), play: element<HTMLButtonElement>("playAnimBtn"),
+  stop: element<HTMLButtonElement>("stopAnimBtn"), resetMorphs: element<HTMLButtonElement>("resetMorphsBtn"),
+  export: element<HTMLButtonElement>("exportBtn"), import: element<HTMLButtonElement>("importBtn"),
+  importFile: element<HTMLInputElement>("importFile"),
 };
 
-// Full ARKit blendshape list (52 shapes)
 const ARKIT_BLENDSHAPES = [
   // Eyes (14)
   "eyeBlinkLeft", "eyeBlinkRight",
@@ -86,518 +59,350 @@ const ARKIT_BLENDSHAPES = [
   "tongueOut"
 ] as const;
 
-// Track morph slider values
-const morphValues: Record<string, number> = {};
 
-// State
-let head: TalkingHead | null = null;
-let library: GestureLibraryManager | null = null;
-let danceLibrary: DanceLibraryManager | null = null;
+// Human-readable labels in the UI. The existing clip format stores TalkingHead's preset keys.
+const EXPRESSIONS = [
+  ["😊", "Warm smile"], ["😄", "Laugh"], ["😃", "Bright smile"], ["🙂", "Gentle smile"],
+  ["😐", "Neutral"], ["😕", "Unsure"], ["😢", "Sad"], ["😭", "Crying"],
+  ["😠", "Angry"], ["😡", "Furious"], ["🤔", "Thinking"], ["😳", "Embarrassed"],
+  ["😮", "Surprised"], ["😯", "Amazed"], ["🤨", "Skeptical"], ["😏", "Smirk"],
+  ["😴", "Asleep"], ["🥱", "Yawn"], ["😎", "Confident"], ["🤩", "Excited"],
+  ["😍", "Adoring"], ["🥰", "Affectionate"], ["😇", "Innocent"], ["🤗", "Hug"],
+  ["👋", "Wave"], ["👍", "Thumbs up"], ["👎", "Thumbs down"], ["👏", "Applause"],
+  ["🙏", "Thanks"], ["💪", "Flex"], ["🤷", "Shrug"], ["🤦", "Facepalm"],
+] as const;
+const GESTURE_LABELS: Record<typeof BUILTIN_GESTURES[number], string> = {
+  handup: "Raise hand", index: "Point", ok: "OK", thumbup: "Thumbs up",
+  thumbdown: "Thumbs down", side: "Present", shrug: "Shrug", namaste: "Namaste",
+};
+
+type Motion = PerformanceCatalog["animations"][number];
+let head: TalkingHead | undefined;
+let library: GestureLibraryManager | undefined;
+let avatars: AvatarManifestEntry[] = [];
 let avatarBaseUrl: string | null = null;
-let avatarManifest: AvatarManifestEntry[] = [];
-let selectedGesture: string | null = null;
-let selectedEmoji: string | null = null;
-let selectedTags: Set<string> = new Set();
-let selectedClipId: string | null = null;
+let performer: AvatarManifestEntry | undefined;
+let catalog: PerformanceCatalog | undefined;
+let selectedClip: GestureClip | undefined;
+let tags = new Set<string>();
+let playbackTimer = 0;
+let loadingMotion = false;
+const avatarMeshes = new Map<Mesh, boolean>();
+const morphControls = new Map<string, { slider: HTMLInputElement; value: HTMLElement }>();
 
-// Common emojis for expressions
-const EMOJIS = [
-  "😊", "😄", "😃", "🙂", "😐", "😕", "😢", "😭",
-  "😠", "😡", "🤔", "😳", "😮", "😯", "🤨", "😏",
-  "😴", "🥱", "😎", "🤩", "😍", "🥰", "😇", "🤗",
-  "👋", "👍", "👎", "👏", "🙏", "💪", "🤷", "🤦"
-];
-
-const updateStatus = (msg: string) => {
-  els.status.textContent = msg;
+const status = (message: string, error = false): void => {
+  els.status.textContent = message;
+  els.status.classList.toggle("facial-error", error);
 };
 
-const createHead = async () => {
-  head = new TalkingHead(els.avatar, {
-    ttsEndpoint: "N/A",
-    // No lipsync needed for gesture preview - disable to prevent init loop
-    lipsyncLang: "",
-    // Close-up head view for expression authoring
-    cameraView: "head",
-    cameraDistance: 0.25,
-    cameraX: 0,
-    cameraY: 0.08,  // Slightly higher for better framing
-    cameraRotateEnable: true,
-    cameraPanEnable: true,  // Enable panning for adjustments
-    mixerGainSpeech: 3,
-    // Special lighting for facial expressions - softer, more flattering
-    lightAmbientIntensity: 0.5,
-    lightDirectIntensity: 0.6,
-    lightSpotIntensity: 12
-  });
-  upgradeTalkingHeadScene(head, { showPlinth: true });
-  return head;
+const setOptions = (select: HTMLSelectElement, items: ReadonlyArray<readonly [string, string]>): void => {
+  select.replaceChildren(...items.map(([value, name]) => new Option(name, value)));
 };
 
-// Mesh patterns to HIDE (body/outfit parts) - case insensitive
-const BODY_MESH_PATTERNS = [
-  "body", "outfit", "bottom", "top", "footwear", "shoes",
-  "wolf3d_body", "wolf3d_outfit", "avatarbody"
-];
-
-// Check if mesh should be visible (head-related)
-const isHeadMesh = (name: string): boolean => {
-  const lower = name.toLowerCase();
-
-  // Hide body/outfit meshes
-  for (const pattern of BODY_MESH_PATTERNS) {
-    if (lower.includes(pattern)) return false;
+const setSavedValue = (select: HTMLSelectElement, value: string, fallback: string): void => {
+  select.querySelector("[data-saved-preset]")?.remove();
+  if (![...select.options].some((option) => option.value === value)) {
+    const option = new Option(fallback, value);
+    option.dataset.savedPreset = "true";
+    select.add(option);
   }
-
-  // Show head-related meshes
-  if (lower.includes("head")) return true;
-  if (lower.includes("eye")) return true;
-  if (lower.includes("cornea")) return true;
-  if (lower.includes("teeth")) return true;
-  if (lower.includes("tongue")) return true;
-  if (lower.includes("hair")) return true;
-  if (lower.includes("eyelash")) return true;
-  if (lower.includes("glasses")) return true;
-  if (lower.includes("hat")) return true;
-  if (lower.includes("earring")) return true;
-  if (lower.includes("necklace")) return true;
-  if (lower.includes("wolf3d_head")) return true;
-  if (lower.includes("wolf3d_teeth")) return true;
-  if (lower.includes("wolf3d_hair")) return true;
-  if (lower.includes("wolf3d_glasses")) return true;
-  if (lower.includes("wolf3d_avatar")) return true;  // Full avatar mesh
-
-  // Unknown mesh patterns (Mesh_1, Mesh_2, etc) - hide by default
-  if (lower.startsWith("mesh_")) return false;
-
-  // Default: hide unknown meshes
-  return false;
+  select.value = value;
 };
 
-const loadAvatar = async (name: string) => {
-  if (!head) return;
-  const avatarEntry = findAvatarEntry(avatarManifest, name);
-  const avatarLabel = avatarEntry ? getAvatarLabel(avatarEntry) : name;
-  updateStatus(`Loading ${avatarLabel}...`);
-  await head.showAvatar({
-    url: resolveAvatarUrl(avatarEntry?.file || name, avatarBaseUrl),
-    body: avatarEntry?.body || "F",
-    avatarMood: avatarEntry?.default_mood || "neutral"
-  });
-
-  // Hide body meshes, show only head for expression authoring
-  const headInternal = head as unknown as {
-    scene?: { traverse: (cb: (obj: unknown) => void) => void };
-    animMoods: Record<string, unknown>;
-    setMood: (mood: string) => void;
-  };
-
-  if (headInternal.scene && typeof headInternal.scene.traverse === "function") {
-    const meshNames: string[] = [];
-    headInternal.scene.traverse((obj: unknown) => {
-      const mesh = obj as { isMesh?: boolean; isSkinnedMesh?: boolean; name?: string; visible?: boolean };
-      if ((mesh.isMesh || mesh.isSkinnedMesh) && mesh.name) {
-        meshNames.push(mesh.name);
-      }
+const renderTags = (): void => {
+  const known = new Set([...GESTURE_TAGS, ...tags]);
+  els.tags.replaceChildren(...Array.from(known, (tag) => {
+    const button = document.createElement("button");
+    button.className = "facial-command";
+    button.type = "button";
+    button.textContent = tag;
+    button.setAttribute("aria-pressed", String(tags.has(tag)));
+    button.addEventListener("click", () => {
+      if (tags.has(tag)) tags.delete(tag);
+      else tags.add(tag);
+      button.setAttribute("aria-pressed", String(tags.has(tag)));
     });
-    console.log("[GesturesLab] Available meshes:", meshNames);
-
-    // Now hide body meshes based on actual names found
-    headInternal.scene.traverse((obj: unknown) => {
-      const mesh = obj as { isMesh?: boolean; isSkinnedMesh?: boolean; name?: string; visible?: boolean };
-      if ((mesh.isMesh || mesh.isSkinnedMesh) && mesh.name) {
-        mesh.visible = isHeadMesh(mesh.name);
-      }
-    });
-  }
-
-  // Start render loop (required to see avatar)
-  head.start();
-
-  // Create a completely static mood - no breathing, blinking, or any animations
-  headInternal.animMoods["static"] = {
-    baseline: {},
-    speech: { deltaRate: 0, deltaPitch: 0, deltaVolume: 0 },
-    anims: []  // No animations at all
-  };
-  headInternal.setMood("static");
-
-  // Set persistent eye contact - look at camera
-  head.makeEyeContact(Infinity);
-
-  upgradeTalkingHeadScene(head, { showPlinth: true });
-
-  updateStatus(`Avatar loaded: ${avatarLabel}`);
+    return button;
+  }));
 };
 
-const buildGestureGrid = () => {
-  els.gestureGrid.innerHTML = "";
-  BUILTIN_GESTURES.forEach((gesture) => {
-    const btn = document.createElement("button");
-    btn.className = "gesture-btn";
-    btn.textContent = gesture;
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".gesture-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      selectedGesture = gesture;
-    });
-    els.gestureGrid.appendChild(btn);
-  });
-};
-
-const buildEmojiGrid = () => {
-  els.emojiGrid.innerHTML = "";
-  EMOJIS.forEach((emoji) => {
-    const btn = document.createElement("button");
-    btn.className = "emoji-btn";
-    btn.textContent = emoji;
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".emoji-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      selectedEmoji = emoji;
-    });
-    els.emojiGrid.appendChild(btn);
-  });
-};
-
-const buildTagList = () => {
-  els.tagList.innerHTML = "";
-  GESTURE_TAGS.forEach((tag) => {
-    const el = document.createElement("span");
-    el.className = "tag";
-    el.textContent = tag;
-    el.addEventListener("click", () => {
-      if (selectedTags.has(tag)) {
-        selectedTags.delete(tag);
-        el.classList.remove("active");
-      } else {
-        selectedTags.add(tag);
-        el.classList.add("active");
-      }
-    });
-    els.tagList.appendChild(el);
-  });
-};
-
-const renderLibraryList = () => {
-  if (!library) return;
-  const clips = library.getAll();
-  els.libraryList.innerHTML = "";
-
-  if (clips.length === 0) {
-    els.libraryList.innerHTML = '<div style="color: var(--muted); font-size: 12px;">No clips yet. Create one above.</div>';
+const renderClips = (): void => {
+  const clips = library?.getAll() ?? [];
+  if (!clips.length) {
+    const message = document.createElement("p");
+    message.className = "facial-panel__summary";
+    message.textContent = "No saved clips.";
+    els.clips.replaceChildren(message);
     return;
   }
-
-  clips.forEach((clip) => {
-    const item = document.createElement("div");
-    item.className = "library-item" + (clip.id === selectedClipId ? " active" : "");
-    item.innerHTML = `
-      <div class="library-item-name">${clip.name}</div>
-      <div class="library-item-tags">${clip.tags.join(", ") || "No tags"}</div>
-    `;
-    item.addEventListener("click", () => {
-      selectedClipId = clip.id;
-      loadClipToEditor(clip);
-      renderLibraryList();
+  els.clips.replaceChildren(...clips.map((clip) => {
+    const button = document.createElement("button");
+    button.className = "facial-command";
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(clip.id === selectedClip?.id));
+    const name = document.createElement("strong");
+    name.textContent = clip.name;
+    const subtitle = document.createElement("span");
+    subtitle.textContent = Array.isArray(clip.tags) ? clip.tags.join(", ") : "";
+    button.append(name, subtitle);
+    button.addEventListener("click", () => {
+      openClip(clip);
+      status(`Loaded: ${clip.name}`);
     });
-    els.libraryList.appendChild(item);
-  });
+    return button;
+  }));
 };
 
-const loadClipToEditor = (clip: GestureClip) => {
-  els.clipName.value = clip.name;
-  els.clipDescription.value = clip.description || "";
-  els.clipDuration.value = String(clip.duration_ms);
-  els.moodSelect.value = clip.mood || "";
-
-  // Gesture
-  selectedGesture = clip.gesture?.name || null;
-  document.querySelectorAll(".gesture-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.textContent === selectedGesture);
-  });
-
-  // Emoji
-  selectedEmoji = clip.emoji || null;
-  document.querySelectorAll(".emoji-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.textContent === selectedEmoji);
-  });
-
-  // Tags
-  selectedTags = new Set(clip.tags);
-  document.querySelectorAll(".tag").forEach((tag) => {
-    tag.classList.toggle("active", selectedTags.has(tag.textContent || ""));
-  });
-
-  updateStatus(`Loaded: ${clip.name}`);
+const openClip = (clip?: GestureClip): void => {
+  selectedClip = clip;
+  els.name.value = clip?.name ?? "";
+  els.description.value = clip?.description ?? "";
+  els.duration.value = String(clip?.duration_ms ?? 2000);
+  setSavedValue(els.mood, clip?.mood ?? "", "Saved mood");
+  setSavedValue(els.gesture, clip?.gesture?.name ?? "", "Saved gesture");
+  setSavedValue(els.expression, clip?.emoji ?? "", "Saved expression");
+  tags = new Set(Array.isArray(clip?.tags) ? clip.tags : []);
+  renderTags();
+  renderClips();
 };
 
-const getCurrentClipData = (): Omit<GestureClip, "id" | "created_at"> => {
-  const duration = parseInt(els.clipDuration.value, 10) || 2000;
-  const mood = els.moodSelect.value || undefined;
-
+const editValues = (): Omit<GestureClip, "id" | "created_at"> | undefined => {
+  const duration = els.duration.valueAsNumber;
+  if (!Number.isSafeInteger(duration) || duration <= 0) {
+    status("Enter a positive duration in milliseconds.", true);
+    return;
+  }
+  const gesture = els.gesture.value;
+  const existingGesture = selectedClip?.gesture?.name === gesture ? selectedClip.gesture : undefined;
+  const gestureDuration = duration === selectedClip?.duration_ms ? existingGesture?.duration ?? duration / 1000 : duration / 1000;
   return {
-    name: els.clipName.value || "Untitled Clip",
-    description: els.clipDescription.value || undefined,
-    duration_ms: duration,
-    tags: Array.from(selectedTags),
-    gesture: selectedGesture ? {
-      name: selectedGesture,
-      duration: duration / 1000
-    } : undefined,
-    emoji: selectedEmoji || undefined,
-    mood: mood as GestureClip["mood"]
+    name: els.name.value.trim(), description: els.description.value.trim() || undefined,
+    duration_ms: duration, tags: [...tags],
+    gesture: gesture ? { ...existingGesture, name: gesture, duration: gestureDuration } : undefined,
+    emoji: els.expression.value || undefined, mood: (els.mood.value || undefined) as GestureClip["mood"],
   };
 };
 
-const previewClip = async () => {
-  if (!head) return;
-  const clip = getCurrentClipData();
-
-  updateStatus("Previewing...");
-
-  if (clip.mood) {
-    head.setMood(clip.mood);
-  }
-
-  if (clip.emoji) {
-    head.speakEmoji(clip.emoji);
-  }
-
-  if (clip.gesture) {
-    head.playGesture(clip.gesture.name, clip.gesture.duration || 2.5);
-  }
-
-  setTimeout(() => {
-    updateStatus("Preview complete");
-    // Reset eye contact after gesture
-    if (head) {
-      head.makeEyeContact(Infinity);
-    }
-  }, clip.duration_ms);
-};
-
-const saveClip = () => {
+const saveClip = (): void => {
   if (!library) return;
-  const data = getCurrentClipData();
-
-  if (!data.name || data.name === "Untitled Clip") {
-    updateStatus("Please enter a clip name");
-    return;
-  }
-
-  if (selectedClipId) {
-    // Update existing
-    library.update(selectedClipId, data);
-    updateStatus(`Updated: ${data.name}`);
-  } else {
-    // Create new
-    const clip = library.add(data);
-    selectedClipId = clip.id;
-    updateStatus(`Saved: ${data.name}`);
-  }
-
+  const values = editValues();
+  if (!values) return;
+  if (!values.name) { status("Enter a clip name.", true); return; }
+  selectedClip = selectedClip ? library.update(selectedClip.id, values) : library.add(values);
   library.save();
-  renderLibraryList();
+  renderClips();
+  status(`Saved: ${values.name}`);
 };
 
-const exportLibrary = () => {
-  if (!library) return;
-  const json = library.export();
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "gesture-library.json";
-  a.click();
-  URL.revokeObjectURL(url);
-  updateStatus("Library exported");
+const updatePlaybackControls = (): void => {
+  els.framing.disabled = !performer || loadingMotion;
+  els.preview.disabled = !performer || loadingMotion;
+  els.play.disabled = !performer || loadingMotion || !els.animation.value;
+  els.stop.disabled = loadingMotion || !head?.mixer;
 };
 
-const importLibrary = async (file: File) => {
-  if (!library) return;
-  const text = await file.text();
-  if (library.import(text)) {
-    library.save();
-    renderLibraryList();
-    updateStatus("Library imported");
-  } else {
-    updateStatus("Invalid library file");
+const setFraming = (view: "head" | "full"): void => {
+  els.framing.value = view;
+  for (const [mesh, visible] of avatarMeshes) {
+    mesh.visible = visible && (view === "full" || /head|eye|cornea|teeth|tongue|hair|glasses|hat|earring|necklace|wolf3d_avatar/i.test(mesh.name));
+  }
+  head?.setView(view, { cameraDistance: view === "head" ? 0.85 : 0.25 });
+};
+
+const availableMotions = (): Motion[] => (catalog?.animations ?? []).filter((motion) =>
+  (motion.rig === "rpm" || motion.rig === "mixamo")
+  && (motion.body === "any" || motion.body === (performer?.body ?? "F"))
+  && /^\/performance-assets\/(?:rpm|animations)\/.+\.fbx$/i.test(motion.url),
+);
+
+const renderMotions = (): void => {
+  const motions = performer ? availableMotions() : [];
+  setOptions(els.animation, [["", "Choose an animation"], ...motions.map((motion) =>
+    [motion.id, `${motion.label} / ${motion.rig === "rpm" ? "RPM" : "Mixamo"}`] as const,
+  )]);
+  els.animation.disabled = motions.length === 0;
+  els.animationStatus.textContent = !catalog?.animations.length
+    ? "Local motion catalog unavailable or empty."
+    : !motions.length ? "No compatible motions for this avatar." : `${motions.length} compatible local animations`;
+  updatePlaybackControls();
+};
+
+const resetPose = (): void => {
+  window.clearTimeout(playbackTimer);
+  head?.stopAnimation();
+  head?.stopGesture();
+  head?.setMood("static");
+  head?.makeEyeContact(Infinity);
+  updatePlaybackControls();
+};
+
+const playAnimation = async (): Promise<void> => {
+  const motion = availableMotions().find((entry) => entry.id === els.animation.value);
+  if (!motion || !head || !performer || loadingMotion) return;
+  resetPose();
+  loadingMotion = true;
+  els.avatar.disabled = true;
+  updatePlaybackControls();
+  setFraming("full");
+  status(`Loading animation: ${motion.label}`);
+  try {
+    await head.playAnimation(motion.url, null, (motion.durationMs || 3500) / 1000, 0, 0.01);
+    if (!head.mixer) throw new Error("The file contains no playable animation.");
+    status(`Playing: ${motion.label}`);
+    head.mixer.addEventListener("finished", () => {
+      updatePlaybackControls();
+      status(`Completed: ${motion.label}`);
+    });
+  } catch (error) {
+    status(`Could not play ${motion.label}. ${error instanceof Error ? error.message : String(error)}`, true);
+  } finally {
+    loadingMotion = false;
+    els.avatar.disabled = false;
+    updatePlaybackControls();
   }
 };
 
-const buildAnimationGrid = () => {
-  if (!danceLibrary) return;
-  els.animationGrid.innerHTML = "";
-
-  // Get all animation types
-  const allAnims: AnimationClip[] = [
-    ...danceLibrary.getAllAnimations(),
-    ...danceLibrary.getExpressions(),
-    ...danceLibrary.getIdleAnimations(),
-    ...danceLibrary.getLocomotion()
-  ];
-
-  if (allAnims.length === 0) {
-    els.animationGrid.innerHTML = '<div style="color: var(--muted); font-size: 12px;">No animations in library.</div>';
-    return;
+const previewClip = async (): Promise<void> => {
+  if (!head || !performer || loadingMotion) return;
+  const clip = editValues();
+  if (!clip) return;
+  resetPose();
+  status("Previewing clip");
+  try {
+    if (clip.mood) head.setMood(clip.mood);
+    if (clip.emoji) await head.speakEmoji(clip.emoji);
+    if (clip.gesture) head.playGesture(clip.gesture.name, clip.gesture.duration, clip.gesture.mirror);
+    playbackTimer = window.setTimeout(() => { resetPose(); status("Preview complete"); }, clip.duration_ms);
+  } catch (error) {
+    resetPose();
+    status(`Could not preview clip. ${error instanceof Error ? error.message : String(error)}`, true);
   }
-
-  allAnims.forEach((anim) => {
-    const btn = document.createElement("button");
-    btn.className = "gesture-btn";
-    btn.style.fontSize = "10px";
-    btn.style.padding = "8px 4px";
-    btn.textContent = anim.name;
-    btn.title = anim.description || anim.url;
-
-    btn.addEventListener("click", () => {
-      if (!head) return;
-      updateStatus(`Playing: ${anim.name}`);
-
-      // Need to start animation loop for playback
-      head.start();
-
-      head.playAnimation(
-        anim.url,
-        null,  // onprogress
-        anim.duration_ms / 1000,
-        0,     // ndx
-        0.01   // scale
-      );
-
-      // Return to static after animation
-      setTimeout(() => {
-        if (head) {
-          const headAny = head as unknown as { setMood: (mood: string) => void };
-          headAny.setMood("static");
-          head.makeEyeContact(Infinity);
-        }
-        updateStatus("Ready");
-      }, anim.duration_ms);
-    });
-
-    els.animationGrid.appendChild(btn);
-  });
-
-  // Stop animation button
-  els.stopAnimBtn.addEventListener("click", () => {
-    if (head) {
-      head.stopAnimation();
-      const headAny = head as unknown as { setMood: (mood: string) => void };
-      headAny.setMood("static");
-      head.makeEyeContact(Infinity);
-      updateStatus("Animation stopped");
-    }
-  });
 };
 
-const buildMorphGrid = () => {
-  els.morphGrid.innerHTML = "";
-
-  ARKIT_BLENDSHAPES.forEach((shape) => {
-    morphValues[shape] = 0;
-
-    const row = document.createElement("div");
-    row.className = "slider-row";
-
-    const label = document.createElement("label");
-    label.textContent = shape;
-    label.style.fontSize = "10px";
-    label.style.flex = "0 0 120px";
-
-    const input = document.createElement("input");
-    input.type = "range";
-    input.min = "0";
-    input.max = "1";
-    input.step = "0.01";
-    input.value = "0";
-    input.id = `morph_${shape}`;
-
-    const val = document.createElement("span");
-    val.className = "val";
-    val.textContent = "0";
-
-    input.addEventListener("input", () => {
-      const value = parseFloat(input.value);
-      morphValues[shape] = value;
-      val.textContent = value.toFixed(2);
-      if (head) {
-        head.setValue(shape, value);
-      }
+const buildMorphs = (): void => {
+  for (const shape of ARKIT_BLENDSHAPES) {
+    const row = document.createElement("label");
+    row.className = "facial-field";
+    const label = document.createElement("span");
+    const name = document.createElement("b");
+    name.textContent = shape;
+    const value = document.createElement("output");
+    value.value = "0.00";
+    value.setAttribute("aria-hidden", "true");
+    label.append(name, value);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "1";
+    slider.step = "0.01";
+    slider.value = "0";
+    slider.setAttribute("aria-label", shape);
+    slider.addEventListener("input", () => {
+      value.value = slider.valueAsNumber.toFixed(2);
+      if (performer) head?.setValue(shape, slider.valueAsNumber);
     });
-
-    row.appendChild(label);
-    row.appendChild(input);
-    row.appendChild(val);
-    els.morphGrid.appendChild(row);
-  });
-
-  // Reset button
-  els.resetMorphsBtn.addEventListener("click", () => {
-    ARKIT_BLENDSHAPES.forEach((shape) => {
-      morphValues[shape] = 0;
-      const input = document.getElementById(`morph_${shape}`) as HTMLInputElement;
-      if (input) {
-        input.value = "0";
-        const val = input.nextElementSibling as HTMLElement;
-        if (val) val.textContent = "0";
-      }
-      if (head) {
-        head.setValue(shape, 0);
-      }
-    });
-    updateStatus("Morphs reset");
-  });
-};
-
-const init = async () => {
-  updateStatus("Initializing...");
-
-  // Create head
-  await createHead();
-
-  // Load avatar list
-  const { avatars, baseUrl } = await loadAvatarList(els.avatarSelect);
-  avatarManifest = avatars;
-  avatarBaseUrl = baseUrl;
-
-  // Load initial avatar
-  if (avatars.length > 0) {
-    await loadAvatar(avatars[0].file);
+    row.append(label, slider);
+    els.morphs.appendChild(row);
+    morphControls.set(shape, { slider, value });
   }
-
-  // Avatar change
-  els.avatarSelect.addEventListener("change", () => {
-    loadAvatar(els.avatarSelect.value);
-  });
-
-  // Build UI
-  buildGestureGrid();
-  buildEmojiGrid();
-  buildTagList();
-  buildMorphGrid();
-
-  // Load libraries
-  library = await initGestureLibrary();
-  danceLibrary = await initDanceLibrary();
-  renderLibraryList();
-  buildAnimationGrid();
-
-  // Buttons
-  els.previewBtn.addEventListener("click", previewClip);
-  els.saveBtn.addEventListener("click", saveClip);
-  els.exportBtn.addEventListener("click", exportLibrary);
-  els.importBtn.addEventListener("click", () => els.importFile.click());
-  els.importFile.addEventListener("change", () => {
-    const file = els.importFile.files?.[0];
-    if (file) importLibrary(file);
-  });
-
-  updateStatus("Ready");
 };
 
-init().catch((err) => {
-  console.error("Init error:", err);
-  updateStatus("Error: " + err.message);
+const loadAvatar = async (entry: AvatarManifestEntry): Promise<void> => {
+  if (!head) return;
+  if (performer) resetPose();
+  performer = undefined;
+  els.avatar.disabled = true;
+  updatePlaybackControls();
+  const label = getAvatarLabel(entry);
+  status(`Loading ${label}...`);
+  try {
+    await head.showAvatar({ url: resolveAvatarUrl(entry.file, avatarBaseUrl), body: entry.body ?? "F", avatarMood: "neutral" });
+    avatarMeshes.clear();
+    (head.armature as Object3D).traverse((object) => {
+      const mesh = object as Mesh;
+      if (mesh.isMesh) avatarMeshes.set(mesh, mesh.visible);
+    });
+    head.animMoods.static = { baseline: {}, speech: { deltaRate: 0, deltaPitch: 0, deltaVolume: 0 }, anims: [] };
+    head.start();
+    performer = entry;
+    resetPose();
+    upgradeTalkingHeadScene(head, { showPlinth: true });
+    setFraming(els.framing.value === "full" ? "full" : "head");
+    for (const [shape, { slider }] of morphControls) head.setValue(shape, slider.valueAsNumber);
+    status("Ready");
+  } catch (error) {
+    status(`Could not load ${label}. ${error instanceof Error ? error.message : String(error)}`, true);
+  } finally {
+    els.avatar.disabled = false;
+    renderMotions();
+  }
+};
+
+const init = async (): Promise<void> => {
+  setOptions(els.gesture, [["", "None"], ...BUILTIN_GESTURES.map((key) => [key, GESTURE_LABELS[key]] as const)]);
+  setOptions(els.expression, [["", "None"], ...EXPRESSIONS]);
+  buildMorphs();
+  const libraryTask = initGestureLibrary().then((value) => {
+    library = value;
+    openClip();
+    els.save.disabled = els.newClip.disabled = els.export.disabled = els.import.disabled = false;
+  });
+  const catalogTask = loadPerformanceCatalog().then((value) => { catalog = value; renderMotions(); });
+  await Promise.all([libraryTask, catalogTask]);
+  const local = await loadAvatarList(els.avatar);
+  avatars = local.avatars.filter((entry) => entry.talkinghead_compatible !== false);
+  avatarBaseUrl = local.baseUrl;
+  if (!avatars.length) throw new Error("No TalkingHead-compatible avatars are available.");
+  setOptions(els.avatar, avatars.map((entry) => [entry.file, getAvatarLabel(entry)]));
+  head = new TalkingHead(els.stage, {
+    ttsEndpoint: "N/A", lipsyncLang: "", cameraView: "head", cameraDistance: 0.25, cameraX: 0,
+    cameraY: 0.08, cameraRotateEnable: true, cameraPanEnable: true, lightAmbientIntensity: 0.5,
+    lightDirectIntensity: 0.6, lightSpotIntensity: 12,
+  });
+  await loadAvatar(avatars[0]);
+};
+
+els.avatar.addEventListener("change", () => {
+  const entry = avatars.find((item) => item.file === els.avatar.value);
+  if (entry) void loadAvatar(entry);
 });
+els.framing.addEventListener("change", () => setFraming(els.framing.value === "full" ? "full" : "head"));
+els.animation.addEventListener("change", updatePlaybackControls);
+els.preview.addEventListener("click", () => void previewClip());
+els.play.addEventListener("click", () => void playAnimation());
+els.stop.addEventListener("click", () => { resetPose(); status("Animation stopped"); });
+els.save.addEventListener("click", saveClip);
+els.newClip.addEventListener("click", () => { openClip(); status("New clip"); });
+els.resetMorphs.addEventListener("click", () => {
+  for (const { slider } of morphControls.values()) {
+    slider.value = "0";
+    slider.dispatchEvent(new Event("input"));
+  }
+  status("Morphs reset");
+});
+els.export.addEventListener("click", () => {
+  if (!library) return;
+  const url = URL.createObjectURL(new Blob([library.export()], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "gesture-library.json";
+  link.click();
+  URL.revokeObjectURL(url);
+});
+els.import.addEventListener("click", () => els.importFile.click());
+els.importFile.addEventListener("change", async () => {
+  const file = els.importFile.files?.[0];
+  if (!file || !library) return;
+  try {
+    if (!library.import(await file.text())) throw new Error("Invalid gesture library.");
+    library.save();
+    openClip();
+    status("Library imported");
+  } catch (error) {
+    status(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    els.importFile.value = "";
+  }
+});
+
+void init().catch((error) => status(error instanceof Error ? error.message : String(error), true));
