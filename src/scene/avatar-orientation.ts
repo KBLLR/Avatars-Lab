@@ -15,6 +15,8 @@ const LIBRARY_HEAD_NAMES = [
   ["trunks", "Trunks"],
   ["mystery-girl", "Mystery Girl"],
   ["mystery-girl-2", "Mystery Girl 2"],
+  ["elias", "Elias"],
+  ["ziwe", "Ziwe"],
 ] as const;
 
 /**
