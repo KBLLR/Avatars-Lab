@@ -39,6 +39,27 @@ for (const model of [qwen, mistral]) {
     assert.equal(await requestResidentReply(options), "Chroma.");
     verify();
   });
+
+  test("accepts live finish_reason=stop resident reply with completed output item from " + model, async (t) => {
+    const liveShape = Response.json({
+      id: "resp_1",
+      object: "response",
+      model,
+      output: [{
+        id: "item_1",
+        type: "message",
+        status: "completed",
+        role: "assistant",
+        content: [{ type: "output_text", text: "  Chroma.  " }],
+      }],
+      finish_reason: "stop",
+    }, {
+      headers: { "X-CoreX-Loaded-Model-Guard": "1", "X-CoreX-Loaded-Model-Only": model },
+    });
+    const verify = installGateway(t, liveShape);
+    assert.equal(await requestResidentReply(options), "Chroma.");
+    verify();
+  });
 }
 
 for (const [description, response, error] of [
@@ -47,6 +68,13 @@ for (const [description, response, error] of [
   ["unattested reply", Response.json({ status: "completed", model: qwen, output_text: "Chroma." }), /verify resident-model admission/],
   ["mismatched model", reply(mistral, { admitted: qwen }), /verified, complete reply/],
   ["incomplete reply", reply(qwen, { status: "incomplete" }), /verified, complete reply/],
+  ["truncated finish_reason without top-level status", Response.json({
+    id: "resp_2",
+    object: "response",
+    model: qwen,
+    output: [{ id: "item_2", type: "message", status: "completed", content: [{ type: "output_text", text: "Cut off" }] }],
+    finish_reason: "length",
+  }, { headers: { "X-CoreX-Loaded-Model-Guard": "1", "X-CoreX-Loaded-Model-Only": qwen } }), /verified, complete reply/],
 ]) {
   test("refuses " + description + " without falling back", async (t) => {
     const verify = installGateway(t, response);
