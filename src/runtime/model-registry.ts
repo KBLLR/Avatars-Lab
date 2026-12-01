@@ -1,5 +1,26 @@
 import type { RegistryModel } from "./types";
 
+export const readResidentTextModel = async (baseUrl?: string, signal?: AbortSignal): Promise<string | undefined> => {
+  if (!baseUrl) return;
+  const timeout = AbortSignal.timeout(4_000);
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/health`, {
+      cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (response.ok) {
+      const health = await response.json();
+      const llm = health?.services?.["mlx-llm"];
+      if (llm?.status === "healthy" && llm.model_loaded === true &&
+        typeof llm.current_model === "string" && llm.current_model.startsWith("text/")) {
+        return llm.current_model;
+      }
+    }
+  } catch {
+    signal?.throwIfAborted();
+  }
+};
+
 type GatewayModel = {
   id?: unknown;
   owned_by?: unknown;

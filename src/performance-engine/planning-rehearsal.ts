@@ -22,6 +22,7 @@ class DirectorVoiceQueue {
   private source: AudioBufferSourceNode | null = null;
   private queue: Promise<void> = Promise.resolve();
   private generation = 0;
+  private request: AbortController | null = null;
 
   constructor(private config: PlanningVoiceConfig, private callbacks: PlanningRehearsalCallbacks) {}
 
@@ -31,6 +32,7 @@ class DirectorVoiceQueue {
       this.callbacks.onVoiceState?.("Director voice is off or no local TTS model is available");
       return;
     }
+    this.request = new AbortController();
     this.context ||= new AudioContext();
     await this.context.resume();
     this.callbacks.onVoiceState?.(`Director briefings audible / ${this.config.model}`);
@@ -44,6 +46,7 @@ class DirectorVoiceQueue {
       this.callbacks.onVoiceState?.(`${stageLabel(stage)} speaking`);
       const response = await fetch(`${this.config.baseUrl}/v1/audio/speech`, {
         method: "POST",
+        signal: this.request?.signal ?? undefined,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: this.config.model,
@@ -67,7 +70,9 @@ class DirectorVoiceQueue {
       });
       if (this.source === source) this.source = null;
     }).catch((error) => {
-      this.callbacks.onVoiceState?.(error instanceof Error ? error.message : String(error));
+      if (generation === this.generation) {
+        this.callbacks.onVoiceState?.(error instanceof Error ? error.message : String(error));
+      }
     });
   }
 
@@ -77,6 +82,8 @@ class DirectorVoiceQueue {
 
   stop(): void {
     this.generation += 1;
+    this.request?.abort();
+    this.request = null;
     try { this.source?.stop(); } catch { /* already ended */ }
     this.source = null;
     this.queue = Promise.resolve();
@@ -84,8 +91,9 @@ class DirectorVoiceQueue {
 
   async dispose(): Promise<void> {
     this.stop();
-    await this.context?.close();
+    const context = this.context;
     this.context = null;
+    await context?.close();
   }
 }
 
@@ -109,6 +117,7 @@ export class DirectorPlanningRehearsal {
     project: PerformanceProject,
     catalog: PerformanceCatalog,
     capabilities: Map<string, ActorRuntimeCapabilities>,
+    signal: AbortSignal,
   ): Promise<void> {
     this.stopVisuals();
     this.actorIds = project.actors.map((actor) => actor.id);
@@ -116,6 +125,7 @@ export class DirectorPlanningRehearsal {
     this.shotIndex = 0;
     this.actorIndex = 0;
     await this.voice.start();
+    signal.throwIfAborted();
     const rehearsalClips = catalog.animations.filter((animation) => animation.loop &&
       (animation.category === "idle" || animation.category === "gesture"));
     for (const actor of project.actors) {
@@ -126,6 +136,7 @@ export class DirectorPlanningRehearsal {
       if (clip) void this.room.playAnimation(actor.id, clip.url, { loop: true, speed: 0.28 }).catch(() => undefined);
     }
     await this.room.setStageEffects({ shader: "aurora", particles: "dust", physics: "none", intensity: 0.24, palette: "frost" });
+    signal.throwIfAborted();
     this.nextShot();
     this.timer = window.setInterval(() => this.nextShot(), 4_200);
   }
@@ -141,9 +152,8 @@ export class DirectorPlanningRehearsal {
     this.voice.enqueue(stage, summary);
   }
 
-  async finish(project: PerformanceProject): Promise<void> {
+  async drain(): Promise<void> {
     await this.voice.drain();
-    this.stop(project);
   }
 
   private nextShot(): void {
@@ -167,8 +177,8 @@ export class DirectorPlanningRehearsal {
     if (project) this.room.setCameraPreset(project.actors.length > 1 ? "two-shot" : "portrait");
   }
 
-  async dispose(): Promise<void> {
-    this.stop();
+  async dispose(project?: PerformanceProject): Promise<void> {
+    this.stop(project);
     await this.voice.dispose();
   }
 }

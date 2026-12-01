@@ -19,6 +19,7 @@ import {
   Upload,
   UserPlus,
   Video,
+  X,
   ZoomIn,
   createIcons,
 } from "lucide";
@@ -57,9 +58,8 @@ import {
   type PerformanceTrackKind,
 } from "./performance-engine/types";
 import { getMlxConfig } from "./mlx-config";
-import { filterModels, loadModelRegistry, populateModelSelect } from "./runtime/model-registry";
+import { filterModels, loadModelRegistry, populateModelSelect, readResidentTextModel } from "./runtime/model-registry";
 import type { DirectorStage, DirectorStyle } from "./directors/types";
-import { directorModelFallback } from "./stage/constants";
 
 createIcons({
   icons: {
@@ -83,6 +83,7 @@ createIcons({
     Upload,
     UserPlus,
     Video,
+    X,
     ZoomIn,
   },
   attrs: { "stroke-width": 1.5 },
@@ -206,10 +207,10 @@ let noticeTimer = 0;
 let compileTimer = 0;
 let metricsTimer = 0;
 const actorCapabilities = new Map<string, ActorRuntimeCapabilities>();
-const mlxConfig = getMlxConfig();
+const mlxConfig = { ...getMlxConfig(), llmBaseUrl: "/api/llm", audioBaseUrl: "/api/audio" };
 const warehouse = new PerformanceWarehouseStore(mlxConfig.warehouseBaseUrl);
 const showDirector = new PerformanceShowDirector();
-let directorRunning = false;
+let directionRequest: AbortController | null = null;
 let analysisPromise: Promise<void> | null = null;
 let analysisGeneration = 0;
 let planningRehearsal: DirectorPlanningRehearsal | null = null;
@@ -931,41 +932,35 @@ const refreshWarehouseList = async (): Promise<void> => {
   }
 };
 
+const displayResidentDirector = (model: string | undefined): void => {
+  directorModel.replaceChildren(new Option(model ?? "Resident unavailable", model ?? ""));
+};
+
 const loadDirectorModels = async (): Promise<void> => {
-  const registry = await loadModelRegistry(mlxConfig.llmBaseUrl);
-  const chatModels = filterModels(registry, "chat");
-  const routed = chatModels.filter((model) => model.id.startsWith("text/"));
-  const generative = chatModels.filter((model) =>
-    /gpt|qwen|gemma|llama|mistral|deepseek/i.test(model.id) && !/embed|bert/i.test(model.id),
-  );
-  const discovered = routed.length ? routed : generative;
-  const requested = mlxConfig.directorModel || mlxConfig.llmModel ||
-    discovered.find((model) => model.isDefault && model.loaded)?.id ||
-    discovered.find((model) => model.loaded)?.id ||
-    discovered[0]?.id ||
-    directorModelFallback;
-  const models = discovered.some((model) => model.id === requested)
-    ? discovered
-    : [{ id: requested, capabilities: ["chat"], description: "Core-X Gateway director" }, ...discovered];
-  populateModelSelect(directorModel, models, requested);
+  const [registry, model] = await Promise.all([
+    loadModelRegistry(mlxConfig.llmBaseUrl),
+    readResidentTextModel(mlxConfig.llmBaseUrl),
+  ]);
+  if (tornDown) return;
   const voiceModels = filterModels(registry, "audio-generate");
   const requestedVoice = mlxConfig.ttsModel ||
-    voiceModels.find((model) => model.isDefault && model.loaded)?.id ||
-    voiceModels.find((model) => model.loaded)?.id ||
+    voiceModels.find((voice) => voice.isDefault && voice.loaded)?.id ||
+    voiceModels.find((voice) => voice.loaded)?.id ||
     voiceModels[0]?.id;
   populateModelSelect(directorVoiceModel, voiceModels, requestedVoice);
-  directorStatus.textContent = directorModel.value
-    ? `Performance Director ready / ${directorModel.value}${directorVoiceModel.value ? ` / voice ${directorVoiceModel.value}` : " / silent briefings"}`
-    : "Core-X Gateway has no director model";
+  if (directionRequest || directorState.dataset.state !== "idle") return;
+  displayResidentDirector(model);
+  directorStatus.textContent = model ? "Ready to plan with the resident model" : "No resident text model is available";
 };
 
 const setDirectorRunning = (running: boolean): void => {
-  directorRunning = running;
+  createShowButton.disabled = false;
   createShowButton.dataset.running = String(running);
   createShowButton.textContent = running ? "Cancel direction" : "Create show";
   directorBrief.disabled = running;
-  directorModel.disabled = running;
   directorStyle.disabled = running;
+  directorVoiceModel.disabled = running;
+  directorVoiceEnabled.disabled = running;
 };
 
 const selectedDirectorStages = (): DirectorStage[] => {
@@ -977,49 +972,70 @@ const selectedDirectorStages = (): DirectorStage[] => {
 };
 
 const createDirectedShow = async (): Promise<void> => {
-  if (directorRunning) {
+  if (directionRequest) {
+    directionRequest.abort();
     showDirector.cancel();
+    planningRehearsal?.stop(project);
+    createShowButton.disabled = true;
     directorStatus.textContent = "Cancelling director council";
     return;
   }
+  const brief = directorBrief.value.trim();
+  if (!brief || analysisPromise) {
+    directorStatus.textContent = !brief
+      ? "Write a show brief before creating a show."
+      : "Wait for score analysis to finish before creating a show.";
+    return;
+  }
+
+  const request = new AbortController();
+  directionRequest = request;
+  const baseline = JSON.stringify(project);
+  const draft = structuredClone(project);
+  const style = directorStyle.value as DirectorStyle;
+  const enabledDirectors = selectedDirectorStages();
   setDirectorRunning(true);
   directorState.dataset.state = "running";
   directorState.textContent = "Working";
-  directorStatus.textContent = "Performance Director is shaping the show";
+  directorStatus.textContent = "Checking the resident text model";
   result.planningState = "running";
-  resetPlanningOverlay();
-  directorPlanningOverlay.hidden = false;
-  await planningRehearsal?.dispose();
-  planningRehearsal = new DirectorPlanningRehearsal(room, {
-    baseUrl: mlxConfig.audioBaseUrl,
-    model: directorVoiceModel.value || undefined,
-    voice: mlxConfig.ttsVoice,
-    enabled: directorVoiceEnabled.checked,
-  }, {
-    onVoiceState: (message) => { planningVoiceState.textContent = message; },
-  });
   try {
-    await planningRehearsal.start(project, catalog, actorCapabilities);
-    if (project.audio && attachedAudioFile && !project.audio.analysis) {
-      setPlanningCard("performance", "running", "Listening to score and identifying singers");
-      await analyzeAttachedScore();
-    }
+    const model = await readResidentTextModel(mlxConfig.llmBaseUrl, request.signal);
+    request.signal.throwIfAborted();
+    displayResidentDirector(model);
+    if (!model) throw new Error("No resident text model is available. Check the shared Memory panel.");
+
+    controller.pause();
+    resetPlanningOverlay();
+    directorPlanningOverlay.hidden = false;
+    const rehearsal = new DirectorPlanningRehearsal(room, {
+      baseUrl: mlxConfig.audioBaseUrl,
+      model: directorVoiceModel.value || undefined,
+      voice: mlxConfig.ttsVoice,
+      enabled: directorVoiceEnabled.checked,
+    }, {
+      onVoiceState: (message) => { planningVoiceState.textContent = message; },
+    });
+    planningRehearsal = rehearsal;
+    const capabilities = new Map(actorCapabilities);
+    await rehearsal.start(draft, catalog, capabilities, request.signal);
+    request.signal.throwIfAborted();
     const directed = await showDirector.create({
-      project,
+      project: draft,
       catalog,
-      capabilities: actorCapabilities,
-      brief: directorBrief.value,
+      capabilities,
+      brief,
       baseUrl: mlxConfig.llmBaseUrl,
-      model: directorModel.value,
-      style: directorStyle.value as DirectorStyle,
-      enabledDirectors: selectedDirectorStages(),
-      musicAnalysis: project.audio?.analysis,
+      model,
+      style,
+      enabledDirectors,
+      musicAnalysis: draft.audio?.analysis,
     }, {
       onProgress: (stage, status, message) => {
         const name = stage === "postfx" ? "PostFX" : stage[0].toUpperCase() + stage.slice(1);
         directorState.textContent = name;
         directorStatus.textContent = message || `${name} Director / ${status}`;
-        planningRehearsal?.focus(stage);
+        rehearsal.focus(stage);
         const state = status === "complete" ? "complete" : status === "failed" ? "failed" : "running";
         setPlanningCard(stage, state, message || `${name} Director / ${status}`);
       },
@@ -1027,11 +1043,20 @@ const createDirectedShow = async (): Promise<void> => {
         const name = stage === "postfx" ? "PostFX" : stage[0].toUpperCase() + stage.slice(1);
         directorStatus.textContent = `${name}: ${thoughts}`;
         setPlanningCard(stage, "complete", thoughts);
-        planningRehearsal?.briefing(stage, thoughts);
+        rehearsal.briefing(stage, thoughts);
       },
     });
     planningVoiceState.textContent = "Finishing director briefings";
-    await planningRehearsal.finish(project);
+    await rehearsal.drain();
+    await rehearsal.dispose(project);
+    request.signal.throwIfAborted();
+    if (JSON.stringify(project) !== baseline) {
+      throw new Error("The project changed during planning. Create a show again to use the current edit.");
+    }
+    planningRehearsal = null;
+    createShowButton.disabled = true;
+    createShowButton.textContent = "Applying show";
+    directorStatus.textContent = "Applying show";
     await applyProject(directed.project, "Directed", { preserveAttachedAudio: true });
     markDirty();
     directorState.dataset.state = "complete";
@@ -1043,16 +1068,20 @@ const createDirectedShow = async (): Promise<void> => {
     if (directed.warnings.length) showNotice(directed.warnings.join(" "));
     refreshDirectorProvenance();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const cancelled = message.toLowerCase().includes("cancel");
+    const cancelled = request.signal.aborted;
+    const message = cancelled ? "Direction cancelled" : error instanceof Error ? error.message : String(error);
     directorState.dataset.state = cancelled ? "idle" : "failed";
     directorState.textContent = cancelled ? "Ready" : "Failed";
     result.planningState = cancelled ? "idle" : "failed";
     directorStatus.textContent = message;
     showNotice(message);
-    planningRehearsal?.stop(project);
-    await controller.seek(controller.timeMs);
+    if (planningRehearsal && !tornDown) {
+      await planningRehearsal.dispose(project);
+      await controller.seek(controller.timeMs);
+    }
   } finally {
+    planningRehearsal = null;
+    directionRequest = null;
     directorPlanningOverlay.hidden = true;
     setDirectorRunning(false);
   }
@@ -1069,8 +1098,33 @@ const bindEvents = (): void => {
     timeline.setScale(Number((event.currentTarget as HTMLInputElement).value));
     timeline.setTime(controller.timeMs);
   });
-  element<HTMLButtonElement>("inspectorToggle").addEventListener("click", () => {
-    element<HTMLElement>("performanceInspector").classList.toggle("is-open");
+  const inspector = element<HTMLElement>("performanceInspector");
+  const inspectorToggle = element<HTMLButtonElement>("inspectorToggle");
+  const narrow = matchMedia("(max-width: 940px)");
+  const setInspectorOpen = (open: boolean): void => {
+    inspector.classList.toggle("is-open", narrow.matches && open);
+    inspector.inert = narrow.matches && !open;
+    inspectorToggle.setAttribute("aria-expanded", String(!inspector.inert));
+  };
+  const closeInspector = (): void => {
+    setInspectorOpen(false);
+    inspectorToggle.focus();
+  };
+  setInspectorOpen(false);
+  narrow.addEventListener("change", () => {
+    const hadFocus = inspector.contains(document.activeElement);
+    setInspectorOpen(false);
+    if (narrow.matches && hadFocus) inspectorToggle.focus();
+  });
+  inspectorToggle.addEventListener("click", () => {
+    if (inspector.inert) {
+      setInspectorOpen(true);
+      element<HTMLButtonElement>("inspectorClose").focus();
+    } else closeInspector();
+  });
+  element<HTMLButtonElement>("inspectorClose").addEventListener("click", closeInspector);
+  inspector.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && narrow.matches && !event.defaultPrevented) closeInspector();
   });
   createShowButton.addEventListener("click", () => void createDirectedShow());
   analyzeScoreButton.addEventListener("click", () => void analyzeAttachedScore());
@@ -1552,11 +1606,13 @@ const teardown = (): void => {
   tornDown = true;
   result.ready = false;
   analysisGeneration += 1;
+  directionRequest?.abort();
   showDirector.cancel();
   window.clearInterval(metricsTimer);
   window.clearTimeout(compileTimer);
   controller?.dispose();
   void planningRehearsal?.dispose();
+  planningRehearsal = null;
   room?.dispose();
   audioElement?.pause();
   if (audioElement?.src.startsWith("blob:")) URL.revokeObjectURL(audioElement.src);

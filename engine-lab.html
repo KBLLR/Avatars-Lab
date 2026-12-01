@@ -1,17 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="kbllr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#d1d1d0" />
     <title>Performance Engine / Avatar Labs</title>
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
   </head>
-  <body>
-    <main id="performanceApp" aria-label="Avatar Labs Performance Engine">
+  <body data-corex-shell data-avatar-labs-case-frame="engine-lab">
+    <a class="lab-skip" href="#performanceApp">Skip to Performance Engine</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Performance Engine</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="performanceApp" tabindex="-1" aria-label="Avatar Labs Performance Engine">
       <section class="performance-workspace">
         <div class="performance-stage-column">
-          <section class="performance-stage-shell" aria-label="Performance room">
+          <section class="performance-stage-shell" data-theme="vectra" aria-label="Performance room">
             <div id="performanceViewport"></div>
             <div class="performance-stage-metrics" aria-live="polite">
               <span id="rendererBadge">Renderer / initializing</span>
@@ -46,10 +53,10 @@
                 <output id="planningVoiceState">Briefings ready</output>
               </header>
               <div class="director-planning-grid">
-                <article data-director-card="performance" data-state="pending"><span>01</span><div><strong>Performance</strong><p>Waiting for showrunner</p></div></article>
-                <article data-director-card="stage" data-state="pending"><span>02</span><div><strong>Stage</strong><p>Waiting for performance plan</p></div></article>
-                <article data-director-card="camera" data-state="pending"><span>03</span><div><strong>Camera</strong><p>Waiting for blocking</p></div></article>
-                <article data-director-card="postfx" data-state="pending"><span>04</span><div><strong>PostFX</strong><p>Waiting for visual language</p></div></article>
+                <article data-director-card="performance" data-state="pending"><div><strong>Performance</strong><p>Waiting for showrunner</p></div></article>
+                <article data-director-card="stage" data-state="pending"><div><strong>Stage</strong><p>Waiting for performance plan</p></div></article>
+                <article data-director-card="camera" data-state="pending"><div><strong>Camera</strong><p>Waiting for blocking</p></div></article>
+                <article data-director-card="postfx" data-state="pending"><div><strong>PostFX</strong><p>Waiting for visual language</p></div></article>
               </div>
             </section>
           </section>
@@ -67,7 +74,7 @@
             <output id="timecode">00:00:00</output>
             <input id="transportScrub" type="range" min="0" max="30000" value="0" step="100" aria-label="Performance time" />
             <span id="durationLabel">00:30:00</span>
-            <button id="inspectorToggle" class="icon-button inspector-toggle" type="button" title="Toggle inspector">
+            <button id="inspectorToggle" class="icon-button inspector-toggle" type="button" aria-controls="performanceInspector" aria-expanded="false" title="Toggle inspector">
               <i data-lucide="PanelRight" aria-hidden="true"></i><span class="sr-only">Toggle inspector</span>
             </button>
           </div>
@@ -95,6 +102,7 @@
               <input id="projectTitle" type="text" value="Untitled Performance" maxlength="120" />
             </label>
             <span id="projectState">Unsaved</span>
+            <button id="inspectorClose" class="inspector-toggle icon-button" type="button" aria-label="Close inspector"><i data-lucide="X" aria-hidden="true"></i></button>
           </header>
 
           <div class="performance-inspector-scroll">
@@ -125,12 +133,12 @@
               <div class="inspector-section">
                 <label><span>Show brief</span><textarea id="directorBrief" rows="4" maxlength="2400" placeholder="A precise performance brief..."></textarea></label>
                 <div class="field-grid two-columns">
-                  <label><span>Director model</span><select id="directorModel"><option value="">Loading models</option></select></label>
+                  <label><span>Resident director model</span><select id="directorModel" disabled><option value="">Checking residency</option></select></label>
                   <label><span>Style</span><select id="directorStyle"><option value="cinematic">Cinematic</option><option value="intimate">Intimate</option><option value="hype">Hype</option><option value="minimal">Minimal</option><option value="experimental">Experimental</option></select></label>
                 </div>
                 <div class="field-grid two-columns">
                   <label><span>Briefing voice</span><select id="directorVoiceModel"><option value="">Discovering local voices</option></select></label>
-                  <label class="checkbox-field"><span>Planning audio</span><span><input id="directorVoiceEnabled" type="checkbox" checked /> Hear briefings</span></label>
+                  <label class="checkbox-field"><span>Planning audio</span><span><input id="directorVoiceEnabled" type="checkbox" /> Hear briefings</span></label>
                 </div>
                 <fieldset class="director-specialists">
                   <legend>Director council</legend>
@@ -251,6 +259,7 @@
         </aside>
       </section>
     </main>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script type="module" src="/src/performance-engine.ts"></script>
   </body>

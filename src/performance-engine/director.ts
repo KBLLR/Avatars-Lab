@@ -447,6 +447,7 @@ export class PerformanceShowDirector {
       timeoutMs: 120_000,
       retries: 1,
       streaming: false,
+      residentOnly: true,
       enableChunking: false,
       parallelStageCamera: false,
     });
