@@ -84,6 +84,22 @@ test("Stage Director rehearses an instrumental in WebGL2 and releases controls a
   expect(errors).toEqual([]);
 });
 
+test("Stage Director explains an empty text worker without loading a model", async ({ page, baseURL }) => {
+  const { mutations } = await prepare(page, baseURL);
+  await page.route("**/api/llm/health", (route) => route.fulfill({ json: {
+    services: { "mlx-llm": { status: "healthy", model_loaded: false, current_model: null } },
+  } }));
+  await page.getByLabel("Transcript").fill("Rehearse the opening with this transcript.");
+  await page.getByRole("button", { name: "Analyze with resident model" }).click();
+  await expect(page.locator("#status")).toHaveText(
+    "Analysis unavailable. No text model is loaded. You can create a local rehearsal plan.",
+  );
+  await expect(page.locator("#llmRuntimeLoaded")).toHaveText("Not loaded");
+  expect(mutations).toEqual([]);
+  await page.getByRole("button", { name: "Create local rehearsal" }).click();
+  await expect(page.locator("#planSourceBadge")).toHaveText("Local rehearsal");
+});
+
 test("Stage Director verifies resident attestation and preserves its last approved plan after failure", async ({ page, baseURL }) => {
   const { mutations, errors } = await prepare(page, baseURL);
   const requests = [];

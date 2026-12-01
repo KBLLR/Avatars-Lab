@@ -1,9 +1,9 @@
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import { initLipsync, speakWithLipsync } from "./modules/lipsync";
 import { effectsManager } from "./effects/manager";
-import { populateModelSelect, readResidentTextModel } from "./runtime/model-registry";
+import { populateModelSelect, readResidentTextStatus } from "./runtime/model-registry";
 import { getMlxConfig, setOverride, readOverrides } from "./mlx-config";
-import { createResidentAnalysisController } from "./stage/resident-analysis";
+import { createResidentAnalysisController, residentStatusLabel } from "./stage/resident-analysis";
 import { createAudioController } from "./stage/audio";
 import { bootstrapStage } from "./stage/bootstrap";
 import { initPerformanceLibrary } from "./data-pool/index";
@@ -400,17 +400,22 @@ const initModelSelectors = async () => {
 };
 
 const setRuntimeStatusText = (text: string) => setRuntimeStatusTextModule(els, text);
-const getResidentDirectorModel = async () => {
-  const model = await readResidentTextModel(config.llmBaseUrl);
-  els.directorModelSelect.replaceChildren(new Option(model ?? "Resident unavailable", model ?? ""));
-  setChip(els.llmChip, "LLM", model ?? "Resident unavailable");
-  return model;
+const getResidentDirectorStatus = async () => {
+  const residency = await readResidentTextStatus(config.llmBaseUrl);
+  const label = residency.state === "ready" ? residency.model : residentStatusLabel[residency.state];
+  els.directorModelSelect.replaceChildren(new Option(label, residency.state === "ready" ? residency.model : ""));
+  setChip(els.llmChip, "LLM", label);
+  const loaded = residency.state === "ready";
+  updateRuntimePanel(els, loaded || residency.state === "empty"
+    ? { status: "healthy", loaded, model_id: loaded ? residency.model : undefined, model_type: "MLX text" }
+    : null);
+  if (!loaded) setRuntimeStatusText(label + ".");
+  return residency;
 };
 const refreshRuntimePanel = async () => {
   els.llmRuntimeRefresh.disabled = true;
   try {
-    const model = await getResidentDirectorModel();
-    updateRuntimePanel(els, model ? { status: "healthy", loaded: true, model_id: model, model_type: "MLX text" } : null);
+    await getResidentDirectorStatus();
   } finally {
     els.llmRuntimeRefresh.disabled = false;
   }
@@ -840,7 +845,7 @@ const init = async () => {
   analysisController = createResidentAnalysisController({
     els,
     llmBaseUrl: config.llmBaseUrl,
-    getResidentModel: getResidentDirectorModel,
+    getResidentStatus: getResidentDirectorStatus,
     getState: () => state,
     updateState,
     applyPlanApproved,

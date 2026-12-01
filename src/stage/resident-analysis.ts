@@ -2,6 +2,7 @@ import { createOrchestrator, type DirectorOrchestrator } from "../pipeline/orche
 import type { DirectorStage, PlanSection, WordTiming } from "../directors/types";
 import type { StageState } from "./types";
 import type { StageElements } from "./elements";
+import type { ResidentTextStatus } from "../runtime/model-registry";
 import { buildSectionsFromTimings, encodeWords } from "../performance/index";
 import {
   updateStatus, setAnalysisOverlay, resetAnalysisThoughts, updateProgressBar,
@@ -11,7 +12,7 @@ import {
 interface ResidentAnalysisDeps {
   els: StageElements;
   llmBaseUrl?: string;
-  getResidentModel: () => Promise<string | undefined>;
+  getResidentStatus: () => Promise<ResidentTextStatus>;
   getState: () => StageState;
   updateState: (partial: Partial<StageState>) => void;
   applyPlanApproved: (approved: boolean) => void;
@@ -21,13 +22,19 @@ interface ResidentAnalysisDeps {
   buildWordTimings: (words: string[], durationMs: number) => WordTiming;
 }
 
+export const residentStatusLabel: Record<Exclude<ResidentTextStatus["state"], "ready">, string> = {
+  empty: "No text model is loaded",
+  unavailable: "Core-X Gateway or text worker is unavailable",
+  unverified: "Gateway could not verify the resident text model",
+};
+
 const directorNames: Record<DirectorStage, string> = {
   performance: "Performance Director", stage: "Stage Director", camera: "Camera Director", postfx: "PostFX Director",
 };
 const progressByStage: Record<DirectorStage, number> = { performance: 25, stage: 50, camera: 75, postfx: 100 };
 
 export const createResidentAnalysisController = ({
-  els, llmBaseUrl, getResidentModel, getState, updateState, applyPlanApproved,
+  els, llmBaseUrl, getResidentStatus, getState, updateState, applyPlanApproved,
   renderPlan, enqueueAnalysisVoice, stopAnalysisVoice, buildWordTimings,
 }: ResidentAnalysisDeps) => {
   let orchestrator: DirectorOrchestrator | undefined;
@@ -72,9 +79,10 @@ export const createResidentAnalysisController = ({
     resetStageBadges(els);
 
     try {
-      const model = await getResidentModel();
+      const residency = await getResidentStatus();
       if (cancelled) return;
-      if (!model) throw new Error("Gateway could not identify a single resident text model.");
+      if (residency.state !== "ready") throw new Error(residentStatusLabel[residency.state] + ".");
+      const { model } = residency;
       const style = els.directorStyle.value || "cinematic";
       orchestrator = createOrchestrator({
         baseUrl: llmBaseUrl, model, residentOnly: true, style, seed,
