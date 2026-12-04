@@ -4,11 +4,14 @@ import {
   type AvatarId, type TalkingHeadInstance,
 } from "./avatar";
 import { COREX_GATEWAY_URL, corexClient } from "./runtime/corex-client";
+import { requestResidentReply } from "./runtime/openresponses-client";
 
 const SPEECH_MODEL = "tts/qwen";
 const stage = document.querySelector<HTMLElement>("#speech-stage")!;
 const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
 const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
+const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
+const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")!;
 const play = document.querySelector<HTMLButtonElement>("#play-dialogue")!;
 const stop = document.querySelector<HTMLButtonElement>("#stop-dialogue")!;
 const evidence = document.querySelector<HTMLOListElement>("#dialogue-evidence")!;
@@ -36,6 +39,8 @@ function updateControls() {
     member.voice.disabled = !gatewayReady || Boolean(active);
   }
   for (const input of inputs) input.disabled = Boolean(active);
+  topic.disabled = Boolean(active);
+  generate.disabled = !duo || building || Boolean(active);
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
   stop.disabled = !active || active.signal.aborted;
 }
@@ -101,6 +106,57 @@ function playBuffer(head: TalkingHeadInstance, audio: AudioBuffer, signal: Abort
     signal.addEventListener("abort", interrupt, { once: true });
     source.start();
   });
+}
+
+async function generateDialogue() {
+  if (!duo || building || active) return;
+  const run = new AbortController();
+  active = run;
+  updateControls();
+  setStatus("Generating dialogue");
+  try {
+    const reply = await requestResidentReply({
+      baseUrl: "/api/llm",
+      input: [{
+        role: "user",
+        content: JSON.stringify({
+          topic: topic.value.trim() || "Choose a short, natural exchange for these two characters.",
+          speakers: cast.map(({ label }) => label.textContent),
+        }),
+      }],
+      instructions: [
+        "Write a natural conversation for the given topic and two speakers, in the topic's language.",
+        "Return a JSON array with exactly four strings in speaker order A, B, A, B.",
+        "Use one short spoken sentence per string. Omit speaker names, stage directions, and commentary.",
+      ].join(" "),
+      maxOutputTokens: 512,
+      signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
+    });
+    run.signal.throwIfAborted();
+
+    let lines: unknown;
+    try {
+      const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(reply);
+      lines = JSON.parse(fenced?.[1] ?? reply);
+    } catch {
+      throw new Error("The model did not return a valid four-line dialogue.");
+    }
+    if (!Array.isArray(lines) || lines.length !== inputs.length || !lines.every((line, index) =>
+      typeof line === "string" && line.trim().length > 0 && line.trim().length <= inputs[index].maxLength &&
+      !/[\r\n]/.test(line.trim())
+    )) {
+      throw new Error("The model did not return a valid four-line dialogue.");
+    }
+    inputs.forEach((input, index) => {
+      input.value = lines[index].trim();
+    });
+    setStatus("Dialogue ready to edit or play");
+  } catch (error) {
+    setStatus(run.signal.aborted ? "Dialogue generation stopped" : error instanceof Error ? error.message : String(error), !run.signal.aborted);
+  } finally {
+    active = null;
+    updateControls();
+  }
 }
 
 async function runDialogue() {
@@ -178,6 +234,7 @@ async function loadGateway() {
   }
 }
 
+generate.addEventListener("click", () => void generateDialogue());
 play.addEventListener("click", () => void runDialogue());
 stop.addEventListener("click", () => {
   active?.abort();

@@ -58,3 +58,74 @@ test("Speech Stage plays alternate voices and cancels the remaining turns", asyn
   expect(requests).toHaveLength(3);
   expect(errors).toEqual([]);
 });
+
+test("Speech Stage drafts editable turns through the resident model and preserves them on refusal", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const draft = [
+    "The rain is coming in fast.",
+    "Let's set the lights inside.",
+    "I'll move the first stand.",
+    "I'll clear a path for you.",
+  ];
+  const requests = [];
+  let reply = "valid";
+  await page.route("http://127.0.0.1:8090/**", (route) => {
+    const endpoint = new URL(route.request().url()).pathname;
+    if (endpoint === "/health") {
+      return route.fulfill({ headers, json: { services: { "mlx-audio": { status: "healthy" } } } });
+    }
+    if (endpoint === "/v1/audio/voices") {
+      return route.fulfill({ headers, json: { voices: [{ name: "lullabot" }, { name: "michael" }] } });
+    }
+    if (endpoint === "/v1/audio/speech") {
+      requests.push({ audio: route.request().postDataJSON() });
+      return route.fulfill({ headers, contentType: "audio/wav", body: wav });
+    }
+    return route.abort();
+  });
+  await page.route("**/api/llm/v1/responses**", (route) => {
+    const request = route.request();
+    requests.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
+    if (reply === "refused") return route.fulfill({ status: 409, json: {} });
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: {
+        model, status: "completed", output_text: JSON.stringify(reply === "valid" ? draft : ["Too short."]),
+      },
+    });
+  });
+
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.getByLabel("Dialogue topic (optional)").fill("Moving a film shoot indoors because of rain");
+  const generate = page.getByRole("button", { name: "Generate Dialogue" });
+  const lines = page.locator("[data-dialogue]");
+  await generate.click();
+  await expect(page.locator("#stage-status")).toHaveText("Dialogue ready to edit or play");
+  for (const [index, line] of draft.entries()) await expect(lines.nth(index)).toHaveValue(line);
+  expect(requests[0]).toMatchObject({
+    path: "/api/llm/v1/responses/resident",
+    body: { stream: false, input: [{ role: "user", content: expect.stringContaining("film shoot") }] },
+  });
+  expect(requests[0].body).not.toHaveProperty("model");
+  expect(requests).toHaveLength(1);
+  await page.getByRole("button", { name: "Play Dialogue" }).click();
+  await expect(page.locator("#stage-status")).toHaveText("Dialogue complete", { timeout: 15_000 });
+  expect(requests.filter(({ audio }) => audio).map(({ audio }) => [audio.input, audio.voice])).toEqual(
+    draft.map((line, index) => [line, index % 2 === 0 ? "lullabot" : "michael"]),
+  );
+
+  const edit = "The rain is coming in from the west.";
+  await lines.first().fill(edit);
+  reply = "invalid";
+  await generate.click();
+  await expect(page.locator("#stage-status")).toHaveText("The model did not return a valid four-line dialogue.");
+  await expect(lines.first()).toHaveValue(edit);
+  await expect(lines.last()).toHaveValue(draft[3]);
+
+  reply = "refused";
+  await generate.click();
+  await expect(page.locator("#stage-status")).toContainText("No resident model was admitted");
+  await expect(lines.first()).toHaveValue(edit);
+  expect(requests.flatMap(({ path }) => path ? [path] : [])).toEqual(Array(3).fill("/api/llm/v1/responses/resident"));
+});
