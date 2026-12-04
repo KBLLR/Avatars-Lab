@@ -52,9 +52,25 @@ test("Speech Stage plays alternate voices and cancels the remaining turns", asyn
 
   await page.getByRole("button", { name: "Play Dialogue" }).click();
   await expect(page.locator("#speaker-a")).toHaveAttribute("data-speaking", "");
+  const randomize = page.getByRole("button", { name: "Randomize Avatars" });
+  await expect(randomize).toBeDisabled();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.locator("#stage-status")).toHaveText("Dialogue stopped");
   await expect(page.locator("[data-speaking]")).toHaveCount(0);
+  expect(requests).toHaveLength(3);
+
+  const avatarA = page.getByLabel("Avatar A");
+  const avatarB = page.getByLabel("Avatar B");
+  const previous = [await avatarA.inputValue(), await avatarB.inputValue()];
+  await lines.first().fill("Keep this line when the cast changes.");
+  await randomize.click();
+  const next = [await avatarA.inputValue(), await avatarB.inputValue()];
+  expect(next[0]).not.toBe(next[1]);
+  expect(next).not.toEqual(previous);
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(lines.first()).toHaveValue("Keep this line when the cast changes.");
+  await expect(page.getByLabel("Voice A")).toHaveValue("lullabot");
+  await expect(page.getByLabel("Voice B")).toHaveValue("michael");
   expect(requests).toHaveLength(3);
   expect(errors).toEqual([]);
 });

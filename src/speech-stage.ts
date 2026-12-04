@@ -11,6 +11,7 @@ const stage = document.querySelector<HTMLElement>("#speech-stage")!;
 const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
 const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
 const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
+const randomizeCast = document.querySelector<HTMLButtonElement>("#randomize-cast")!;
 const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")!;
 const play = document.querySelector<HTMLButtonElement>("#play-dialogue")!;
 const stop = document.querySelector<HTMLButtonElement>("#stop-dialogue")!;
@@ -39,6 +40,8 @@ function updateControls() {
     member.voice.disabled = !gatewayReady || Boolean(active);
   }
   for (const input of inputs) input.disabled = Boolean(active);
+  randomizeCast.disabled = cast[0].avatar.disabled ||
+    !roster?.avatars.some(({ file }) => file !== roster.avatars[0].file);
   topic.disabled = Boolean(active);
   generate.disabled = !duo || building || Boolean(active);
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
@@ -234,6 +237,22 @@ async function loadGateway() {
   }
 }
 
+randomizeCast.addEventListener("click", () => {
+  if (randomizeCast.disabled) return;
+  const [first, second] = cast.map(({ avatar }) => avatar.value);
+  const files = [...new Set(roster.avatars.map(({ file }) => file))];
+  const newcomers = files.filter((file) => file !== first && file !== second);
+  if (!newcomers.length) {
+    // When only two avatars are available, swap their positions.
+    [cast[0].avatar.value, cast[1].avatar.value] = [second, first];
+  } else {
+    const nextFirst = newcomers[Math.floor(Math.random() * newcomers.length)];
+    const remaining = files.filter((file) => file !== nextFirst);
+    const nextSecond = remaining[Math.floor(Math.random() * remaining.length)];
+    [cast[0].avatar.value, cast[1].avatar.value] = [nextFirst, nextSecond];
+  }
+  void loadStage();
+});
 generate.addEventListener("click", () => void generateDialogue());
 play.addEventListener("click", () => void runDialogue());
 stop.addEventListener("click", () => {
