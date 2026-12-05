@@ -145,3 +145,91 @@ test("Speech Stage drafts editable turns through the resident model and preserve
   await expect(lines.first()).toHaveValue(edit);
   expect(requests.flatMap(({ path }) => path ? [path] : [])).toEqual(Array(3).fill("/api/llm/v1/responses/resident"));
 });
+
+test("Speech Stage keeps alternating replies and stops a pending resident turn", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const spoken = [];
+  const generated = [];
+  const clip = Buffer.from(wav.subarray(0, 44 + wav.readUInt32LE(28) / 4));
+  clip.writeUInt32LE(clip.length - 8, 4);
+  clip.writeUInt32LE(clip.length - 44, 40);
+  let releasePending;
+  const pending = new Promise((resolve) => { releasePending = resolve; });
+
+  await page.route("http://127.0.0.1:8090/**", (route) => {
+    const endpoint = new URL(route.request().url()).pathname;
+    if (endpoint === "/health") {
+      return route.fulfill({ headers, json: { services: { "mlx-audio": { status: "healthy" } } } });
+    }
+    if (endpoint === "/v1/audio/voices") {
+      return route.fulfill({ headers, json: { voices: [{ name: "lullabot" }, { name: "michael" }] } });
+    }
+    if (endpoint === "/v1/audio/speech") {
+      spoken.push(route.request().postDataJSON());
+      return route.fulfill({ headers, contentType: "audio/wav", body: clip });
+    }
+    return route.abort();
+  });
+  await page.route("**/api/llm/v1/responses**", async (route) => {
+    const request = route.request();
+    expect(new URL(request.url()).pathname).toBe("/api/llm/v1/responses/resident");
+    const body = request.postDataJSON();
+    expect(body).not.toHaveProperty("model");
+    expect(body.stream).toBe(false);
+    const turn = generated.length + 1;
+    const context = JSON.parse(body.input[0].content);
+    generated.push({ context, text: `Reply ${turn} about the rain.` });
+    if (turn === 11) {
+      await pending;
+      await route.abort().catch(() => {});
+      return;
+    }
+    await route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: generated[turn - 1].text },
+    });
+  });
+
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.getByLabel("Dialogue topic (optional)").fill("Moving a shoot indoors");
+  const script = page.locator("[data-dialogue]");
+  const original = await script.first().inputValue();
+  const names = [await page.locator("#speaker-a").textContent(), await page.locator("#speaker-b").textContent()];
+  const start = page.getByRole("button", { name: "Start Conversation" });
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  const transcript = page.getByRole("list", { name: "Completed turns" }).locator("li");
+  try {
+    await start.click();
+    await expect(start).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Generate Dialogue" })).toBeDisabled();
+    await expect.poll(() => generated.length, { timeout: 20_000 }).toBe(11);
+    await expect(transcript).toHaveCount(10);
+    await expect(transcript.last()).toContainText("Reply 10 about the rain.");
+
+    for (const [index, turn] of generated.entries()) {
+      expect(turn.context).toEqual({
+        topic: "Moving a shoot indoors",
+        speaker: names[index % 2],
+        listener: names[(index + 1) % 2],
+        history: generated.slice(Math.max(0, index - 8), index).map(({ context, text }) =>
+          ({ speaker: context.speaker, text })),
+      });
+    }
+    const canceled = page.waitForEvent("requestfailed", {
+      predicate: (request) => new URL(request.url()).pathname === "/api/llm/v1/responses/resident",
+    });
+    await stop.click();
+    await canceled;
+    await expect(page.locator("#stage-status")).toHaveText("Conversation stopped");
+    await expect(start).toBeEnabled();
+    await expect(stop).toBeDisabled();
+    await expect(script.first()).toHaveValue(original);
+    expect(spoken.map(({ model, voice, input }) => [model, voice, input])).toEqual(
+      generated.slice(0, 10).map(({ text }, index) => ["tts/qwen", index % 2 === 0 ? "lullabot" : "michael", text]),
+    );
+    expect(generated).toHaveLength(11);
+  } finally {
+    releasePending();
+  }
+});

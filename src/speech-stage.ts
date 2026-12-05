@@ -7,12 +7,17 @@ import { COREX_GATEWAY_URL, corexClient } from "./runtime/corex-client";
 import { requestResidentReply } from "./runtime/openresponses-client";
 
 const SPEECH_MODEL = "tts/qwen";
+const CONVERSATION_CONTEXT_TURNS = 8;
+const VISIBLE_TURNS = 30;
+const MAX_TURN_LENGTH = 240;
+const DEFAULT_DIALOGUE_TOPIC = "Choose a short, natural exchange for these two characters.";
 const stage = document.querySelector<HTMLElement>("#speech-stage")!;
 const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
 const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
 const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
 const randomizeCast = document.querySelector<HTMLButtonElement>("#randomize-cast")!;
 const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")!;
+const startConversation = document.querySelector<HTMLButtonElement>("#start-conversation")!;
 const play = document.querySelector<HTMLButtonElement>("#play-dialogue")!;
 const stop = document.querySelector<HTMLButtonElement>("#stop-dialogue")!;
 const evidence = document.querySelector<HTMLOListElement>("#dialogue-evidence")!;
@@ -45,6 +50,7 @@ function updateControls() {
   topic.disabled = Boolean(active);
   generate.disabled = !duo || building || Boolean(active);
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
+  startConversation.disabled = play.disabled;
   stop.disabled = !active || active.signal.aborted;
 }
 
@@ -123,7 +129,7 @@ async function generateDialogue() {
       input: [{
         role: "user",
         content: JSON.stringify({
-          topic: topic.value.trim() || "Choose a short, natural exchange for these two characters.",
+          topic: topic.value.trim() || DEFAULT_DIALOGUE_TOPIC,
           speakers: cast.map(({ label }) => label.textContent),
         }),
       }],
@@ -162,13 +168,84 @@ async function generateDialogue() {
   }
 }
 
-async function runDialogue() {
+type DialogueLine = { text: string; avatar: AvatarId; index: number };
+
+async function speakTurn(currentStage: DuoHeadManager, line: DialogueLine, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const member = cast.find(({ id }) => id === line.avatar)!;
+  const head = currentStage.getHead(member.id)!;
+  const voice = member.voice.value;
+  const name = member.label.textContent;
+  setStatus(`Turn ${line.index + 1} · Synthesizing ${name}`);
+  const started = performance.now();
+  const response = await fetch(`${COREX_GATEWAY_URL}/v1/audio/speech`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: SPEECH_MODEL, voice, input: line.text, response_format: "wav" }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+  });
+  if (!response.ok) throw new Error(`Turn ${line.index + 1} failed · Gateway HTTP ${response.status}`);
+  const audio = await head.audioCtx.decodeAudioData(await response.arrayBuffer());
+  signal.throwIfAborted();
+  const timeToAudio = (performance.now() - started) / 1000;
+  member.label.dataset.speaking = "";
+  setStatus(`Turn ${line.index + 1} · ${name} speaking`);
+  try {
+    await playBuffer(head, audio, signal);
+  } finally {
+    delete member.label.dataset.speaking;
+  }
+  signal.throwIfAborted();
+  const record = document.createElement("li");
+  record.textContent = `${line.index + 1}. ${name} · ${line.text} · ${voice} · ${audio.duration.toFixed(2)} s audio · ${timeToAudio.toFixed(2)} s to decode`;
+  evidence.append(record);
+  if (evidence.children.length > VISIBLE_TURNS) evidence.firstElementChild?.remove();
+}
+
+async function converse(currentStage: DuoHeadManager, signal: AbortSignal) {
+  const subject = topic.value.trim() || DEFAULT_DIALOGUE_TOPIC;
+  const history: { speaker: string; text: string }[] = [];
+  for (let index = 0; ; index++) {
+    signal.throwIfAborted();
+    const [speaker, listener] = index % 2 === 0 ? cast : [cast[1], cast[0]];
+    const speakerName = speaker.label.textContent ?? "";
+    setStatus(`Turn ${index + 1} · ${speakerName} preparing a reply`);
+    const reply = await requestResidentReply({
+      baseUrl: "/api/llm",
+      input: [{
+        role: "user",
+        content: JSON.stringify({
+          topic: subject,
+          speaker: speakerName,
+          listener: listener.label.textContent,
+          history,
+        }),
+      }],
+      instructions: [
+        "Speak as the given speaker in a natural dialogue about the topic, in the topic's language.",
+        "If the history is empty, open the conversation. Otherwise respond directly to the other speaker's last line and move the conversation forward.",
+        "Return one short spoken sentence in plain text, at most 18 words. Omit speaker names, stage directions, and commentary.",
+      ].join(" "),
+      maxOutputTokens: 512,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+    });
+    signal.throwIfAborted();
+    if (!reply || reply.length > MAX_TURN_LENGTH || /[\r\n]/.test(reply)) {
+      throw new Error(`Turn ${index + 1} did not return a valid spoken line.`);
+    }
+    await speakTurn(currentStage, { text: reply, avatar: speaker.id, index }, signal);
+    history.push({ speaker: speakerName, text: reply });
+    if (history.length > CONVERSATION_CONTEXT_TURNS) history.shift();
+  }
+}
+
+async function runDialogue(mode: "scripted" | "continuous") {
   const currentStage = duo;
   if (!currentStage || !gatewayReady || active) return;
   const lines = inputs.map((input, index) => ({
     text: input.value.trim(), avatar: input.dataset.dialogue as AvatarId, index,
   })).filter(({ text }) => text);
-  if (!lines.length) {
+  if (mode === "scripted" && !lines.length) {
     setStatus("Enter at least one line of dialogue.", true);
     return;
   }
@@ -178,37 +255,16 @@ async function runDialogue() {
   updateControls();
   try {
     await Promise.all(cast.map(({ id }) => currentStage.getHead(id)!.audioCtx.resume()));
-    for (const line of lines) {
-      run.signal.throwIfAborted();
-      const member = cast.find(({ id }) => id === line.avatar)!;
-      const head = currentStage.getHead(member.id)!;
-      const voice = member.voice.value;
-      const name = member.label.textContent;
-      setStatus(`Turn ${line.index + 1} · Synthesizing ${name}`);
-      const started = performance.now();
-      const response = await fetch(`${COREX_GATEWAY_URL}/v1/audio/speech`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: SPEECH_MODEL, voice, input: line.text, response_format: "wav" }),
-        signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
-      });
-      if (!response.ok) throw new Error(`Turn ${line.index + 1} failed · Gateway HTTP ${response.status}`);
-      const audio = await head.audioCtx.decodeAudioData(await response.arrayBuffer());
-      run.signal.throwIfAborted();
-      const timeToAudio = (performance.now() - started) / 1000;
-      member.label.dataset.speaking = "";
-      setStatus(`Turn ${line.index + 1} · ${name} speaking`);
-      await playBuffer(head, audio, run.signal);
-      delete member.label.dataset.speaking;
-      const record = document.createElement("li");
-      record.textContent = `${name} · ${voice} · ${audio.duration.toFixed(2)} s audio · ${timeToAudio.toFixed(2)} s to decode`;
-      evidence.append(record);
+    if (mode === "continuous") {
+      await converse(currentStage, run.signal);
+    } else {
+      for (const line of lines) await speakTurn(currentStage, line, run.signal);
+      setStatus("Dialogue complete");
     }
-    setStatus("Dialogue complete");
   } catch (error) {
-    setStatus(run.signal.aborted ? "Dialogue stopped" : error instanceof Error ? error.message : String(error), !run.signal.aborted);
+    const stopped = mode === "continuous" ? "Conversation stopped" : "Dialogue stopped";
+    setStatus(run.signal.aborted ? stopped : error instanceof Error ? error.message : String(error), !run.signal.aborted);
   } finally {
-    for (const member of cast) delete member.label.dataset.speaking;
     active = null;
     updateControls();
   }
@@ -254,7 +310,8 @@ randomizeCast.addEventListener("click", () => {
   void loadStage();
 });
 generate.addEventListener("click", () => void generateDialogue());
-play.addEventListener("click", () => void runDialogue());
+play.addEventListener("click", () => void runDialogue("scripted"));
+startConversation.addEventListener("click", () => void runDialogue("continuous"));
 stop.addEventListener("click", () => {
   active?.abort();
   updateControls();
