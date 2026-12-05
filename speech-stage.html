@@ -33,19 +33,24 @@
             <label class="facial-field"><span>Avatar B</span><select id="avatar-b" disabled></select></label>
             <label class="facial-field"><span>Voice B</span><select id="voice-b" disabled></select></label>
           </div>
+          <button id="randomize-cast" class="facial-command" type="button" disabled>Randomize Avatars</button>
+        </section>
+        <section class="facial-section">
+          <h2>Conversation</h2>
+          <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
+          <div class="speech-stage__fields">
+            <button id="start-conversation" class="facial-command" type="button" disabled>Start Conversation</button>
+            <button id="stop-dialogue" class="facial-command" type="button" disabled>Stop</button>
+          </div>
         </section>
         <section class="facial-section">
           <h2>Scripted Dialogue</h2>
-          <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
           <button id="generate-dialogue" class="facial-command" type="button" disabled>Generate Dialogue</button>
           <label class="facial-field"><span>Speaker A · Turn 1</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">The stage is ready.</textarea></label>
           <label class="facial-field"><span>Speaker B · Turn 2</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Start with the wide shot.</textarea></label>
           <label class="facial-field"><span>Speaker A · Turn 3</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">I'll give the cue.</textarea></label>
           <label class="facial-field"><span>Speaker B · Turn 4</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Ready when you are.</textarea></label>
-          <div class="speech-stage__fields">
-            <button id="play-dialogue" class="facial-command" type="button" disabled>Play Dialogue</button>
-            <button id="stop-dialogue" class="facial-command" type="button" disabled>Stop</button>
-          </div>
+          <button id="play-dialogue" class="facial-command" type="button" disabled>Play Dialogue</button>
         </section>
         <section class="facial-section">
           <h2>Run Evidence</h2>
