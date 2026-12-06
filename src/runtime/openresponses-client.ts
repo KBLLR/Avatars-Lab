@@ -57,6 +57,7 @@ async function fetchResidentPayload(
 
 export async function requestResidentReply(options: {
   baseUrl: string;
+  expectedModel?: string;
   input: readonly { role: "user" | "assistant"; content: string }[];
   instructions: string;
   maxOutputTokens: number;
@@ -66,7 +67,7 @@ export async function requestResidentReply(options: {
     input: options.input,
     instructions: options.instructions,
     max_output_tokens: options.maxOutputTokens,
-  }, options.signal);
+  }, options.signal, options.expectedModel);
   return extractOpenResponseText(payload).trim();
 }
 

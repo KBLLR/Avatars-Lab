@@ -10,6 +10,8 @@ import { requestResidentReply } from "./runtime/openresponses-client";
 import { readSpokenTurn, type SpokenTurn } from "./runtime/speech-stage-dialogue";
 
 const SPEECH_MODEL = "tts/qwen";
+const HERETIC_MODEL = "text/qwen3.5-4b-heretic-mlx-mxfp4";
+const HERETIC_BASE_URL = "/api/speech-stage/heretic";
 const CONVERSATION_CONTEXT_TURNS = 8;
 const MIN_TURNS_BEFORE_CLOSING_CUE = 4;
 const DEVELOPMENT_BEATS = [
@@ -25,6 +27,7 @@ const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
 const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
 const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
 const ending = document.querySelector<HTMLSelectElement>("#conversation-ending")!;
+const dialogueModel = document.querySelector<HTMLSelectElement>("#dialogue-model")!;
 const randomizeCast = document.querySelector<HTMLButtonElement>("#randomize-cast")!;
 const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")!;
 const startConversation = document.querySelector<HTMLButtonElement>("#start-conversation")!;
@@ -76,6 +79,7 @@ function updateControls() {
     !roster?.avatars.some(({ file }) => file !== roster.avatars[0].file);
   topic.disabled = Boolean(active);
   ending.disabled = Boolean(active);
+  dialogueModel.disabled = Boolean(active);
   playback.disabled = Boolean(active);
   generate.disabled = !duo || building || Boolean(active);
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
@@ -85,6 +89,27 @@ function updateControls() {
   wrapConversation.disabled = !canSteer;
   ideaInput.disabled = !canSteer;
   sendIdea.disabled = !canSteer || !ideaInput.value.trim() || Boolean(conversation?.idea);
+}
+
+function selectedDialogueModel() {
+  return dialogueModel.value === "heretic"
+    ? { baseUrl: HERETIC_BASE_URL, expectedModel: HERETIC_MODEL }
+    : { baseUrl: "/api/llm" };
+}
+
+async function loadHereticAvailability() {
+  const option = dialogueModel.options[1];
+  try {
+    const response = await fetch(`${HERETIC_BASE_URL}/health`, { signal: AbortSignal.timeout(3000) });
+    if (!response.ok) return;
+    const { services } = await response.json();
+    const lane = services?.["mlx-llm"];
+    if (lane?.status !== "healthy" || lane.model_loaded !== true || lane.current_model !== HERETIC_MODEL) return;
+    option.textContent = "Qwen 3.5 4B Heretic (isolated)";
+    option.disabled = false;
+  } catch {
+    // The local experiment is opt-in. The resident route remains available.
+  }
 }
 
 async function loadStage() {
@@ -142,7 +167,7 @@ async function generateDialogue() {
   setStatus("Generating dialogue");
   try {
     const reply = await requestResidentReply({
-      baseUrl: "/api/llm",
+      ...selectedDialogueModel(),
       input: [{
         role: "user",
         content: JSON.stringify({
@@ -295,6 +320,7 @@ async function converse(
   controls: ConversationControls,
 ) {
   const subject = topic.value.trim() || DEFAULT_DIALOGUE_TOPIC;
+  const target = selectedDialogueModel();
   const history: SpokenTurn[] = [];
   const characterRoles = roles.map(({ value }, index) => value.trim() || (
     index === 0 ? "Practical and curious. Give a specific observation or ask a focused question."
@@ -335,7 +361,7 @@ async function converse(
       !finalTurn && !controls.autoEnd ? "Keep the conversation open. Skip endings and goodbyes." : "",
     ].filter(Boolean).join(" ");
     const request = (revision?: string, recentHistory = history) => requestResidentReply({
-      baseUrl: "/api/llm",
+      ...target,
       input: [{ role: "user", content: JSON.stringify({ ...context, history: recentHistory }) }],
       instructions: revision ? `${instructions} Try a shorter, different line. ${revision}` : instructions,
       maxOutputTokens: 512,
@@ -490,6 +516,7 @@ stop.addEventListener("click", () => {
 for (const { avatar } of cast) avatar.addEventListener("change", () => void loadStage());
 
 void loadGateway();
+void loadHereticAvailability();
 void (async () => {
   try {
     roster = await loadAvatarList(cast[0].avatar);
