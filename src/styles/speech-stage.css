@@ -43,6 +43,25 @@
 
 .speech-stage__transport .facial-command--primary { grid-column: auto; }
 
+.speech-stage__actions,
+.speech-stage__steer {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.speech-stage__actions { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); }
+
+.speech-stage__steer {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.speech-stage__idea-status {
+  grid-column: 1 / -1;
+  color: var(--fg2);
+  font: 11px/1.4 var(--font-mono);
+}
+
 .speech-stage__details {
   overflow: auto;
   overscroll-behavior: contain;

@@ -29,10 +29,16 @@
         <section class="facial-section speech-stage__transport" aria-labelledby="conversation-title">
           <h2 id="conversation-title">Conversation</h2>
           <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
-          <div class="speech-stage__fields">
+          <div class="speech-stage__actions">
             <button id="start-conversation" class="facial-command facial-command--primary" type="button" disabled>Start Conversation</button>
+            <button id="wrap-conversation" class="facial-command" type="button" disabled>Wrap up</button>
             <button id="stop-dialogue" class="facial-command" type="button" disabled>Stop</button>
           </div>
+          <form id="steer-conversation" class="speech-stage__steer">
+            <label class="facial-field"><span>Idea for the next reply</span><input id="conversation-idea" type="text" maxlength="400" disabled /></label>
+            <button id="send-idea" class="facial-command" type="submit" disabled>Send idea</button>
+            <output id="idea-status" class="speech-stage__idea-status" role="status" hidden></output>
+          </form>
         </section>
         <div class="speech-stage__details" role="region" aria-label="Cast, script, and run evidence" tabindex="0">
           <section class="facial-section" aria-labelledby="cast-title">
@@ -42,11 +48,13 @@
                 <legend>Speaker A</legend>
                 <label class="facial-field"><span>Avatar A</span><select id="avatar-a" disabled></select></label>
                 <label class="facial-field"><span>Voice A</span><select id="voice-a" disabled></select></label>
+                <label class="facial-field"><span>Role A (optional)</span><input id="role-a" type="text" maxlength="180" /></label>
               </fieldset>
               <fieldset class="speech-stage__speaker-fields">
                 <legend>Speaker B</legend>
                 <label class="facial-field"><span>Avatar B</span><select id="avatar-b" disabled></select></label>
                 <label class="facial-field"><span>Voice B</span><select id="voice-b" disabled></select></label>
+                <label class="facial-field"><span>Role B (optional)</span><input id="role-b" type="text" maxlength="180" /></label>
               </fieldset>
             </div>
             <button id="randomize-cast" class="facial-command" type="button" disabled>Randomize Avatars</button>

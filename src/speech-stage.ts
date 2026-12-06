@@ -7,9 +7,16 @@ import { streamSpeech } from "./runtime/audio-stream";
 import { COREX_GATEWAY_URL, corexClient } from "./runtime/corex-client";
 import { playPcm } from "./runtime/pcm-playback";
 import { requestResidentReply } from "./runtime/openresponses-client";
+import { readSpokenTurn, type SpokenTurn } from "./runtime/speech-stage-dialogue";
 
 const SPEECH_MODEL = "tts/qwen";
 const CONVERSATION_CONTEXT_TURNS = 8;
+const MIN_TURNS_BEFORE_CLOSING_CUE = 4;
+const DEVELOPMENT_BEATS = [
+  "Offer an action that has not been proposed yet.",
+  "Raise a different issue under the same topic. Shift attention away from the last suggestion.",
+  "Show what the next step would look like for a person involved.",
+];
 const VISIBLE_TURNS = 30;
 const MAX_TURN_LENGTH = 240;
 const DEFAULT_DIALOGUE_TOPIC = "Choose a short, natural exchange for these two characters.";
@@ -20,8 +27,13 @@ const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
 const randomizeCast = document.querySelector<HTMLButtonElement>("#randomize-cast")!;
 const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")!;
 const startConversation = document.querySelector<HTMLButtonElement>("#start-conversation")!;
+const wrapConversation = document.querySelector<HTMLButtonElement>("#wrap-conversation")!;
 const play = document.querySelector<HTMLButtonElement>("#play-dialogue")!;
 const stop = document.querySelector<HTMLButtonElement>("#stop-dialogue")!;
+const steerConversation = document.querySelector<HTMLFormElement>("#steer-conversation")!;
+const ideaInput = document.querySelector<HTMLInputElement>("#conversation-idea")!;
+const ideaStatus = document.querySelector<HTMLOutputElement>("#idea-status")!;
+const sendIdea = document.querySelector<HTMLButtonElement>("#send-idea")!;
 const playback = document.querySelector<HTMLSelectElement>("#speech-playback")!;
 const runPlayback = document.querySelector<HTMLElement>("#run-playback")!;
 const turnGap = document.querySelector<HTMLElement>("#turn-gap")!;
@@ -33,6 +45,9 @@ const cast = [
   { id: "avatar_b" as const, avatar: document.querySelector<HTMLSelectElement>("#avatar-b")!,
     voice: document.querySelector<HTMLSelectElement>("#voice-b")!, label: document.querySelector<HTMLElement>("#speaker-b")!, state: document.querySelector<HTMLElement>("#state-b")! },
 ];
+const roles = ["#role-a", "#role-b"].map((selector) => document.querySelector<HTMLInputElement>(selector)!);
+type ConversationControls = { phase: "open" | "wrap-requested" | "closing"; idea: string };
+let conversation: ConversationControls | null = null;
 let roster: Awaited<ReturnType<typeof loadAvatarList>>;
 let duo: DuoHeadManager | null = null;
 let building = true;
@@ -50,6 +65,7 @@ function updateControls() {
     member.voice.disabled = !gatewayReady || Boolean(active);
   }
   for (const input of inputs) input.disabled = Boolean(active);
+  for (const role of roles) role.disabled = Boolean(active);
   randomizeCast.disabled = cast[0].avatar.disabled ||
     !roster?.avatars.some(({ file }) => file !== roster.avatars[0].file);
   topic.disabled = Boolean(active);
@@ -58,6 +74,10 @@ function updateControls() {
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
   startConversation.disabled = play.disabled;
   stop.disabled = !active || active.signal.aborted;
+  const canSteer = Boolean(conversation?.phase === "open" && !active?.signal.aborted);
+  wrapConversation.disabled = !canSteer;
+  ideaInput.disabled = !canSteer;
+  sendIdea.disabled = !canSteer || !ideaInput.value.trim() || Boolean(conversation?.idea);
 }
 
 async function loadStage() {
@@ -249,40 +269,78 @@ async function speakTurn(
   return playbackTiming.endedAt;
 }
 
-async function converse(playLine: (line: DialogueLine) => Promise<void>, signal: AbortSignal) {
+async function converse(
+  playLine: (line: DialogueLine) => Promise<void>,
+  signal: AbortSignal,
+  controls: ConversationControls,
+) {
   const subject = topic.value.trim() || DEFAULT_DIALOGUE_TOPIC;
-  const history: { speaker: string; text: string }[] = [];
-  for (let index = 0; ; index++) {
+  const history: SpokenTurn[] = [];
+  const characterRoles = roles.map(({ value }, index) => value.trim() || (
+    index === 0 ? "Practical and curious. Give a specific observation or ask a focused question."
+      : "Consider a different angle. Offer a specific example or challenge an assumption thoughtfully."
+  ));
+  for (let index = 0; ;) {
     signal.throwIfAborted();
-    const [speaker, listener] = index % 2 === 0 ? cast : [cast[1], cast[0]];
+    const position = index % 2;
+    const [speaker, listener] = [cast[position], cast[1 - position]];
     const speakerName = speaker.label.textContent ?? "";
     setStatus(`Turn ${index + 1} · ${speakerName} preparing a reply`);
-    const reply = await requestResidentReply({
+    const finalTurn = controls.phase === "wrap-requested";
+    if (finalTurn) controls.phase = "closing";
+    const idea = controls.idea;
+    controls.idea = "";
+    if (idea) ideaStatus.textContent = `Idea sent to ${speakerName}`;
+    updateControls();
+
+    const context = {
+      topic: subject,
+      speaker: speakerName,
+      speakerRole: characterRoles[position],
+      listener: listener.label.textContent,
+      listenerRole: characterRoles[1 - position],
+      history,
+      ...(idea && { directorIdea: idea }),
+    };
+    const instructions = [
+      `Act as ${speakerName} using speakerRole. Speak to the listener in first person and in the topic's language.`,
+      finalTurn ? "This is the last reply. State one commitment or decision in fresh words. Skip questions and farewells."
+        : index === 0 ? "Open with a specific observation or question about the topic."
+          : idea ? "Answer the last line. Add one practical detail from directorIdea."
+            : `${DEVELOPMENT_BEATS[(index - 1) % DEVELOPMENT_BEATS.length]} Do not restate an earlier point or quote a line from history.`,
+      idea ? "Work directorIdea into this reply in your own words." : "",
+      "Output one spoken sentence under 18 words. Omit names and labels.",
+      !finalTurn && index >= MIN_TURNS_BEFORE_CLOSING_CUE
+        ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
+    ].filter(Boolean).join(" ");
+    const request = (revision?: string) => requestResidentReply({
       baseUrl: "/api/llm",
-      input: [{
-        role: "user",
-        content: JSON.stringify({
-          topic: subject,
-          speaker: speakerName,
-          listener: listener.label.textContent,
-          history,
-        }),
-      }],
-      instructions: [
-        "Speak as the given speaker in a natural dialogue about the topic, in the topic's language.",
-        "If the history is empty, open the conversation. Otherwise respond directly to the other speaker's last line and move the conversation forward.",
-        "Return one short spoken sentence in plain text, at most 18 words. Omit speaker names, stage directions, and commentary.",
-      ].join(" "),
+      input: [{ role: "user", content: JSON.stringify(context) }],
+      instructions: revision ? `${instructions} Try a shorter, different line. ${revision}` : instructions,
       maxOutputTokens: 512,
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
     });
+    let reply = readSpokenTurn(await request(), context, finalTurn);
+    if (reply.issue) reply = readSpokenTurn(await request(reply.issue), context, finalTurn);
     signal.throwIfAborted();
-    if (!reply || reply.length > MAX_TURN_LENGTH || /[\r\n]/.test(reply)) {
-      throw new Error(`Turn ${index + 1} did not return a valid spoken line.`);
+    if (reply.issue) {
+      if (!finalTurn && (controls.phase === "wrap-requested" || "repeated" in reply)) {
+        controls.phase = "wrap-requested";
+        continue;
+      }
+      return "Conversation ended · No new line in character";
     }
-    await playLine({ text: reply, avatar: speaker.id, index });
-    history.push({ speaker: speakerName, text: reply });
+    // An idea queued while an automatic ending was being drafted gets the next reply.
+    if (reply.end && controls.phase === "open" && controls.idea) continue;
+    if (reply.end || finalTurn) {
+      controls.phase = "closing";
+      updateControls();
+    }
+    await playLine({ text: reply.text, avatar: speaker.id, index });
+    if (controls.phase === "closing") return "Conversation complete";
+    history.push({ speaker: speakerName, text: reply.text });
     if (history.length > CONVERSATION_CONTEXT_TURNS) history.shift();
+    index++;
   }
 }
 
@@ -298,6 +356,9 @@ async function runDialogue(mode: "scripted" | "continuous") {
   }
   const run = new AbortController();
   active = run;
+  const controls: ConversationControls | null = mode === "continuous" ? { phase: "open", idea: "" } : null;
+  conversation = controls;
+  ideaStatus.hidden = true;
   evidence.replaceChildren();
   updateControls();
   const speechMode: PlaybackMode = playback.value === "buffered" ? "buffered" : "streaming";
@@ -309,8 +370,8 @@ async function runDialogue(mode: "scripted" | "continuous") {
   };
   try {
     await Promise.all(cast.map(({ id }) => currentStage.getHead(id)!.audioCtx.resume()));
-    if (mode === "continuous") {
-      await converse(playLine, run.signal);
+    if (controls) {
+      setStatus(await converse(playLine, run.signal, controls));
     } else {
       for (const line of lines) await playLine(line);
       setStatus("Dialogue complete");
@@ -319,7 +380,10 @@ async function runDialogue(mode: "scripted" | "continuous") {
     const stopped = mode === "continuous" ? "Conversation stopped" : "Dialogue stopped";
     setStatus(run.signal.aborted ? stopped : error instanceof Error ? error.message : String(error), !run.signal.aborted);
   } finally {
+    conversation = null;
     active = null;
+    if (controls?.idea) ideaStatus.textContent = "Conversation ended before this idea was sent";
+    else if (controls?.phase === "closing") ideaStatus.hidden = true;
     updateControls();
   }
 }
@@ -366,6 +430,23 @@ randomizeCast.addEventListener("click", () => {
 generate.addEventListener("click", () => void generateDialogue());
 play.addEventListener("click", () => void runDialogue("scripted"));
 startConversation.addEventListener("click", () => void runDialogue("continuous"));
+wrapConversation.addEventListener("click", () => {
+  if (!conversation || conversation.phase !== "open" || active?.signal.aborted) return;
+  conversation.phase = "wrap-requested";
+  ideaStatus.hidden = false;
+  ideaStatus.textContent = "Wrapping up after the current turn";
+  updateControls();
+});
+ideaInput.addEventListener("input", updateControls);
+steerConversation.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!conversation || sendIdea.disabled) return;
+  conversation.idea = ideaInput.value.trim();
+  ideaInput.value = "";
+  ideaStatus.hidden = false;
+  ideaStatus.textContent = "Idea queued for the next reply";
+  updateControls();
+});
 stop.addEventListener("click", () => {
   active?.abort();
   updateControls();
