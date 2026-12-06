@@ -407,6 +407,48 @@ test("Speech Stage Wrap up takes effect after the current turn", async ({ page }
   expect(spoken[1].input).toBe("I'll set them near the door before the rehearsal.");
 });
 
+test("Speech Stage admits the optional Heretic lane without falling back to the resident lane", async ({ page }) => {
+  const heretic = "text/qwen3.5-4b-heretic-mlx-mxfp4";
+  const resident = "text/qwen3.5-2b-optiq-4bit";
+  const base = "**/api/speech-stage/heretic";
+  const seen = [];
+  const spoken = [];
+  let liveModel = resident;
+  await mockStreamingSpeech(page, spoken);
+  await page.route(base + "/health", (route) => route.fulfill({
+    json: { services: { "mlx-llm": { status: "healthy", model_loaded: true, current_model: liveModel } } },
+  }));
+  await page.route("**/api/llm/v1/responses/resident", (route) => {
+    seen.push("resident");
+    return route.abort();
+  });
+  await page.route(base + "/v1/responses/resident", (route) => {
+    seen.push("heretic");
+    const model = seen.length === 1 ? resident : heretic;
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: JSON.stringify(["One.", "Two.", "Three.", "Four."]) },
+    });
+  });
+  const picker = page.getByLabel("Dialogue model");
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(picker).toHaveValue("resident");
+  await expect(picker.locator('option[value="heretic"]')).toHaveJSProperty("disabled", true);
+  liveModel = heretic;
+  await page.reload();
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(picker.locator('option[value="heretic"]')).toHaveJSProperty("disabled", false);
+  await picker.selectOption("heretic");
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  await expect(page.locator("#stage-status")).toContainText("resident model changed");
+  expect(spoken).toHaveLength(0);
+  await page.getByRole("button", { name: "Generate Dialogue" }).click();
+  await expect(page.locator("#stage-status")).toHaveText("Dialogue ready to edit or play");
+  await expect(page.locator("[data-dialogue]").first()).toHaveValue("One.");
+  expect(seen).toEqual(["heretic", "heretic"]);
+});
+
 test("Speech Stage verifies streamed and buffered gaps with a matched cast and pinned Stop", async ({ page }) => {
   const sampleRate = wav.readUInt32LE(24);
   const bytesPerSecond = wav.readUInt32LE(28);

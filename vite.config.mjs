@@ -31,7 +31,37 @@ const riggingPortalUrl = (
   "http://127.0.0.1:5188"
 ).replace(/\/$/, "");
 
+const speechStageGateway = () => {
+  const configured = process.env.AVATAR_LABS_SPEECH_STAGE_HERETIC_GATEWAY_URL;
+  if (!configured) return null;
+  const url = new URL(configured);
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port ||
+      url.pathname !== "/" || url.search || url.hash || url.username || url.password ||
+      url.port === "8090" || url.port === new URL(corexGatewayUrl).port || Number(url.port) === avatarLabsPort) {
+    throw new Error("The Speech Stage Heretic Gateway must use a separate loopback HTTP port.");
+  }
+  return url.origin;
+};
+const hereticGatewayUrl = speechStageGateway();
+
 const createApiProxy = () => ({
+  ...(hereticGatewayUrl && {
+    "^/api/speech-stage/heretic/(?:health|v1/responses/resident)$": {
+      target: hereticGatewayUrl,
+      changeOrigin: true,
+      rewrite: (path) => path.replace(/^\/api\/speech-stage\/heretic/, ""),
+      bypass(req) {
+        const method = req.url?.endsWith("/health") ? "GET" : "POST";
+        const host = req.headers.host ?? "";
+        if (req.method !== method || req.socket.remoteAddress !== "127.0.0.1" ||
+            !/^127\.0\.0\.1(?::\d+)?$/.test(host) ||
+            req.headers["sec-fetch-site"] === "cross-site" ||
+            (req.headers.origin && req.headers.origin !== `http://${host}`)) {
+          return false;
+        }
+      },
+    },
+  }),
   "/api/audio": {
     target: corexGatewayUrl,
     changeOrigin: true,
