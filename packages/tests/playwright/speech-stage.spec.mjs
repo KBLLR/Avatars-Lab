@@ -148,16 +148,8 @@ test("Speech Stage drafts editable turns through the resident model and preserve
   expect(requests.flatMap(({ path }) => path ? [path] : [])).toEqual(Array(3).fill("/api/llm/v1/responses/resident"));
 });
 
-test("Speech Stage keeps alternating replies and stops a pending resident turn", async ({ page }) => {
-  const model = "text/qwen3.5-2b-optiq-4bit";
-  const spoken = [];
-  const generated = [];
-  const clip = Buffer.from(wav.subarray(0, 44 + wav.readUInt32LE(28) / 4));
-  clip.writeUInt32LE(clip.length - 8, 4);
-  clip.writeUInt32LE(clip.length - 44, 40);
-  let releasePending;
-  const pending = new Promise((resolve) => { releasePending = resolve; });
-
+async function mockStreamingSpeech(page, spoken) {
+  const pcm = wav.subarray(44, 44 + wav.readUInt32LE(28) / 4);
   await page.route("http://127.0.0.1:8090/**", (route) => {
     const endpoint = new URL(route.request().url()).pathname;
     if (endpoint === "/health") {
@@ -171,11 +163,27 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
       return route.fulfill({
         headers: { ...headers, "X-Sample-Rate": String(wav.readUInt32LE(24)) },
         contentType: "application/octet-stream",
-        body: clip.subarray(44),
+        body: pcm,
       });
     }
     return route.abort();
   });
+}
+
+test("Speech Stage keeps alternating replies and stops a pending resident turn", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const spoken = [];
+  const generated = [];
+  const linesForTurns = [
+    "The storm reached the studio early.", "Let's move to the empty hall.",
+    "The room has two tall windows.", "I'll check for reflections in the glass.",
+    "We should tape down the cables.", "Can the guitarist move nearer the door?",
+    "A low tripod would open the frame.", "Reserve a spare battery for the monitor.",
+    "I'll update the call sheet.", "Tell wardrobe to bring dry shoes.",
+  ];
+  let releasePending;
+  const pending = new Promise((resolve) => { releasePending = resolve; });
+  await mockStreamingSpeech(page, spoken);
   await page.route("**/api/llm/v1/responses**", async (route) => {
     const request = route.request();
     expect(new URL(request.url()).pathname).toBe("/api/llm/v1/responses/resident");
@@ -184,7 +192,7 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
     expect(body.stream).toBe(false);
     const turn = generated.length + 1;
     const context = JSON.parse(body.input[0].content);
-    generated.push({ context, text: `Reply ${turn} about the rain.` });
+    generated.push({ context, text: linesForTurns[turn - 1] });
     if (turn === 11) {
       await pending;
       await route.abort().catch(() => {});
@@ -211,10 +219,10 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
     await expect(page.getByRole("button", { name: "Generate Dialogue" })).toBeDisabled();
     await expect.poll(() => generated.length, { timeout: 20_000 }).toBe(11);
     await expect(transcript).toHaveCount(10);
-    await expect(transcript.last()).toContainText("Reply 10 about the rain.");
+    await expect(transcript.last()).toContainText(linesForTurns[9]);
 
     for (const [index, turn] of generated.entries()) {
-      expect(turn.context).toEqual({
+      expect(turn.context).toMatchObject({
         topic: "Moving a shoot indoors",
         speaker: names[index % 2],
         listener: names[(index + 1) % 2],
@@ -238,6 +246,106 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
   } finally {
     releasePending();
   }
+});
+
+test("Speech Stage steers the next reply, repairs character errors, and plays one closing line", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const spoken = [];
+  const generated = [];
+  await mockStreamingSpeech(page, spoken);
+  let releaseFirst;
+  const firstPending = new Promise((resolve) => { releaseFirst = resolve; });
+  let first = true;
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
+    const body = route.request().postDataJSON();
+    const context = JSON.parse(body.input[0].content);
+    generated.push({ context, instructions: body.instructions });
+    const replies = [
+      "Where can we put the chairs?",
+      `Thanks, ${context.speaker}, my idea is to move the chairs.`,
+      "I can ask the library to lend folding seats.",
+      "As noted, I can ask the library to lend folding seats, and also borrow tables.",
+      "I'll reserve the library chairs this afternoon. END",
+    ];
+    if (first) {
+      first = false;
+      await firstPending;
+    }
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: replies[generated.length - 1] },
+    });
+  });
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  const editor = page.getByLabel("Idea for the next reply");
+  const topic = page.getByLabel("Dialogue topic (optional)");
+  await topic.fill("Set up seating for a screening");
+  await page.getByLabel("Role A (optional)").fill("Organizes local screenings.");
+  await page.getByLabel("Role B (optional)").fill("Coordinates the library.");
+  await expect(editor).toBeDisabled();
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  try {
+    await expect.poll(() => generated.length).toBe(1);
+    await editor.fill("Ask about borrowing chairs from the library.");
+    await editor.press("Enter");
+    await expect(page.locator("#idea-status")).toContainText("Idea queued");
+  } finally {
+    releaseFirst();
+  }
+  await expect(page.locator("#stage-status")).toHaveText("Conversation complete");
+  const names = await page.locator("#speaker-a, #speaker-b").allTextContents();
+  const delivered = generated[1].context;
+  expect(delivered).toMatchObject({
+    speaker: names[1], speakerRole: "Coordinates the library.",
+    listener: names[0], listenerRole: "Organizes local screenings.",
+    directorIdea: "Ask about borrowing chairs from the library.",
+  });
+  expect(generated[2].context).toEqual(delivered);
+  expect(generated[2].instructions).toContain("without saying your name");
+  expect(generated[3].context).not.toHaveProperty("directorIdea");
+  expect(generated[4].instructions).toContain("repeats a recent line");
+  expect(spoken.map(({ input, voice }) => [input, voice])).toEqual([
+    ["Where can we put the chairs?", "lullabot"],
+    ["I can ask the library to lend folding seats.", "michael"],
+    ["I'll reserve the library chairs this afternoon.", "lullabot"],
+  ]);
+  expect(generated).toHaveLength(5);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
+  await expect(page.locator("#state-a, #state-b")).toHaveText(["Ready", "Ready"]);
+});
+
+test("Speech Stage Wrap up takes effect after the current turn", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const spoken = [];
+  const instructions = [];
+  await mockStreamingSpeech(page, spoken);
+  let release;
+  const firstPending = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
+    instructions.push(route.request().postDataJSON().instructions);
+    const first = instructions.length === 1;
+    if (first) await firstPending;
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: first ? "Where should we stage the lights?" : "END: I'll set them near the door before the rehearsal." },
+    });
+  });
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  try {
+    await expect.poll(() => instructions.length).toBe(1);
+    await page.getByRole("button", { name: "Wrap up", exact: true }).click();
+    await expect(page.getByLabel("Idea for the next reply")).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.locator("#stage-status")).toHaveText("Conversation complete");
+  expect(instructions).toHaveLength(2);
+  expect(instructions[1]).toContain("This is the last reply");
+  expect(spoken).toHaveLength(2);
+  expect(spoken[1].input).toBe("I'll set them near the door before the rehearsal.");
 });
 
 test("Speech Stage verifies streamed and buffered gaps with a matched cast and pinned Stop", async ({ page }) => {
