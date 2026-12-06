@@ -28,6 +28,7 @@ test("Speech Stage plays alternate voices and cancels the remaining turns", asyn
   });
 
   await page.goto("/speech-stage.html");
+  await page.getByLabel("Speech playback").selectOption("buffered");
   await expect(page.locator("#speech-stage canvas")).toBeVisible();
   await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
   await expect(page.locator('#lab-rail [aria-current="page"]')).toHaveText("SPH");
@@ -112,6 +113,7 @@ test("Speech Stage drafts editable turns through the resident model and preserve
   });
 
   await page.goto("/speech-stage.html");
+  await page.getByLabel("Speech playback").selectOption("buffered");
   await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
   await page.getByLabel("Dialogue topic (optional)").fill("Moving a film shoot indoors because of rain");
   const generate = page.getByRole("button", { name: "Generate Dialogue" });
@@ -164,9 +166,13 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
     if (endpoint === "/v1/audio/voices") {
       return route.fulfill({ headers, json: { voices: [{ name: "lullabot" }, { name: "michael" }] } });
     }
-    if (endpoint === "/v1/audio/speech") {
+    if (endpoint === "/v1/audio/speech/stream") {
       spoken.push(route.request().postDataJSON());
-      return route.fulfill({ headers, contentType: "audio/wav", body: clip });
+      return route.fulfill({
+        headers: { ...headers, "X-Sample-Rate": String(wav.readUInt32LE(24)) },
+        contentType: "application/octet-stream",
+        body: clip.subarray(44),
+      });
     }
     return route.abort();
   });
@@ -232,4 +238,113 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
   } finally {
     releasePending();
   }
+});
+
+test("Speech Stage verifies streamed and buffered gaps with a matched cast and pinned Stop", async ({ page }) => {
+  const sampleRate = wav.readUInt32LE(24);
+  const bytesPerSecond = wav.readUInt32LE(28);
+  const clip = Buffer.from(wav.subarray(0, 44 + bytesPerSecond * 4 / 5));
+  clip.writeUInt32LE(clip.length - 8, 4);
+  clip.writeUInt32LE(clip.length - 44, 40);
+  await page.addInitScript(({ pcm, buffered, sampleRate }) => {
+    window.fixtureSpeech = [];
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, options) => {
+      const url = new URL(String(input), window.location.href);
+      const mode = url.pathname.endsWith("/stream") ? "streaming" : "buffered";
+      if (!["/v1/audio/speech", "/v1/audio/speech/stream"].includes(url.pathname)) {
+        return originalFetch(input, options);
+      }
+      window.fixtureSpeech.push({ mode, ...JSON.parse(options.body) });
+      const signal = options.signal;
+      if (mode === "buffered") {
+        await new Promise((resolve) => setTimeout(resolve, 420));
+        signal.throwIfAborted();
+        return new Response(Uint8Array.from(buffered), { headers: { "Content-Type": "audio/wav" } });
+      }
+      const samples = Uint8Array.from(pcm);
+      const middle = Math.floor(samples.length / 4) * 2;
+      const body = new ReadableStream({
+        start(controller) {
+          const first = setTimeout(() => controller.enqueue(samples.slice(0, middle)), 105);
+          const last = setTimeout(() => {
+            controller.enqueue(samples.slice(middle));
+            controller.close();
+            signal.removeEventListener("abort", cancel);
+          }, 420);
+          const cancel = () => {
+            clearTimeout(first);
+            clearTimeout(last);
+            controller.error(signal.reason);
+          };
+          signal.addEventListener("abort", cancel, { once: true });
+        },
+      });
+      return new Response(body, { headers: { "Content-Type": "application/octet-stream", "X-Sample-Rate": String(sampleRate) } });
+    };
+  }, { pcm: [...clip.subarray(44)], buffered: [...clip], sampleRate });
+  await page.route("http://127.0.0.1:8090/**", (route) => {
+    const endpoint = new URL(route.request().url()).pathname;
+    if (endpoint === "/health") {
+      return route.fulfill({ headers, json: { services: { "mlx-audio": { status: "healthy" } } } });
+    }
+    if (endpoint === "/v1/audio/voices") {
+      return route.fulfill({ headers, json: { voices: [{ name: "lullabot" }, { name: "michael" }] } });
+    }
+    return route.abort();
+  });
+
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.locator("[data-dialogue]").first().fill("Can we move the shoot inside?");
+  const playback = page.getByLabel("Speech playback");
+  const play = page.getByRole("button", { name: "Play Dialogue" });
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  const inspector = page.getByRole("region", { name: "Cast, script, and run evidence" });
+  const gapElements = page.locator("[data-turn-gap-ms]");
+  const cast = await page.locator("#avatar-a, #avatar-b").evaluateAll((avatars) => avatars.map((avatar) => avatar.value));
+  const gaps = {};
+  await expect(playback).toHaveValue("streaming");
+  for (const mode of ["buffered", "streaming"]) {
+    await playback.selectOption(mode);
+    await play.click();
+    await expect(playback).toBeDisabled();
+    await expect(page.locator("#state-a")).toHaveText("Speaking");
+    await expect(page.locator("#state-b")).toHaveText("Listening");
+    await expect(page.locator("#stage-status")).toHaveText("Dialogue complete", { timeout: 20_000 });
+    await expect(page.locator("#state-b")).toHaveText("Ready");
+    await expect(gapElements).toHaveCount(3);
+    await expect(page.locator("#turn-gap")).toHaveText(/\d+ ms/);
+    await expect(page.locator("#run-playback")).toHaveText(mode === "streaming" ? "Streaming" : "Buffered WAV");
+    gaps[mode] = await gapElements.evaluateAll((rows) => rows.map((row) => Number(row.dataset.turnGapMs)));
+  }
+  expect(await page.locator("#avatar-a, #avatar-b").evaluateAll((avatars) => avatars.map((avatar) => avatar.value))).toEqual(cast);
+  const requests = await page.evaluate(() => window.fixtureSpeech);
+  expect(requests.map(({ mode }) => mode)).toEqual([
+    "buffered", "buffered", "buffered", "buffered", "streaming", "streaming", "streaming", "streaming",
+  ]);
+  const identity = ({ input, model, voice }) => ({ input, model, voice });
+  expect(requests.slice(0, 4).map(identity)).toEqual(requests.slice(4).map(identity));
+  const median = (series) => [...series].sort((a, b) => a - b)[1];
+  console.log("Matched fixture turn gaps (ms)", JSON.stringify({
+    cast, voices: ["lullabot", "michael"], gaps,
+    bufferedMedian: median(gaps.buffered), streamingMedian: median(gaps.streaming),
+  }));
+  expect(Math.min(...gaps.streaming)).toBeGreaterThanOrEqual(0);
+  expect(median(gaps.buffered) - median(gaps.streaming)).toBeGreaterThan(140);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stopBeforeScroll = await stop.boundingBox();
+  await inspector.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await stop.boundingBox()).toEqual(stopBeforeScroll);
+  await expect(stop).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await play.click();
+  await expect(page.locator("#speaker-a")).toHaveAttribute("data-speaking", "");
+  await stop.focus();
+  await stop.press("Enter");
+  await expect(page.locator("#stage-status")).toHaveText("Dialogue stopped");
+  await expect(page.locator("[data-speaking], [data-listening]")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Completed turns" }).locator("li")).toHaveCount(0);
+  expect(await page.evaluate(() => window.fixtureSpeech.length)).toBe(9);
 });

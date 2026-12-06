@@ -1,9 +1,11 @@
 import {
   DuoHeadManager, findAvatarEntry, getAvatarLabel, getDefaultHeadAudioConfig,
   initHeadAudio, loadAvatarList, resolveAvatarUrl,
-  type AvatarId, type TalkingHeadInstance,
+  type AvatarId,
 } from "./avatar";
+import { streamSpeech } from "./runtime/audio-stream";
 import { COREX_GATEWAY_URL, corexClient } from "./runtime/corex-client";
+import { playPcm } from "./runtime/pcm-playback";
 import { requestResidentReply } from "./runtime/openresponses-client";
 
 const SPEECH_MODEL = "tts/qwen";
@@ -20,13 +22,16 @@ const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")
 const startConversation = document.querySelector<HTMLButtonElement>("#start-conversation")!;
 const play = document.querySelector<HTMLButtonElement>("#play-dialogue")!;
 const stop = document.querySelector<HTMLButtonElement>("#stop-dialogue")!;
+const playback = document.querySelector<HTMLSelectElement>("#speech-playback")!;
+const runPlayback = document.querySelector<HTMLElement>("#run-playback")!;
+const turnGap = document.querySelector<HTMLElement>("#turn-gap")!;
 const evidence = document.querySelector<HTMLOListElement>("#dialogue-evidence")!;
 const inputs = Array.from(document.querySelectorAll<HTMLTextAreaElement>("[data-dialogue]"));
 const cast = [
   { id: "avatar_a" as const, avatar: document.querySelector<HTMLSelectElement>("#avatar-a")!,
-    voice: document.querySelector<HTMLSelectElement>("#voice-a")!, label: document.querySelector<HTMLElement>("#speaker-a")! },
+    voice: document.querySelector<HTMLSelectElement>("#voice-a")!, label: document.querySelector<HTMLElement>("#speaker-a")!, state: document.querySelector<HTMLElement>("#state-a")! },
   { id: "avatar_b" as const, avatar: document.querySelector<HTMLSelectElement>("#avatar-b")!,
-    voice: document.querySelector<HTMLSelectElement>("#voice-b")!, label: document.querySelector<HTMLElement>("#speaker-b")! },
+    voice: document.querySelector<HTMLSelectElement>("#voice-b")!, label: document.querySelector<HTMLElement>("#speaker-b")!, state: document.querySelector<HTMLElement>("#state-b")! },
 ];
 let roster: Awaited<ReturnType<typeof loadAvatarList>>;
 let duo: DuoHeadManager | null = null;
@@ -48,6 +53,7 @@ function updateControls() {
   randomizeCast.disabled = cast[0].avatar.disabled ||
     !roster?.avatars.some(({ file }) => file !== roster.avatars[0].file);
   topic.disabled = Boolean(active);
+  playback.disabled = Boolean(active);
   generate.disabled = !duo || building || Boolean(active);
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
   startConversation.disabled = play.disabled;
@@ -82,6 +88,8 @@ async function loadStage() {
         if (!head) throw new Error("The selected cast could not be initialized.");
         await initHeadAudio(head, audio, () => {});
       }
+      const contexts = new Set<AudioContext>(cast.map(({ id }) => next.getHead(id)!.audioCtx));
+      await Promise.all([...contexts].map((context) => context.audioWorklet.addModule("/worklets/pcm-player.js")));
       next.start();
       next.setMutualGaze();
       [cast[0].label.textContent, cast[1].label.textContent] = [getAvatarLabel(first), getAvatarLabel(second)];
@@ -97,24 +105,6 @@ async function loadStage() {
     building = false;
     updateControls();
   }
-}
-
-function playBuffer(head: TalkingHeadInstance, audio: AudioBuffer, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  const source = head.audioCtx.createBufferSource();
-  source.buffer = audio;
-  source.connect(head.audioAnalyzerNode);
-  return new Promise((resolve, reject) => {
-    const interrupt = () => source.stop();
-    source.onended = () => {
-      signal.removeEventListener("abort", interrupt);
-      source.disconnect();
-      if (signal.aborted) reject(signal.reason);
-      else resolve();
-    };
-    signal.addEventListener("abort", interrupt, { once: true });
-    source.start();
-  });
 }
 
 async function generateDialogue() {
@@ -169,40 +159,97 @@ async function generateDialogue() {
 }
 
 type DialogueLine = { text: string; avatar: AvatarId; index: number };
+type PlaybackMode = "streaming" | "buffered";
 
-async function speakTurn(currentStage: DuoHeadManager, line: DialogueLine, signal: AbortSignal) {
+async function speakTurn(
+  currentStage: DuoHeadManager,
+  line: DialogueLine,
+  mode: PlaybackMode,
+  signal: AbortSignal,
+  previousEnd: number | undefined,
+) {
   signal.throwIfAborted();
-  const member = cast.find(({ id }) => id === line.avatar)!;
+  const [member, listener] = line.avatar === "avatar_a" ? cast : [cast[1], cast[0]];
   const head = currentStage.getHead(member.id)!;
+  const listeningHead = currentStage.getHead(listener.id)!;
   const voice = member.voice.value;
   const name = member.label.textContent;
-  setStatus(`Turn ${line.index + 1} · Synthesizing ${name}`);
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
   const started = performance.now();
-  const response = await fetch(`${COREX_GATEWAY_URL}/v1/audio/speech`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: SPEECH_MODEL, voice, input: line.text, response_format: "wav" }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-  });
-  if (!response.ok) throw new Error(`Turn ${line.index + 1} failed · Gateway HTTP ${response.status}`);
-  const audio = await head.audioCtx.decodeAudioData(await response.arrayBuffer());
-  signal.throwIfAborted();
-  const timeToAudio = (performance.now() - started) / 1000;
-  member.label.dataset.speaking = "";
-  setStatus(`Turn ${line.index + 1} · ${name} speaking`);
-  try {
-    await playBuffer(head, audio, signal);
-  } finally {
+  setStatus(`Turn ${line.index + 1} · Synthesizing ${name}`);
+
+  let cleanupReaction: (() => void) | undefined;
+  const playbackTiming = await playPcm(head.audioAnalyzerNode, head.audioCtx, async (enqueue) => {
+    if (mode === "streaming") {
+      await streamSpeech({
+        model: SPEECH_MODEL, voice, input: line.text,
+        destinationSampleRate: head.audioCtx.sampleRate,
+        signal: timeout, onChunk: enqueue,
+      });
+    } else {
+      const response = await fetch(`${COREX_GATEWAY_URL}/v1/audio/speech`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: SPEECH_MODEL, voice, input: line.text, response_format: "wav" }),
+        signal: timeout,
+      });
+      if (!response.ok) throw new Error(`Turn ${line.index + 1} failed · Gateway HTTP ${response.status}`);
+      const audio = await head.audioCtx.decodeAudioData(await response.arrayBuffer());
+      enqueue(audio.getChannelData(0).slice());
+    }
+  }, timeout, () => {
+    member.label.dataset.speaking = "";
+    listener.label.dataset.listening = "";
+    member.state.textContent = "Speaking";
+    listener.state.textContent = "Listening";
+    setStatus(`Turn ${line.index + 1} · ${name} speaking`);
+
+    const question = /[?？]$/.test(line.text);
+    if ((!question && line.index % 3 !== 1) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reaction = listeningHead.animFactory({
+      delay: 120,
+      dt: [160, 120, 280],
+      vs: question ? { browInnerUp: [0.20, 0.15, 0] } : { headRotateX: [0.07, 0.035, 0] },
+    });
+    listeningHead.animQueue.push(reaction);
+    cleanupReaction = () => {
+      const index = listeningHead.animQueue.indexOf(reaction);
+      if (index >= 0) listeningHead.animQueue.splice(index, 1);
+    };
+  }).finally(() => {
+    cleanupReaction?.();
     delete member.label.dataset.speaking;
-  }
+    delete listener.label.dataset.listening;
+    member.state.textContent = "Ready";
+    listener.state.textContent = "Ready";
+  });
+
   signal.throwIfAborted();
+  const firstAudioMs = playbackTiming.startedAt - started;
+  const gap = previousEnd === undefined ? undefined : playbackTiming.startedAt - previousEnd;
   const record = document.createElement("li");
-  record.textContent = `${line.index + 1}. ${name} · ${line.text} · ${voice} · ${audio.duration.toFixed(2)} s audio · ${timeToAudio.toFixed(2)} s to decode`;
+  const speaker = document.createElement("strong");
+  speaker.textContent = `Turn ${line.index + 1} · ${name}`;
+  const utterance = document.createElement("p");
+  utterance.textContent = line.text;
+  const metrics = document.createElement("span");
+  const gapText = gap === undefined ? "" : ` · ${Math.round(gap)} ms turn gap`;
+  if (gap !== undefined) record.dataset.turnGapMs = gap.toFixed(1);
+  metrics.textContent = `${voice} · ${playbackTiming.duration.toFixed(2)} s playback · ${Math.round(firstAudioMs)} ms to first audio${gapText}`;
+  record.append(speaker, utterance, metrics);
   evidence.append(record);
   if (evidence.children.length > VISIBLE_TURNS) evidence.firstElementChild?.remove();
+  const gaps = [...evidence.querySelectorAll<HTMLElement>("[data-turn-gap-ms]")]
+    .map((row) => Number(row.dataset.turnGapMs)).sort((a, b) => a - b);
+  if (gaps.length) {
+    const middle = Math.floor(gaps.length / 2);
+    const median = gaps.length % 2 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2;
+    turnGap.textContent = `${Math.round(median)} ms`;
+  }
+  return playbackTiming.endedAt;
 }
 
-async function converse(currentStage: DuoHeadManager, signal: AbortSignal) {
+async function converse(playLine: (line: DialogueLine) => Promise<void>, signal: AbortSignal) {
   const subject = topic.value.trim() || DEFAULT_DIALOGUE_TOPIC;
   const history: { speaker: string; text: string }[] = [];
   for (let index = 0; ; index++) {
@@ -233,7 +280,7 @@ async function converse(currentStage: DuoHeadManager, signal: AbortSignal) {
     if (!reply || reply.length > MAX_TURN_LENGTH || /[\r\n]/.test(reply)) {
       throw new Error(`Turn ${index + 1} did not return a valid spoken line.`);
     }
-    await speakTurn(currentStage, { text: reply, avatar: speaker.id, index }, signal);
+    await playLine({ text: reply, avatar: speaker.id, index });
     history.push({ speaker: speakerName, text: reply });
     if (history.length > CONVERSATION_CONTEXT_TURNS) history.shift();
   }
@@ -253,12 +300,19 @@ async function runDialogue(mode: "scripted" | "continuous") {
   active = run;
   evidence.replaceChildren();
   updateControls();
+  const speechMode: PlaybackMode = playback.value === "buffered" ? "buffered" : "streaming";
+  runPlayback.textContent = speechMode === "buffered" ? "Buffered WAV" : "Streaming";
+  turnGap.textContent = "—";
+  let previousEnd: number | undefined;
+  const playLine = async (line: DialogueLine) => {
+    previousEnd = await speakTurn(currentStage, line, speechMode, run.signal, previousEnd);
+  };
   try {
     await Promise.all(cast.map(({ id }) => currentStage.getHead(id)!.audioCtx.resume()));
     if (mode === "continuous") {
-      await converse(currentStage, run.signal);
+      await converse(playLine, run.signal);
     } else {
-      for (const line of lines) await speakTurn(currentStage, line, run.signal);
+      for (const line of lines) await playLine(line);
       setStatus("Dialogue complete");
     }
   } catch (error) {
