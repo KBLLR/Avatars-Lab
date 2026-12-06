@@ -7,29 +7,98 @@
   gap: var(--space-4);
   pointer-events: none;
 }
-.speech-stage__cast span {
+
+.speech-stage__role {
+  display: grid;
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border: 1px dashed var(--border);
   background: var(--mat-5-fill);
-  color: var(--fg2);
+  color: var(--fg1);
   text-align: center;
   overflow-wrap: anywhere;
+  font: 600 12px/1.3 var(--font-heading);
+}
+
+.speech-stage__role span:last-child {
+  color: var(--fg2);
   font: 11px/1.3 var(--font-mono);
 }
-.speech-stage__cast span[data-speaking] {
-  border-style: solid;
-  border-color: var(--status-green);
-  color: var(--fg1);
+
+.speech-stage__role:has([data-speaking]) { border-color: var(--status-green); }
+.speech-stage__role:has([data-listening]) { border-color: var(--status-blue); }
+
+.speech-stage__inspector {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
 }
+
+.speech-stage__inspector .speech-stage__transport {
+  padding: var(--space-5) var(--space-7);
+  border-bottom: 1px dashed var(--border);
+  background: var(--mat-4-fill);
+}
+
+.speech-stage__transport .facial-command--primary { grid-column: auto; }
+
+.speech-stage__details {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-width: 0;
+  padding: var(--space-5) var(--space-7);
+}
+
+.speech-stage__details:focus-visible { outline-offset: -2px; }
+
+.speech-stage__inspector :is(.facial-command, .facial-field input, .facial-field select, .facial-field textarea) {
+  border-radius: 0;
+}
+
+.speech-stage__inspector .facial-command { min-width: 0; }
+
 .speech-stage__fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 }
-.speech-stage__evidence {
+
+.speech-stage__speaker-fields {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
   margin: 0;
-  padding-left: var(--space-7);
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+}
+
+.speech-stage__speaker-fields legend {
+  padding-inline: var(--space-2);
+  color: var(--fg2);
+  font: 11px/1.3 var(--font-mono);
+}
+
+.speech-stage__evidence {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: var(--space-6);
   color: var(--fg2);
   font: 11px/1.5 var(--font-mono);
 }
+
 .speech-stage__evidence:empty { display: none; }
+
+.speech-stage__evidence li {
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+}
+
+.speech-stage__evidence p {
+  margin: var(--space-2) 0;
+  color: var(--fg1);
+  font: 13px/1.4 var(--font-body);
+  overflow-wrap: anywhere;
+}

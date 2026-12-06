@@ -16,15 +16,21 @@ class PcmPlayerProcessor extends AudioWorkletProcessor {
     this.offset = 0;
     this.queued = 0; // total queued samples
     this.blocks = 0;
+    this.playback = null;
     this.port.onmessage = (event) => {
       const data = event.data || {};
-      if (data.type === "chunk" && data.samples) {
+      if (data.type === "begin") {
+        this.playback = { lastFrame: null, ended: false };
+      } else if (data.type === "end" && this.playback) {
+        this.playback.ended = true;
+      } else if (data.type === "chunk" && data.samples?.length) {
         this.queue.push(data.samples);
         this.queued += data.samples.length;
       } else if (data.type === "clear") {
         this.queue = [];
         this.offset = 0;
         this.queued = 0;
+        this.playback = null;
       }
     };
   }
@@ -43,6 +49,16 @@ class PcmPlayerProcessor extends AudioWorkletProcessor {
         this.queue.shift();
         this.offset = 0;
       }
+    }
+    if (this.playback && i > 0) {
+      if (this.playback.lastFrame === null) {
+        this.port.postMessage({ type: "started", frame: currentFrame });
+      }
+      this.playback.lastFrame = currentFrame + i;
+    }
+    if (this.playback?.ended && this.queued === 0) {
+      this.port.postMessage({ type: "drained", frame: this.playback.lastFrame });
+      this.playback = null;
     }
     for (; i < out.length; i += 1) out[i] = 0;
 

@@ -21,45 +21,62 @@
         <div id="speech-stage" class="facial-stage__canvas"></div>
         <output id="stage-status" class="facial-stage__status" role="status">Loading cast</output>
         <div class="speech-stage__cast" aria-label="Cast positions">
-          <span id="speaker-a">Speaker A</span><span id="speaker-b">Speaker B</span>
+          <div class="speech-stage__role"><span id="speaker-a">Speaker A</span><span id="state-a">Ready</span></div>
+          <div class="speech-stage__role"><span id="speaker-b">Speaker B</span><span id="state-b">Ready</span></div>
         </div>
       </section>
-      <aside class="facial-panel" aria-label="Dialogue inspector" tabindex="0">
-        <section class="facial-section">
-          <h2>Cast</h2>
-          <div class="speech-stage__fields">
-            <label class="facial-field"><span>Avatar A</span><select id="avatar-a" disabled></select></label>
-            <label class="facial-field"><span>Voice A</span><select id="voice-a" disabled></select></label>
-            <label class="facial-field"><span>Avatar B</span><select id="avatar-b" disabled></select></label>
-            <label class="facial-field"><span>Voice B</span><select id="voice-b" disabled></select></label>
-          </div>
-          <button id="randomize-cast" class="facial-command" type="button" disabled>Randomize Avatars</button>
-        </section>
-        <section class="facial-section">
-          <h2>Conversation</h2>
+      <aside class="facial-panel speech-stage__inspector" aria-label="Dialogue inspector">
+        <section class="facial-section speech-stage__transport" aria-labelledby="conversation-title">
+          <h2 id="conversation-title">Conversation</h2>
           <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
           <div class="speech-stage__fields">
-            <button id="start-conversation" class="facial-command" type="button" disabled>Start Conversation</button>
+            <button id="start-conversation" class="facial-command facial-command--primary" type="button" disabled>Start Conversation</button>
             <button id="stop-dialogue" class="facial-command" type="button" disabled>Stop</button>
           </div>
         </section>
-        <section class="facial-section">
-          <h2>Scripted Dialogue</h2>
-          <button id="generate-dialogue" class="facial-command" type="button" disabled>Generate Dialogue</button>
-          <label class="facial-field"><span>Speaker A · Turn 1</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">The stage is ready.</textarea></label>
-          <label class="facial-field"><span>Speaker B · Turn 2</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Start with the wide shot.</textarea></label>
-          <label class="facial-field"><span>Speaker A · Turn 3</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">I'll give the cue.</textarea></label>
-          <label class="facial-field"><span>Speaker B · Turn 4</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Ready when you are.</textarea></label>
-          <button id="play-dialogue" class="facial-command" type="button" disabled>Play Dialogue</button>
-        </section>
-        <section class="facial-section">
-          <h2>Run Evidence</h2>
-          <dl class="facial-metrics">
-            <div class="facial-metric"><dt>Speech model</dt><dd>tts/qwen</dd></div>
-            <div class="facial-metric"><dt>Gateway</dt><dd id="gateway-state">Checking</dd></div>
-          </dl>
-          <ol id="dialogue-evidence" class="speech-stage__evidence" aria-label="Completed turns"></ol>
-        </section>
+        <div class="speech-stage__details" role="region" aria-label="Cast, script, and run evidence" tabindex="0">
+          <section class="facial-section" aria-labelledby="cast-title">
+            <h2 id="cast-title">Cast and Voices</h2>
+            <div class="speech-stage__fields">
+              <fieldset class="speech-stage__speaker-fields">
+                <legend>Speaker A</legend>
+                <label class="facial-field"><span>Avatar A</span><select id="avatar-a" disabled></select></label>
+                <label class="facial-field"><span>Voice A</span><select id="voice-a" disabled></select></label>
+              </fieldset>
+              <fieldset class="speech-stage__speaker-fields">
+                <legend>Speaker B</legend>
+                <label class="facial-field"><span>Avatar B</span><select id="avatar-b" disabled></select></label>
+                <label class="facial-field"><span>Voice B</span><select id="voice-b" disabled></select></label>
+              </fieldset>
+            </div>
+            <button id="randomize-cast" class="facial-command" type="button" disabled>Randomize Avatars</button>
+          </section>
+          <section class="facial-section" aria-labelledby="script-title">
+            <h2 id="script-title">Scripted Dialogue</h2>
+            <div class="speech-stage__fields">
+              <button id="generate-dialogue" class="facial-command" type="button" disabled>Generate Dialogue</button>
+              <button id="play-dialogue" class="facial-command" type="button" disabled>Play Dialogue</button>
+            </div>
+            <label class="facial-field"><span>Speaker A · Turn 1</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">The stage is ready.</textarea></label>
+            <label class="facial-field"><span>Speaker B · Turn 2</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Start with the wide shot.</textarea></label>
+            <label class="facial-field"><span>Speaker A · Turn 3</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">I'll give the cue.</textarea></label>
+            <label class="facial-field"><span>Speaker B · Turn 4</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Ready when you are.</textarea></label>
+          </section>
+          <section class="facial-section" aria-labelledby="evidence-title">
+            <h2 id="evidence-title">Run Evidence</h2>
+            <label class="facial-field"><span>Speech playback</span><select id="speech-playback">
+              <option value="streaming">Streaming</option>
+              <option value="buffered">Buffered WAV</option>
+            </select></label>
+            <dl class="facial-metrics">
+              <div class="facial-metric"><dt>Speech model</dt><dd>Qwen TTS</dd></div>
+              <div class="facial-metric"><dt>Gateway</dt><dd id="gateway-state">Checking</dd></div>
+              <div class="facial-metric"><dt>Median turn gap</dt><dd id="turn-gap">—</dd></div>
+              <div class="facial-metric"><dt>Last playback mode</dt><dd id="run-playback">—</dd></div>
+            </dl>
+            <ol id="dialogue-evidence" class="speech-stage__evidence" aria-label="Completed turns"></ol>
+          </section>
+        </div>
       </aside>
     </main>
     <script type="module" src="/src/cases/lab-shell.ts"></script>
