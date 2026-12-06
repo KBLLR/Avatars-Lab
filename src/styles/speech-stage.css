@@ -43,12 +43,14 @@
 
 .speech-stage__transport .facial-command--primary { grid-column: auto; }
 
+.speech-stage__settings,
 .speech-stage__actions,
 .speech-stage__steer {
   display: grid;
   gap: var(--space-3);
 }
 
+.speech-stage__settings { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .speech-stage__actions { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); }
 
 .speech-stage__steer {
