@@ -28,7 +28,13 @@
       <aside class="facial-panel speech-stage__inspector" aria-label="Dialogue inspector">
         <section class="facial-section speech-stage__transport" aria-labelledby="conversation-title">
           <h2 id="conversation-title">Conversation</h2>
-          <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
+          <div class="speech-stage__settings">
+            <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
+            <label class="facial-field"><span>Conversation ending</span><select id="conversation-ending">
+              <option value="keep-going">Keep going</option>
+              <option value="auto">End naturally</option>
+            </select></label>
+          </div>
           <div class="speech-stage__actions">
             <button id="start-conversation" class="facial-command facial-command--primary" type="button" disabled>Start Conversation</button>
             <button id="wrap-conversation" class="facial-command" type="button" disabled>Wrap up</button>

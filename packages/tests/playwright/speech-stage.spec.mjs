@@ -280,6 +280,7 @@ test("Speech Stage steers the next reply, repairs character errors, and plays on
   await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
   const editor = page.getByLabel("Idea for the next reply");
   const topic = page.getByLabel("Dialogue topic (optional)");
+  await page.getByLabel("Conversation ending").selectOption("auto");
   await topic.fill("Set up seating for a screening");
   await page.getByLabel("Role A (optional)").fill("Organizes local screenings.");
   await page.getByLabel("Role B (optional)").fill("Coordinates the library.");
@@ -313,6 +314,64 @@ test("Speech Stage steers the next reply, repairs character errors, and plays on
   expect(generated).toHaveLength(5);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
   await expect(page.locator("#state-a, #state-b")).toHaveText(["Ready", "Ready"]);
+});
+
+test("Speech Stage Keep going ignores goodbyes and resumes the same exchange from an idea", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const spoken = [];
+  const contexts = [];
+  await mockStreamingSpeech(page, spoken);
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const scripted = [
+    "I can put the screen next to the west wall.",
+    "END: I'll let you decide. Goodbye.",
+    "That concludes our conversation.",
+    "I can put the screen next to the west wall.",
+    "Let's test the induction loop before the audience arrives.",
+  ];
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
+    contexts.push(JSON.parse(route.request().postDataJSON().input[0].content));
+    const reply = scripted[contexts.length - 1];
+    if (!reply) {
+      await pending;
+      await route.abort().catch(() => {});
+      return;
+    }
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: reply },
+    });
+  });
+  try {
+    await page.goto("/speech-stage.html");
+    const status = page.locator("#stage-status");
+    await expect(status).toHaveText("Cast ready", { timeout: 25_000 });
+    await expect(page.getByLabel("Conversation ending")).toHaveValue("keep-going");
+    const start = page.getByRole("button", { name: "Start Conversation" });
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    const transcript = page.getByRole("list", { name: "Completed turns" }).locator("li");
+    await start.click();
+    await expect(status).toHaveText("Conversation paused · Send an idea to continue");
+    await expect(start).toBeDisabled();
+    await expect(stop).toBeEnabled();
+    await expect(transcript).toHaveCount(1);
+    expect(contexts).toHaveLength(4);
+    const idea = "Ask about the induction loop.";
+    await page.getByLabel("Idea for the next reply").fill(idea);
+    await page.getByRole("button", { name: "Send idea" }).click();
+    await expect(transcript).toHaveCount(2);
+    await expect(transcript.last()).toContainText(scripted[4]);
+    expect(contexts[4]).toMatchObject({
+      directorIdea: idea, speaker: contexts[1].speaker, history: [{ text: scripted[0] }],
+    });
+    expect(spoken.map((request) => request.input)).toEqual([scripted[0], scripted[4]]);
+    await stop.click();
+    await expect(status).toHaveText("Conversation stopped");
+    await expect(start).toBeEnabled();
+  } finally {
+    release();
+  }
 });
 
 test("Speech Stage Wrap up takes effect after the current turn", async ({ page }) => {

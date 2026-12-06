@@ -24,6 +24,7 @@ const stage = document.querySelector<HTMLElement>("#speech-stage")!;
 const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
 const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
 const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
+const ending = document.querySelector<HTMLSelectElement>("#conversation-ending")!;
 const randomizeCast = document.querySelector<HTMLButtonElement>("#randomize-cast")!;
 const generate = document.querySelector<HTMLButtonElement>("#generate-dialogue")!;
 const startConversation = document.querySelector<HTMLButtonElement>("#start-conversation")!;
@@ -46,7 +47,12 @@ const cast = [
     voice: document.querySelector<HTMLSelectElement>("#voice-b")!, label: document.querySelector<HTMLElement>("#speaker-b")!, state: document.querySelector<HTMLElement>("#state-b")! },
 ];
 const roles = ["#role-a", "#role-b"].map((selector) => document.querySelector<HTMLInputElement>(selector)!);
-type ConversationControls = { phase: "open" | "wrap-requested" | "closing"; idea: string };
+type ConversationControls = {
+  phase: "open" | "wrap-requested" | "closing";
+  autoEnd: boolean;
+  idea: string;
+  wake?: () => void;
+};
 let conversation: ConversationControls | null = null;
 let roster: Awaited<ReturnType<typeof loadAvatarList>>;
 let duo: DuoHeadManager | null = null;
@@ -69,6 +75,7 @@ function updateControls() {
   randomizeCast.disabled = cast[0].avatar.disabled ||
     !roster?.avatars.some(({ file }) => file !== roster.avatars[0].file);
   topic.disabled = Boolean(active);
+  ending.disabled = Boolean(active);
   playback.disabled = Boolean(active);
   generate.disabled = !duo || building || Boolean(active);
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
@@ -269,6 +276,19 @@ async function speakTurn(
   return playbackTiming.endedAt;
 }
 
+function waitForDirection(controls: ConversationControls, signal: AbortSignal) {
+  if (controls.idea || controls.phase !== "open" || signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const wake = () => {
+      signal.removeEventListener("abort", wake);
+      controls.wake = undefined;
+      resolve();
+    };
+    controls.wake = wake;
+    signal.addEventListener("abort", wake, { once: true });
+  });
+}
+
 async function converse(
   playLine: (line: DialogueLine) => Promise<void>,
   signal: AbortSignal,
@@ -310,22 +330,35 @@ async function converse(
             : `${DEVELOPMENT_BEATS[(index - 1) % DEVELOPMENT_BEATS.length]} Do not restate an earlier point or quote a line from history.`,
       idea ? "Work directorIdea into this reply in your own words." : "",
       "Output one spoken sentence under 18 words. Omit names and labels.",
-      !finalTurn && index >= MIN_TURNS_BEFORE_CLOSING_CUE
+      !finalTurn && controls.autoEnd && index >= MIN_TURNS_BEFORE_CLOSING_CUE
         ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
+      !finalTurn && !controls.autoEnd ? "Keep the conversation open. Skip endings and goodbyes." : "",
     ].filter(Boolean).join(" ");
-    const request = (revision?: string) => requestResidentReply({
+    const request = (revision?: string, recentHistory = history) => requestResidentReply({
       baseUrl: "/api/llm",
-      input: [{ role: "user", content: JSON.stringify(context) }],
+      input: [{ role: "user", content: JSON.stringify({ ...context, history: recentHistory }) }],
       instructions: revision ? `${instructions} Try a shorter, different line. ${revision}` : instructions,
       maxOutputTokens: 512,
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
     });
-    let reply = readSpokenTurn(await request(), context, finalTurn);
-    if (reply.issue) reply = readSpokenTurn(await request(reply.issue), context, finalTurn);
+    const assess = (line: string) => readSpokenTurn(line, context, {
+      finalTurn, allowEnding: controls.autoEnd || finalTurn,
+    });
+    let reply = assess(await request());
+    if (reply.issue) reply = assess(await request(reply.issue));
+    if (reply.issue && !controls.autoEnd && !finalTurn && controls.phase === "open" && !controls.idea) {
+      setStatus(`Turn ${index + 1} · Trying a new angle`);
+      reply = assess(await request("Shift to a new aspect of the topic and ask one specific question.", history.slice(-1)));
+    }
     signal.throwIfAborted();
     if (reply.issue) {
-      if (!finalTurn && (controls.phase === "wrap-requested" || "repeated" in reply)) {
+      if (!finalTurn && (controls.phase === "wrap-requested" || (controls.autoEnd && "repeated" in reply))) {
         controls.phase = "wrap-requested";
+        continue;
+      }
+      if (!finalTurn && !controls.autoEnd) {
+        setStatus("Conversation paused · Send an idea to continue");
+        await waitForDirection(controls, signal);
         continue;
       }
       return "Conversation ended · No new line in character";
@@ -356,7 +389,8 @@ async function runDialogue(mode: "scripted" | "continuous") {
   }
   const run = new AbortController();
   active = run;
-  const controls: ConversationControls | null = mode === "continuous" ? { phase: "open", idea: "" } : null;
+  const controls: ConversationControls | null = mode === "continuous"
+    ? { phase: "open", autoEnd: ending.value === "auto", idea: "" } : null;
   conversation = controls;
   ideaStatus.hidden = true;
   evidence.replaceChildren();
@@ -436,6 +470,7 @@ wrapConversation.addEventListener("click", () => {
   ideaStatus.hidden = false;
   ideaStatus.textContent = "Wrapping up after the current turn";
   updateControls();
+  conversation.wake?.();
 });
 ideaInput.addEventListener("input", updateControls);
 steerConversation.addEventListener("submit", (event) => {
@@ -446,6 +481,7 @@ steerConversation.addEventListener("submit", (event) => {
   ideaStatus.hidden = false;
   ideaStatus.textContent = "Idea queued for the next reply";
   updateControls();
+  conversation.wake?.();
 });
 stop.addEventListener("click", () => {
   active?.abort();

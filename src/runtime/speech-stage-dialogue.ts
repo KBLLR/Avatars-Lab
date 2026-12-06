@@ -29,7 +29,7 @@ function isRepeated(text: string, history: readonly SpokenTurn[]) {
 export function readSpokenTurn(
   reply: string,
   { speaker, listener, history }: { speaker: string; listener: string | null; history: readonly SpokenTurn[] },
-  finalTurn: boolean,
+  { finalTurn, allowEnding }: { finalTurn: boolean; allowEnding: boolean },
 ) {
   const line = stripOuterQuotes(reply);
   const openingMarker = /^END\s*:\s*/iu;
@@ -53,6 +53,9 @@ export function readSpokenTurn(
     return { issue: "That repeats a recent line. Add a different concrete point or give one final takeaway.", repeated: true } as const;
   }
   const end = explicitEnd || closingPattern.test(text);
+  if (end && !allowEnding) {
+    return { issue: "Continue the conversation with a new point or question. Leave out farewells and ending markers." } as const;
+  }
   if ((end || finalTurn) && /[?？]$/u.test(text)) {
     return { issue: "Close with one concrete takeaway, without asking another question." } as const;
   }
