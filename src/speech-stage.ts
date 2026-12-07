@@ -12,6 +12,7 @@ import { readSpokenTurn, type SpokenTurn } from "./runtime/speech-stage-dialogue
 const SPEECH_MODEL = "tts/qwen";
 const HERETIC_MODEL = "text/qwen3.5-4b-heretic-mlx-mxfp4";
 const HERETIC_BASE_URL = "/api/speech-stage/heretic";
+const HERETIC_OFFLINE = "Heretic is offline. Start Speech Stage Heretic (4B) in Core-X Wall, or choose Core-X resident.";
 const CONVERSATION_CONTEXT_TURNS = 8;
 const MIN_TURNS_BEFORE_CLOSING_CUE = 4;
 const DEVELOPMENT_BEATS = [
@@ -98,11 +99,16 @@ function selectedDialogueModel() {
     : { baseUrl: "/api/llm" };
 }
 
-let hereticProbe = 0;
+let hereticProbe: Promise<boolean> | undefined;
 
-async function loadHereticAvailability() {
-  const probe = ++hereticProbe;
+function loadHereticAvailability() {
+  hereticProbe ??= probeHereticAvailability().finally(() => { hereticProbe = undefined; });
+  return hereticProbe;
+}
+
+async function probeHereticAvailability() {
   const option = dialogueModel.options[1];
+  const wasReady = !option.disabled;
   let ready = false;
   try {
     const response = await fetch(`${HERETIC_BASE_URL}/health`, {
@@ -117,10 +123,25 @@ async function loadHereticAvailability() {
   } catch {
     // The optional worker may be stopped even while Avatar Labs is running.
   }
-  if (probe !== hereticProbe) return;
   option.textContent = ready ? "Qwen 3.5 4B Heretic (isolated)" : "Qwen 3.5 4B Heretic (offline)";
   option.disabled = !ready;
   updateControls();
+  if (!active && dialogueModel.value === "heretic") {
+    if (wasReady && !ready) setStatus(HERETIC_OFFLINE, true);
+    if (ready && status.textContent === HERETIC_OFFLINE) setStatus("Heretic ready");
+  }
+  return ready;
+}
+
+async function requestStageReply(options: Parameters<typeof requestResidentReply>[0]) {
+  try {
+    return await requestResidentReply(options);
+  } catch (error) {
+    if (options.expectedModel === HERETIC_MODEL && !options.signal?.aborted && !(await loadHereticAvailability())) {
+      throw new Error(HERETIC_OFFLINE);
+    }
+    throw error;
+  }
 }
 
 async function loadStage() {
@@ -177,7 +198,7 @@ async function generateDialogue() {
   updateControls();
   setStatus("Generating dialogue");
   try {
-    const reply = await requestResidentReply({
+    const reply = await requestStageReply({
       ...selectedDialogueModel(),
       input: [{
         role: "user",
@@ -371,7 +392,7 @@ async function converse(
         ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
       !finalTurn && !controls.autoEnd ? "Keep the conversation open. Skip endings and goodbyes." : "",
     ].filter(Boolean).join(" ");
-    const request = (revision?: string, recentHistory = history) => requestResidentReply({
+    const request = (revision?: string, recentHistory = history) => requestStageReply({
       ...target,
       input: [{ role: "user", content: JSON.stringify({ ...context, history: recentHistory }) }],
       instructions: revision ? `${instructions} Try a shorter, different line. ${revision}` : instructions,
@@ -529,7 +550,13 @@ for (const { avatar } of cast) avatar.addEventListener("change", () => void load
 void loadGateway();
 void loadHereticAvailability();
 window.addEventListener("focus", () => void loadHereticAvailability());
-dialogueModel.addEventListener("change", updateControls);
+window.setInterval(() => {
+  if (!document.hidden && !active && dialogueModel.value === "heretic") void loadHereticAvailability();
+}, 10_000);
+dialogueModel.addEventListener("change", () => {
+  if (dialogueModel.value !== "heretic" && status.textContent === HERETIC_OFFLINE) setStatus("Core-X resident selected");
+  updateControls();
+});
 void (async () => {
   try {
     roster = await loadAvatarList(cast[0].avatar);
