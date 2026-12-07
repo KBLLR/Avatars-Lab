@@ -436,8 +436,7 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
   await expect(picker).toHaveValue("resident");
   await expect(picker.locator('option[value="heretic"]')).toHaveJSProperty("disabled", true);
   liveModel = heretic;
-  await page.reload();
-  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(picker.locator('option[value="heretic"]')).toHaveJSProperty("disabled", false);
   await picker.selectOption("heretic");
   await page.getByRole("button", { name: "Start Conversation" }).click();
@@ -446,6 +445,14 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
   await page.getByRole("button", { name: "Generate Dialogue" }).click();
   await expect(page.locator("#stage-status")).toHaveText("Dialogue ready to edit or play");
   await expect(page.locator("[data-dialogue]").first()).toHaveValue("One.");
+  liveModel = null;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(picker.locator('option[value="heretic"]')).toHaveJSProperty("disabled", true);
+  await expect(picker).toHaveValue("heretic");
+  await expect(page.getByRole("button", { name: "Start Conversation" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Generate Dialogue" })).toBeDisabled();
+  await picker.selectOption("resident");
+  await expect(page.getByRole("button", { name: "Start Conversation" })).toBeEnabled();
   expect(seen).toEqual(["heretic", "heretic"]);
 });
 

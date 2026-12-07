@@ -81,9 +81,10 @@ function updateControls() {
   ending.disabled = Boolean(active);
   dialogueModel.disabled = Boolean(active);
   playback.disabled = Boolean(active);
-  generate.disabled = !duo || building || Boolean(active);
+  const dialogueReady = dialogueModel.value !== "heretic" || !dialogueModel.options[1].disabled;
+  generate.disabled = !duo || building || Boolean(active) || !dialogueReady;
   play.disabled = !duo || building || !gatewayReady || Boolean(active);
-  startConversation.disabled = play.disabled;
+  startConversation.disabled = play.disabled || !dialogueReady;
   stop.disabled = !active || active.signal.aborted;
   const canSteer = Boolean(conversation?.phase === "open" && !active?.signal.aborted);
   wrapConversation.disabled = !canSteer;
@@ -97,19 +98,29 @@ function selectedDialogueModel() {
     : { baseUrl: "/api/llm" };
 }
 
+let hereticProbe = 0;
+
 async function loadHereticAvailability() {
+  const probe = ++hereticProbe;
   const option = dialogueModel.options[1];
+  let ready = false;
   try {
-    const response = await fetch(`${HERETIC_BASE_URL}/health`, { signal: AbortSignal.timeout(3000) });
-    if (!response.ok) return;
-    const { services } = await response.json();
-    const lane = services?.["mlx-llm"];
-    if (lane?.status !== "healthy" || lane.model_loaded !== true || lane.current_model !== HERETIC_MODEL) return;
-    option.textContent = "Qwen 3.5 4B Heretic (isolated)";
-    option.disabled = false;
+    const response = await fetch(`${HERETIC_BASE_URL}/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (response.ok) {
+      const { services } = await response.json();
+      const lane = services?.["mlx-llm"];
+      ready = lane?.status === "healthy" && lane.model_loaded === true && lane.current_model === HERETIC_MODEL;
+    }
   } catch {
-    // The local experiment is opt-in. The resident route remains available.
+    // The optional worker may be stopped even while Avatar Labs is running.
   }
+  if (probe !== hereticProbe) return;
+  option.textContent = ready ? "Qwen 3.5 4B Heretic (isolated)" : "Qwen 3.5 4B Heretic (offline)";
+  option.disabled = !ready;
+  updateControls();
 }
 
 async function loadStage() {
@@ -517,6 +528,8 @@ for (const { avatar } of cast) avatar.addEventListener("change", () => void load
 
 void loadGateway();
 void loadHereticAvailability();
+window.addEventListener("focus", () => void loadHereticAvailability());
+dialogueModel.addEventListener("change", updateControls);
 void (async () => {
   try {
     roster = await loadAvatarList(cast[0].avatar);

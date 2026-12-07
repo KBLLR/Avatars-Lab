@@ -1,4 +1,12 @@
-# Try 4B Heretic in Speech Stage
+# Use 4B Heretic in Speech Stage
+
+## Regular Speech Stage
+
+Open Core-X Wall, choose the Services tab, select **Speech Stage Heretic (4B)**, and press `s` to start it. The launcher checks normal memory pressure and verifies the local pinned snapshot. Use `o` on that row to open the [regular Speech Stage](http://127.0.0.1:5185/speech-stage.html) while Avatar Labs is running. Select **Qwen 3.5 4B Heretic (isolated)** under **Dialogue model**. Returning to the tab checks the service again. **Core-X resident** is the default.
+
+The optional service has its own loopback Gateway and text worker. Qwen TTS still uses the main Gateway. If Heretic becomes unavailable, generation with that selection stays blocked until you restore it or choose **Core-X resident**. Use Wall's stop action on the Heretic row when you finish with that lane.
+
+## Standalone preview
 
 Start the preview from the Avatar Labs checkout containing this change. The normal Core-X Gateway and MLX Audio worker supply Qwen TTS. The pinned Heretic snapshot and its download receipt must be present on the model SSD.
 
@@ -14,7 +22,7 @@ Set `HERETIC_SNAPSHOT` to the verified snapshot directory and `PREVIEW_EVIDENCE`
 
 Open Speech Stage and select **Qwen 3.5 4B Heretic (isolated)** under **Dialogue model**. Choose the avatars, voices, and topic as usual. **Generate Dialogue** and **Start Conversation** use the selected text model. The selected speech playback mode controls Qwen TTS independently.
 
-**Core-X resident** is the default. Heretic is disabled if the candidate is unavailable when the page loads. Refresh after starting the optional preview. Use Ctrl-C on the runner to close its three processes.
+Heretic is disabled while the candidate is unavailable. Use Ctrl-C on the runner to close its three processes. If the standalone preview is already running and you want to use its worker in regular Speech Stage, set `AVATAR_LABS_SPEECH_STAGE_HERETIC_ATTACH_PORT` to the verified preview worker's port in the shell that starts Wall. Wall then owns only its Gateway. The standalone preview retains custody of the worker.
 
 ## Verification
 
