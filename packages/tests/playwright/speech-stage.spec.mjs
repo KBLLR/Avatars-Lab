@@ -415,15 +415,16 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
   const spoken = [];
   let liveModel = resident;
   await mockStreamingSpeech(page, spoken);
-  await page.route(base + "/health", (route) => route.fulfill({
-    json: { services: { "mlx-llm": { status: "healthy", model_loaded: true, current_model: liveModel } } },
-  }));
+  await page.route(base + "/health", (route) => liveModel
+    ? route.fulfill({ json: { services: { "mlx-llm": { status: "healthy", model_loaded: true, current_model: liveModel } } } })
+    : route.fulfill({ status: 502 }));
   await page.route("**/api/llm/v1/responses/resident", (route) => {
     seen.push("resident");
     return route.abort();
   });
   await page.route(base + "/v1/responses/resident", (route) => {
     seen.push("heretic");
+    if (!liveModel) return route.fulfill({ status: 502 });
     const model = seen.length === 1 ? resident : heretic;
     return route.fulfill({
       headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
@@ -446,14 +447,19 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
   await expect(page.locator("#stage-status")).toHaveText("Dialogue ready to edit or play");
   await expect(page.locator("[data-dialogue]").first()).toHaveValue("One.");
   liveModel = null;
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  await expect(page.locator("#stage-status")).toContainText("Heretic is offline. Start Speech Stage Heretic (4B) in Core-X Wall");
   await expect(picker.locator('option[value="heretic"]')).toHaveJSProperty("disabled", true);
   await expect(picker).toHaveValue("heretic");
   await expect(page.getByRole("button", { name: "Start Conversation" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Generate Dialogue" })).toBeDisabled();
-  await picker.selectOption("resident");
+  expect(spoken).toHaveLength(0);
+  liveModel = heretic;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.locator("#stage-status")).toHaveText("Heretic ready");
   await expect(page.getByRole("button", { name: "Start Conversation" })).toBeEnabled();
-  expect(seen).toEqual(["heretic", "heretic"]);
+  await picker.selectOption("resident");
+  expect(seen).toEqual(["heretic", "heretic", "heretic"]);
 });
 
 test("Speech Stage verifies streamed and buffered gaps with a matched cast and pinned Stop", async ({ page }) => {
