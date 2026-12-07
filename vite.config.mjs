@@ -32,7 +32,15 @@ const riggingPortalUrl = (
 ).replace(/\/$/, "");
 
 const speechStageGateway = () => {
-  const configured = process.env.AVATAR_LABS_SPEECH_STAGE_HERETIC_GATEWAY_URL;
+  let configured = process.env.AVATAR_LABS_SPEECH_STAGE_HERETIC_GATEWAY_URL;
+  if (!configured) {
+    const topologyPath = resolve(repoRoot, "core-x/config/runtime-topology.json");
+    if (existsSync(topologyPath)) {
+      const { explicit_targets: targets } = JSON.parse(readFileSync(topologyPath, "utf8"));
+      const health = targets?.find(({ id }) => id === "speech-stage-heretic")?.health_url;
+      if (health) configured = new URL(health).origin;
+    }
+  }
   if (!configured) return null;
   const url = new URL(configured);
   if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port ||
