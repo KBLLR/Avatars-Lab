@@ -52,21 +52,38 @@ const speechStageGateway = () => {
 };
 const hereticGatewayUrl = speechStageGateway();
 
+const speechSourcesUrl = new URL(process.env.COREX_UI_API_URL || "http://127.0.0.1:5201");
+if (speechSourcesUrl.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(speechSourcesUrl.hostname) ||
+    speechSourcesUrl.username || speechSourcesUrl.password || speechSourcesUrl.pathname !== "/" ||
+    speechSourcesUrl.search || speechSourcesUrl.hash) {
+  throw new Error("Speech Stage sources require a loopback Core-X UI API.");
+}
+
+function isLocalStageRequest(req, method) {
+  const host = req.headers.host ?? "";
+  return req.method === method && req.socket.remoteAddress === "127.0.0.1" &&
+    /^127\.0\.0\.1(?::\d+)?$/.test(host) && req.headers["sec-fetch-site"] !== "cross-site" &&
+    (!req.headers.origin || req.headers.origin === `http://${host}`);
+}
+
 const createApiProxy = () => ({
+  "^/api/speech-stage/sources/(?:web$|papers(?:\\?|$))": {
+    target: speechSourcesUrl.origin,
+    changeOrigin: true,
+    rewrite: (path) => path.startsWith("/api/speech-stage/sources/papers")
+      ? path.replace("/api/speech-stage/sources/papers", "/api/research/papers")
+      : "/api/search/web",
+    bypass(req) {
+      if (!isLocalStageRequest(req, req.url?.endsWith("/web") ? "POST" : "GET")) return false;
+    },
+  },
   ...(hereticGatewayUrl && {
     "^/api/speech-stage/heretic/(?:health|v1/responses/resident)$": {
       target: hereticGatewayUrl,
       changeOrigin: true,
       rewrite: (path) => path.replace(/^\/api\/speech-stage\/heretic/, ""),
       bypass(req) {
-        const method = req.url?.endsWith("/health") ? "GET" : "POST";
-        const host = req.headers.host ?? "";
-        if (req.method !== method || req.socket.remoteAddress !== "127.0.0.1" ||
-            !/^127\.0\.0\.1(?::\d+)?$/.test(host) ||
-            req.headers["sec-fetch-site"] === "cross-site" ||
-            (req.headers.origin && req.headers.origin !== `http://${host}`)) {
-          return false;
-        }
+        if (!isLocalStageRequest(req, req.url?.endsWith("/health") ? "GET" : "POST")) return false;
       },
     },
   }),

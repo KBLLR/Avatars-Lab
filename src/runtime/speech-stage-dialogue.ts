@@ -10,6 +10,30 @@ function stripOuterQuotes(text: string) {
   return text.replace(/^(?:"([^]*)"|“([^]*)”)$/u, "$1$2").trim();
 }
 
+const commitmentLead = /^(?:okay[,. ]+|yes[,. ]+)?(?:let['’]s |(?:i|we)(?:['’]ll| will) |(?:i|we) (?:use|set|start|take|bring|keep|build|put|post|run|move|add|hold|choose|meet|place|mark) )/iu;
+const proposalLead = /^(?:how about\b|what (?:about|if)\b|i suggest\b|(?:i|we) (?:could|can|should)\b)/iu;
+const agreementLead = /^(?:i agree\b|agreed\b|that works\b|de acuerdo\b|estoy de acuerdo\b)/iu;
+const objection = /\b(?:but|instead|unless|however|rather|swap|replace|not|don['’]t|won['’]t|pero|aunque|en vez de)\b/iu;
+const genericDecisionWords = new Set("okay agree agreed shall will could should would instead about works thing time start first next let's try test decide use set make add get take bring plan ready ask help want own".split(" "));
+const decisionTerms = (text: string) => new Set(
+  [...contentWords(words(text))].filter((word) => !genericDecisionWords.has(word)).map((word) =>
+    word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word),
+);
+
+export function settlesProposal(proposal: SpokenTurn, reply: SpokenTurn) {
+  if (proposal.speaker === reply.speaker ||
+      !(proposalLead.test(proposal.text) || commitmentLead.test(proposal.text)) ||
+      objection.test(reply.text) || /[?？]$/u.test(reply.text)) return false;
+  if (agreementLead.test(reply.text)) return true;
+  if (!commitmentLead.test(reply.text)) return false;
+
+  const proposed = decisionTerms(proposal.text);
+  const committed = decisionTerms(reply.text);
+  const shared = [...committed].filter((word) => proposed.has(word)).length;
+  // Match a concrete part of the proposal and require an action beyond an echo.
+  return shared >= 2 && shared / Math.min(proposed.size, committed.size) >= 0.4 && shared < committed.size;
+}
+
 function isRepeated(text: string, history: readonly SpokenTurn[]) {
   const tokens = words(text);
   const phrase = ` ${tokens.join(" ")} `;

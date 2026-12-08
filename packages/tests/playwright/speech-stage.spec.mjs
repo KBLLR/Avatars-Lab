@@ -170,14 +170,16 @@ async function mockStreamingSpeech(page, spoken) {
   });
 }
 
-test("Speech Stage keeps alternating replies and stops a pending resident turn", async ({ page }) => {
+test("Speech Stage keeps an implicit decision beyond recent turns and stops a pending resident turn", async ({ page }) => {
   const model = "text/qwen3.5-2b-optiq-4bit";
   const spoken = [];
   const generated = [];
+  const topic = "The shoot moves indoors. Choose a location, set up the room, and notify the crew.";
   const linesForTurns = [
     "The storm reached the studio early.", "Let's move to the empty hall.",
-    "The room has two tall windows.", "I'll check for reflections in the glass.",
-    "We should tape down the cables.", "Can the guitarist move nearer the door?",
+    "I'll unlock the empty hall entrance before the crew arrives.", "We can use the courtyard instead of the empty hall.",
+    "How about we ask the neighbors to bring their own projectors?",
+    "Let's stick to the handheld reels and ask neighbors if they want to help set them up.",
     "A low tripod would open the frame.", "Reserve a spare battery for the monitor.",
     "I'll update the call sheet.", "Tell wardrobe to bring dry shoes.",
   ];
@@ -206,7 +208,7 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
 
   await page.goto("/speech-stage.html");
   await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
-  await page.getByLabel("Dialogue topic (optional)").fill("Moving a shoot indoors");
+  await page.getByLabel("Dialogue topic (optional)").fill(topic);
   const script = page.locator("[data-dialogue]");
   const original = await script.first().inputValue();
   const names = [await page.locator("#speaker-a").textContent(), await page.locator("#speaker-b").textContent()];
@@ -223,13 +225,18 @@ test("Speech Stage keeps alternating replies and stops a pending resident turn",
 
     for (const [index, turn] of generated.entries()) {
       expect(turn.context).toMatchObject({
-        topic: "Moving a shoot indoors",
+        topic,
         speaker: names[index % 2],
         listener: names[(index + 1) % 2],
         history: generated.slice(Math.max(0, index - 8), index).map(({ context, text }) =>
           ({ speaker: context.speaker, text })),
       });
     }
+    expect(generated[10].context.decisions).toEqual([{
+      proposal: { speaker: names[1], text: linesForTurns[1] },
+      followThrough: { speaker: names[0], text: linesForTurns[2] },
+    }]);
+    expect(generated[10].context.history.map(({ text }) => text)).not.toContain(linesForTurns[1]);
     const canceled = page.waitForEvent("requestfailed", {
       predicate: (request) => new URL(request.url()).pathname === "/api/llm/v1/responses/resident",
     });
@@ -460,6 +467,116 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
   await expect(page.getByRole("button", { name: "Start Conversation" })).toBeEnabled();
   await picker.selectOption("resident");
   expect(seen).toEqual(["heretic", "heretic", "heretic"]);
+});
+
+test("Speech Stage can search, use distinct modes, show subtitles, and export the completed dialogue", async ({ page }) => {
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  const spoken = [];
+  const generated = [];
+  const queries = [];
+  const opening = "The library should reserve a monitored room for group work.";
+  await mockStreamingSpeech(page, spoken);
+  await page.route("**/api/speech-stage/sources/web", async (route) => {
+    queries.push(route.request().postDataJSON());
+    await route.fulfill({ json: { results: [
+      { title: "Library room trial", provider: "brave", url: "https://example.org/library", snippet: "Compare quiet and group rooms." },
+      { title: "Invalid link", provider: "brave", url: "javascript:alert(1)" },
+    ] } });
+  });
+  await page.route("**/api/speech-stage/sources/papers?*", (route) => route.fulfill({ json: { cards: [
+    { title: "Library acoustics", source: "arxiv", url: "https://example.org/paper", summary: "Sound levels in shared study rooms.", published_at: "2026-12-01" },
+    { title: "Unrelated paper", source: "arxiv", url: "https://example.org/other", summary: "Patterns in orbital dynamics." },
+  ] } }));
+  let release;
+  const unfinished = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/llm/v1/responses/resident", async (route) => {
+    const body = route.request().postDataJSON();
+    const context = JSON.parse(body.input[0].content);
+    generated.push({ context, instructions: body.instructions });
+    if (context.speakerPosition === "B") {
+      await unfinished;
+      await route.abort().catch(() => {});
+      return;
+    }
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: context.speakers ? JSON.stringify([
+        "Let us define the question.", "Which study groups need space?", "We can compare room usage.", "We should review the data next week.",
+      ]) : opening },
+    });
+  });
+
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(page.locator("#gateway-state")).toHaveText("Audio online");
+  await page.getByText("Sources", { exact: true }).click();
+  await page.getByLabel("Source query").fill("library");
+  expect(queries).toEqual([]);
+  await page.getByRole("button", { name: "Find sources" }).click();
+  await expect(page.getByRole("link", { name: "Library room trial" })).toHaveAttribute("href", "https://example.org/library");
+  await expect(page.getByText("Invalid link")).toHaveCount(0);
+  expect(queries).toEqual([{ query: "library", max_results: 6 }]);
+
+  await page.getByLabel("Search type").selectOption("papers");
+  await expect(page.getByRole("link", { name: "Library room trial" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Find sources" }).click();
+  await expect(page.getByRole("link", { name: "Library acoustics" })).toBeVisible();
+  await expect(page.getByText("Unrelated paper")).toHaveCount(0);
+
+  const modes = new Map([
+    ["academic", "Speaker A teaches"],
+    ["debate", "Speaker A makes the case"],
+    ["critique", "Speaker A describes the work"],
+    ["informational", "Speaker A briefs"],
+  ]);
+  for (const [mode, direction] of modes) {
+    await page.getByLabel("Conversation mode").selectOption(mode);
+    await page.getByRole("button", { name: "Generate Dialogue" }).click();
+    await expect(page.locator("#stage-status")).toHaveText("Dialogue ready to edit or play");
+    expect(generated.at(-1).instructions).toContain(direction);
+    expect(generated.at(-1).context.sourceNotes).toEqual([{
+      title: "Library acoustics", snippet: "Sound levels in shared study rooms.", provider: "arxiv", date: "2026-12-01",
+    }]);
+  }
+  await page.getByLabel("Conversation mode").selectOption("debate");
+  await page.getByLabel("Dialogue topic (optional)").fill("Should libraries separate quiet and group areas?");
+  const observedCaptions = [];
+  await page.exposeFunction("recordCaption", (value) => observedCaptions.push(value));
+  await page.evaluate(() => {
+    const overlay = document.querySelector("#speech-subtitles");
+    new MutationObserver(() => {
+      if (!overlay.hidden) void window.recordCaption(overlay.textContent.trim());
+    }).observe(overlay, { subtree: true, childList: true, attributes: true });
+  });
+  try {
+    await page.getByRole("button", { name: "Start Conversation" }).click();
+    await expect(page.getByLabel("Conversation mode")).toBeDisabled();
+    await expect(page.getByRole("list", { name: "Completed turns" }).locator("li")).toHaveCount(1);
+    expect(observedCaptions.some((caption) => caption.includes(opening))).toBe(true);
+    expect(spoken.map((req) => req.input)).toEqual([opening]);
+    expect(generated[4].instructions).toContain("Speaker A makes the case");
+    expect(generated[4].instructions).toContain("State the proposition you support");
+    expect(generated[4].context.speakerPosition).toBe("A");
+    await expect.poll(() => generated[5]?.context.speakerPosition).toBe("B");
+    expect(generated[5].instructions).toContain("Answer the last claim with a reason, counterexample, or concession");
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Subtitles" })).toBeHidden();
+  } finally { release(); }
+  const getFile = async (label) => {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: label }).click();
+    return readFile(await (await download).path(), "utf8");
+  };
+  const transcript = await getFile("Markdown transcript");
+  expect(transcript).toContain("# Debate transcript");
+  expect(transcript).toContain("## Case for the proposition");
+  expect(transcript).toContain("[Library acoustics](<https://example.org/paper>)");
+  expect(transcript).toContain(opening);
+  const vtt = await getFile("WebVTT subtitles");
+  expect(vtt).toMatch(/^WEBVTT\n\n1\n00:00:00\.000 --> 00:00:00\.\d{3}/);
+  expect(vtt).toContain(opening);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator("body").evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("Speech Stage verifies streamed and buffered gaps with a matched cast and pinned Stop", async ({ page }) => {
