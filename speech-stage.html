@@ -20,9 +20,15 @@
       <section class="facial-stage" data-theme="vectra" aria-label="Two-avatar stage">
         <div id="speech-stage" class="facial-stage__canvas"></div>
         <output id="stage-status" class="facial-stage__status" role="status">Loading cast</output>
-        <div class="speech-stage__cast" aria-label="Cast positions">
-          <div class="speech-stage__role"><span id="speaker-a">Speaker A</span><span id="state-a">Ready</span></div>
-          <div class="speech-stage__role"><span id="speaker-b">Speaker B</span><span id="state-b">Ready</span></div>
+        <div class="speech-stage__overlay">
+          <div id="speech-subtitles" class="speech-stage__subtitles" role="region" aria-label="Subtitles" hidden>
+            <strong id="subtitle-speaker"></strong>
+            <span id="subtitle-text"></span>
+          </div>
+          <div class="speech-stage__cast" aria-label="Cast positions">
+            <div class="speech-stage__role"><span id="speaker-a">Speaker A</span><span id="state-a">Ready</span></div>
+            <div class="speech-stage__role"><span id="speaker-b">Speaker B</span><span id="state-b">Ready</span></div>
+          </div>
         </div>
       </section>
       <aside class="facial-panel speech-stage__inspector" aria-label="Dialogue inspector">
@@ -35,10 +41,19 @@
               <option value="auto">End naturally</option>
             </select></label>
           </div>
-          <label class="facial-field"><span>Dialogue model</span><select id="dialogue-model">
-            <option value="resident">Core-X resident</option>
-            <option value="heretic" disabled>Qwen 3.5 4B Heretic (offline)</option>
-          </select></label>
+          <div class="speech-stage__settings speech-stage__model-settings">
+            <label class="facial-field"><span>Dialogue model</span><select id="dialogue-model">
+              <option value="resident">Core-X resident</option>
+              <option value="heretic" disabled>Qwen 3.5 4B Heretic (offline)</option>
+            </select></label>
+            <label class="facial-field"><span>Conversation mode</span><select id="conversation-mode">
+              <option value="conversation">Conversation</option>
+              <option value="academic">Academic lesson</option>
+              <option value="debate">Debate</option>
+              <option value="critique">Critique</option>
+              <option value="informational">Informational</option>
+            </select></label>
+          </div>
           <div class="speech-stage__actions">
             <button id="start-conversation" class="facial-command facial-command--primary" type="button" disabled>Start Conversation</button>
             <button id="wrap-conversation" class="facial-command" type="button" disabled>Wrap up</button>
@@ -51,6 +66,22 @@
           </form>
         </section>
         <div class="speech-stage__details" role="region" aria-label="Cast, script, and run evidence" tabindex="0">
+          <details class="facial-section speech-stage__sources">
+            <summary>Sources</summary>
+            <form id="speech-source-search">
+              <div class="speech-stage__fields">
+                <label class="facial-field"><span>Search type</span><select id="speech-source-kind">
+                  <option value="web">Web search</option>
+                  <option value="papers">Recent papers</option>
+                </select></label>
+                <label class="facial-field"><span>Source query</span><input id="speech-source-query" type="search" maxlength="240" autocomplete="off" /></label>
+              </div>
+              <p id="speech-source-hint">Only the search query is sent to Core-X’s web providers.</p>
+              <button id="speech-find-sources" class="facial-command" type="submit">Find sources</button>
+            </form>
+            <output id="speech-source-status" role="status"></output>
+            <ol id="speech-source-results" class="speech-stage__evidence" aria-label="Sources supplied to dialogue"></ol>
+          </details>
           <section class="facial-section" aria-labelledby="cast-title">
             <h2 id="cast-title">Cast and Voices</h2>
             <div class="speech-stage__fields">
@@ -86,6 +117,11 @@
               <option value="streaming">Streaming</option>
               <option value="buffered">Buffered WAV</option>
             </select></label>
+            <div class="speech-stage__outputs">
+              <label class="speech-stage__subtitles-control"><input id="show-subtitles" type="checkbox" checked /> Show subtitles</label>
+              <button id="download-transcript" class="facial-command" type="button" disabled>Markdown transcript</button>
+              <button id="download-subtitles" class="facial-command" type="button" disabled>WebVTT subtitles</button>
+            </div>
             <dl class="facial-metrics">
               <div class="facial-metric"><dt>Speech model</dt><dd>Qwen TTS</dd></div>
               <div class="facial-metric"><dt>Gateway</dt><dd id="gateway-state">Checking</dd></div>
