@@ -82,6 +82,23 @@
             <output id="speech-source-status" role="status"></output>
             <ol id="speech-source-results" class="speech-stage__evidence" aria-label="Sources supplied to dialogue"></ol>
           </details>
+          <details class="facial-section speech-stage__scene">
+            <summary>Scene</summary>
+            <div class="speech-stage__scene-controls">
+              <label class="speech-stage__subtitles-control"><input id="speech-camera-cues" type="checkbox" /> Follow the speaker with the camera</label>
+              <label class="speech-stage__subtitles-control"><input id="speech-light-cues" type="checkbox" /> Shift the key light with each speaker</label>
+              <label class="facial-field"><span>Backdrop</span><select id="speech-backdrop"><option value="">Studio</option></select></label>
+              <label class="speech-stage__subtitles-control"><input id="speech-cycle-backdrops" type="checkbox" disabled /> Cycle backdrops with dialogue</label>
+              <label class="speech-stage__subtitles-control"><input id="speech-panorama" type="checkbox" /> Import as a 360° panorama (2:1)</label>
+              <label class="facial-field"><span>Backdrop file</span><input id="speech-backdrop-file" type="file" accept=".hdr,image/jpeg,image/png,image/webp" /></label>
+              <label class="facial-field"><span>Direct image URL</span><input id="speech-backdrop-url" type="url" autocomplete="off" required /></label>
+              <div class="speech-stage__fields">
+                <button id="speech-download-backdrop" class="facial-command" type="button">Download image</button>
+                <button id="speech-clear-backdrops" class="facial-command" type="button" disabled>Clear backdrops</button>
+              </div>
+              <output id="speech-backdrop-status" role="status"></output>
+            </div>
+          </details>
           <section class="facial-section" aria-labelledby="cast-title">
             <h2 id="cast-title">Cast and Voices</h2>
             <div class="speech-stage__fields">

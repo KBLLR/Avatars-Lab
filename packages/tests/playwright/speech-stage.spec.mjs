@@ -541,6 +541,73 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
   }
 });
 
+test("Speech Stage cues both actors and cycles photo and panorama backdrops on speech onset", async ({ page }) => {
+  const spoken = [];
+  await mockStreamingSpeech(page, spoken);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  const smallImage = async (width, height, color) => Buffer.from(await page.evaluate(({ width, height, color }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    context.fillStyle = color;
+    context.fillRect(0, 0, width, height);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, { width, height, color }), "base64");
+  const photo = await smallImage(32, 24, "#183a61");
+  const panorama = await smallImage(64, 32, "#674226");
+  const remote = "https://stage-assets.example/topic-study.png";
+  await page.route(remote, (route) => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" }, contentType: "image/png", body: photo,
+  }));
+  await page.evaluate(async () => {
+    const { SpeechStageScene } = await import("/src/runtime/speech-stage-scene.ts");
+    const original = SpeechStageScene.prototype.update;
+    window.sceneEvidence = {};
+    SpeechStageScene.prototype.update = function (dt) {
+      original.call(this, dt);
+      if (!this.speaking || !this.studio || !this.speaker) return;
+      const { head, position, keyPosition, scene } = this.studio;
+      const peer = this.duo.getHead("avatar_b");
+      window.sceneEvidence[this.speaker] = {
+        mutualGaze: head.speakTo === peer && peer.speakTo === head &&
+          head.animQueue.some(({ template }) => template?.name === "lookat") &&
+          peer.animQueue.some(({ template }) => template?.name === "lookat"),
+        camera: head.camera.position.x - position.x,
+        key: head.lightDirect.position.x - keyPosition.x,
+        image: Boolean(scene.background?.isTexture),
+        backdropLightsScene: scene.environment === scene.background,
+      };
+    };
+  });
+  await page.getByText("Scene", { exact: true }).click();
+  await page.getByLabel("Follow the speaker with the camera").check();
+  await page.getByLabel("Shift the key light with each speaker").check();
+  await page.getByLabel("Direct image URL").fill(remote);
+  await page.getByRole("button", { name: "Download image" }).click();
+  await expect(page.locator("#speech-backdrop-status")).toHaveText("Photo backdrop ready.");
+  await page.getByLabel("Import as a 360° panorama (2:1)").check();
+  await page.getByLabel("Backdrop file").setInputFiles({ name: "studio-panorama.png", mimeType: "image/png", buffer: panorama });
+  await expect(page.locator("#speech-backdrop-status")).toHaveText("360° environment ready.");
+  await page.getByLabel("Cycle backdrops with dialogue").check();
+  await page.getByRole("button", { name: "Play Dialogue" }).click();
+  await expect(page.locator("#stage-status")).toHaveText("Dialogue complete", { timeout: 20_000 });
+  expect(spoken).toHaveLength(4);
+  const staged = await page.evaluate(() => window.sceneEvidence);
+  expect(staged.avatar_a).toMatchObject({ mutualGaze: true, image: true, backdropLightsScene: false });
+  expect(staged.avatar_b).toMatchObject({ mutualGaze: true, image: true, backdropLightsScene: true });
+  expect(staged.avatar_a.camera).toBeLessThan(-0.02);
+  expect(staged.avatar_b.camera).toBeGreaterThan(0.02);
+  expect(staged.avatar_a.key).toBeLessThan(-0.05);
+  expect(staged.avatar_b.key).toBeGreaterThan(0.05);
+  await page.getByRole("button", { name: "Clear backdrops" }).click();
+  await expect(page.getByRole("combobox", { name: "Backdrop", exact: true })).toHaveValue("");
+  expect(errors).toEqual([]);
+});
+
 test("Speech Stage can search, use distinct modes, show subtitles, and export the completed dialogue", async ({ page }) => {
   const model = "text/qwen3.5-2b-optiq-4bit";
   const spoken = [];

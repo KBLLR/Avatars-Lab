@@ -10,6 +10,7 @@ import { requestResidentReply } from "./runtime/openresponses-client";
 import { readSpokenTurn, settlesProposal, type SpokenTurn } from "./runtime/speech-stage-dialogue";
 import { SPEECH_FORMATS, speechFormat, subtitleFile, transcriptFile, type SpeechCue, type SpeechFormat, type SpeechSource } from "./runtime/speech-stage-formats";
 import { searchSpeechSources } from "./runtime/speech-stage-sources";
+import { SpeechStageScene } from "./runtime/speech-stage-scene";
 
 const SPEECH_MODEL = "tts/qwen";
 const HERETIC_MODEL = "text/qwen3.5-4b-heretic-mlx-mxfp4";
@@ -27,6 +28,7 @@ const VISIBLE_TURNS = 30;
 const MAX_TURN_LENGTH = 240;
 const DEFAULT_DIALOGUE_TOPIC = "Choose a short, natural exchange for these two characters.";
 const stage = document.querySelector<HTMLElement>("#speech-stage")!;
+const stageScene = new SpeechStageScene(stage);
 const status = document.querySelector<HTMLOutputElement>("#stage-status")!;
 const gatewayState = document.querySelector<HTMLElement>("#gateway-state")!;
 const topic = document.querySelector<HTMLInputElement>("#dialogue-topic")!;
@@ -271,6 +273,7 @@ async function loadStage() {
   building = true;
   updateControls();
   setStatus("Loading cast");
+  stageScene.attach(null);
   duo?.dispose();
   duo = null;
   try {
@@ -288,7 +291,7 @@ async function loadStage() {
       spacing: 0.47,
     });
     try {
-      await next.init();
+      await next.init((_head, dt) => stageScene.update(dt));
       const audio = getDefaultHeadAudioConfig();
       for (const member of cast) {
         const head = next.getHead(member.id);
@@ -299,6 +302,7 @@ async function loadStage() {
       await Promise.all([...contexts].map((context) => context.audioWorklet.addModule("/worklets/pcm-player.js")));
       next.start();
       next.setMutualGaze();
+      stageScene.attach(next);
       [cast[0].label.textContent, cast[1].label.textContent] = [getAvatarLabel(first), getAvatarLabel(second)];
       duo = next;
       setStatus("Cast ready");
@@ -412,6 +416,7 @@ async function speakTurn(
       enqueue(audio.getChannelData(0).slice());
     }
   }, timeout, () => {
+    stageScene.beginTurn(line.avatar, line.index);
     currentSubtitle = { speaker: name, text: line.text };
     renderSubtitle();
     member.label.dataset.speaking = "";
@@ -433,6 +438,7 @@ async function speakTurn(
       if (index >= 0) listeningHead.animQueue.splice(index, 1);
     };
   }).finally(() => {
+    stageScene.endTurn();
     currentSubtitle = null;
     renderSubtitle();
     cleanupReaction?.();
@@ -641,6 +647,7 @@ async function runDialogue(mode: "scripted" | "continuous") {
     setStatus(run.signal.aborted ? stopped : error instanceof Error ? error.message : String(error), !run.signal.aborted);
   } finally {
     conversation = null;
+    stageScene.reset();
     active = null;
     if (controls?.idea) ideaStatus.textContent = "Conversation ended before this idea was sent";
     else if (controls?.phase === "closing") ideaStatus.hidden = true;
