@@ -53,6 +53,39 @@
 .speech-stage__sources a { color: var(--fg1); overflow-wrap: anywhere; }
 .speech-stage__sources li p { margin-block-start: var(--space-2); }
 
+#speech-backdrop-search-hint { color: var(--fg2); margin: 0; }
+.speech-stage__backdrop-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.speech-stage__backdrop-results[hidden] { display: none; }
+.speech-stage__backdrop-results li {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border: 1px dashed var(--border);
+  background: var(--mat-4-fill);
+}
+.speech-stage__backdrop-results img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--mat-5-fill);
+}
+.speech-stage__backdrop-credit {
+  color: var(--fg2);
+  font: 500 12px/1.35 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.speech-stage__backdrop-credit a { color: var(--fg1); }
+
 .speech-stage__role {
   display: grid;
   gap: var(--space-2);
