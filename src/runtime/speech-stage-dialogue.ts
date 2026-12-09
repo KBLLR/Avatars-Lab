@@ -77,13 +77,19 @@ function isRepeated(text: string, history: readonly SpokenTurn[]) {
 export function readSpokenTurn(
   reply: string,
   { speaker, listener, history }: { speaker: string; listener: string | null; history: readonly SpokenTurn[] },
-  { finalTurn, allowEnding }: { finalTurn: boolean; allowEnding: boolean },
+  { finalTurn, allowEnding, freeform = false }: { finalTurn: boolean; allowEnding: boolean; freeform?: boolean },
 ) {
   const line = stripOuterQuotes(reply);
   const openingMarker = /^END\s*:\s*/iu;
   const trailingMarker = /\s+END[.!:]?$/u;
   const explicitEnd = openingMarker.test(line) || trailingMarker.test(line);
   const text = stripOuterQuotes(line.replace(openingMarker, "").replace(trailingMarker, ""));
+  if (freeform) {
+    const spoken = text.replace(/\s+/gu, " ").trim();
+    return spoken
+      ? { text: spoken, end: allowEnding && (explicitEnd || closingPattern.test(spoken)) } as const
+      : { issue: "Give the listener a spoken reply." } as const;
+  }
   if (/\bEND\s*:/u.test(text)) {
     return { issue: "Write just one line. Keep the closing marker at the beginning." } as const;
   }

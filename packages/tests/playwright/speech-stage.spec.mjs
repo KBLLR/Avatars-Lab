@@ -491,6 +491,56 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
   expect(seen).toEqual(["heretic", "heretic", "heretic"]);
 });
 
+test("Speech Stage plays freeform Heretic replies and continues until Stop", async ({ page }) => {
+  const model = "text/qwen3.5-4b-heretic-mlx-mxfp4";
+  const base = "**/api/speech-stage/heretic";
+  const longReply = "Julien, I think families sometimes change the subject because they are afraid of saying the wrong thing.\nWe can acknowledge that fear and ask how the person would like to talk about their grief.";
+  const normalized = longReply.replace("\n", " ");
+  const spoken = [];
+  const requests = [];
+  let releasePending;
+  const pending = new Promise((resolve) => { releasePending = resolve; });
+  await mockStreamingSpeech(page, spoken);
+  await page.route(base + "/health", (route) => route.fulfill({
+    json: { services: { "mlx-llm": { status: "healthy", model_loaded: true, current_model: model } } },
+  }));
+  await page.route(base + "/v1/responses/resident", async (route) => {
+    requests.push(route.request().postDataJSON().instructions);
+    if (requests.length > 2) {
+      await pending;
+      await route.abort().catch(() => {});
+      return;
+    }
+    await route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: requests.length === 2 ? "END: " + longReply : longReply },
+    });
+  });
+
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.getByLabel("Dialogue model").selectOption("heretic");
+  await page.getByLabel("Dialogue topic (optional)").fill("Why families avoid discussing grief");
+  await page.locator("#conversation-ending").selectOption("keep-going");
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  try {
+    await expect.poll(() => requests.length, { timeout: 15_000 }).toBe(3);
+    await expect(page.getByRole("list", { name: "Completed turns" }).locator("li p")).toHaveText([normalized, normalized]);
+    expect(spoken.map(({ input, model, voice }) => [input, model, voice])).toEqual([
+      [normalized, "tts/qwen", "lullabot"], [normalized, "tts/qwen", "michael"],
+    ]);
+    expect(requests.every((instructions) => !instructions.includes("under 18 words"))).toBe(true);
+    const canceled = page.waitForEvent("requestfailed", {
+      predicate: (request) => new URL(request.url()).pathname === "/api/speech-stage/heretic/v1/responses/resident",
+    });
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await canceled;
+    await expect(page.locator("#stage-status")).toHaveText("Conversation stopped");
+  } finally {
+    releasePending();
+  }
+});
+
 test("Speech Stage can search, use distinct modes, show subtitles, and export the completed dialogue", async ({ page }) => {
   const model = "text/qwen3.5-2b-optiq-4bit";
   const spoken = [];

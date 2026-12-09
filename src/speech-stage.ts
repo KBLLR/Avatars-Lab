@@ -387,7 +387,8 @@ async function speakTurn(
   const listeningHead = currentStage.getHead(listener.id)!;
   const voice = member.voice.value;
   const name = member.label.textContent;
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
+  const speechBudget = Math.max(60_000, 15_000 + Math.ceil(line.text.length / 8) * 1_000);
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(speechBudget)]);
   const started = performance.now();
   setStatus(`Turn ${line.index + 1} · Synthesizing ${name}`);
 
@@ -494,6 +495,7 @@ async function converse(
 ) {
   const format = SPEECH_FORMATS[settings.format];
   const target = selectedDialogueModel();
+  const freeform = target.expectedModel === HERETIC_MODEL;
   const history: SpokenTurn[] = [];
   const decisions: { proposal: SpokenTurn; followThrough: SpokenTurn }[] = [];
   const characterRoles = roles.map(({ value }, index) => value.trim() || (
@@ -529,33 +531,38 @@ async function converse(
       `Act as ${speakerName} using speakerRole. Speak to the listener in first person and in the topic's language.`,
       format.direction,
       sourceDirection(settings),
-      finalTurn ? "This is the last reply. State one commitment or decision in fresh words. Skip questions and farewells."
-        : index === 0 ? format.opening || "Open with a specific observation or question about the topic."
+      finalTurn ? (freeform ? "This is the last reply. Close in your own words."
+        : "This is the last reply. State one commitment or decision in fresh words. Skip questions and farewells.")
+        : index === 0 ? format.opening || (freeform ? "Start the conversation on the chosen topic."
+          : "Open with a specific observation or question about the topic.")
           : idea ? "Answer the last line. Add one practical detail from directorIdea."
-            : `${format.next || DEVELOPMENT_BEATS[(index - 1) % DEVELOPMENT_BEATS.length]} Do not restate an earlier point or quote a line from history.`,
+            : freeform ? format.next : `${format.next || DEVELOPMENT_BEATS[(index - 1) % DEVELOPMENT_BEATS.length]} Do not restate an earlier point or quote a line from history.`,
       decisions.length ? "Decisions are settled. Use them as constraints and move to a new practical step or an open issue." : "",
       finalTurn ? format.closing : "",
       idea ? "Work directorIdea into this reply in your own words." : "",
-      "Output one spoken sentence under 18 words. Omit names and labels.",
+      freeform ? "Speak naturally in your own words, then let the listener reply."
+        : "Output one spoken sentence under 18 words. Omit names and labels.",
       !finalTurn && controls.autoEnd && index >= MIN_TURNS_BEFORE_CLOSING_CUE
         ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
-      !finalTurn && !controls.autoEnd ? "Keep the conversation open. Skip endings and goodbyes." : "",
+      !finalTurn && !controls.autoEnd && !freeform ? "Keep the conversation open. Skip endings and goodbyes." : "",
     ].filter(Boolean).join(" ");
     const request = (revision?: string, recentHistory = history) => requestStageReply({
       ...target,
       input: [{ role: "user", content: JSON.stringify({ ...context, history: recentHistory }) }],
-      instructions: revision ? `${instructions} Try a shorter, different line. ${revision}` : instructions,
+      instructions: revision ? `${instructions} ${freeform ? "" : "Try a shorter, different line. "}${revision}` : instructions,
       maxOutputTokens: 512,
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
     });
     const assess = (line: string) => readSpokenTurn(line, context, {
-      finalTurn, allowEnding: controls.autoEnd || finalTurn,
+      finalTurn, allowEnding: controls.autoEnd || finalTurn, freeform,
     });
     let reply = assess(await request());
     if (reply.issue) reply = assess(await request(reply.issue));
     if (reply.issue && !controls.autoEnd && !finalTurn && controls.phase === "open" && !controls.idea) {
       setStatus(`Turn ${index + 1} · Trying a new angle`);
-      reply = assess(await request("Shift to a new aspect of the topic and ask one specific question.", history.slice(-1)));
+      const direction = freeform ? "Reply to the listener aloud."
+        : "Shift to a new aspect of the topic and ask one specific question.";
+      reply = assess(await request(direction, freeform ? history : history.slice(-1)));
     }
     signal.throwIfAborted();
     if (reply.issue) {
@@ -564,11 +571,13 @@ async function converse(
         continue;
       }
       if (!finalTurn && !controls.autoEnd) {
-        setStatus("Conversation paused · Send an idea to continue");
+        const reason = freeform ? "Heretic returned no spoken text · " : "";
+        setStatus(`Conversation paused · ${reason}Send an idea to continue`);
         await waitForDirection(controls, signal);
         continue;
       }
-      return "Conversation ended · No new line in character";
+      return freeform ? "Conversation ended · Heretic returned no spoken text"
+        : "Conversation ended · No new line in character";
     }
     // An idea queued while an automatic ending was being drafted gets the next reply.
     if (reply.end && controls.phase === "open" && controls.idea) continue;
