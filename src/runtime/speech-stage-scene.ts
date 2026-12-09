@@ -3,13 +3,14 @@ import type { Scene, Texture } from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import type { AvatarId, DuoHeadManager } from "../avatar/duo-head-manager";
+import { searchBackdrops, type BackdropResult } from "./speech-stage-backdrop-search";
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_IMAGE_WIDTH = 2048;
 const MAX_BACKDROPS = 4;
 const KEY_COLORS = [new Color(0xffe6c6), new Color(0xdce9ff)];
 
-type Backdrop = { label: string; texture: Texture; panorama: boolean; aspect: number };
+type Backdrop = { label: string; texture: Texture; panorama: boolean; aspect: number; credit?: BackdropResult };
 type Studio = {
   head: TalkingHead; scene: Scene; position: Vector3; target: Vector3;
   keyPosition: Vector3; keyColor: Color;
@@ -77,6 +78,22 @@ async function readBackdrop(file: File, panorama: boolean): Promise<Backdrop> {
   }
 }
 
+function backdropCredit(result: BackdropResult) {
+  const link = (text: string, href: string) => {
+    const anchor = document.createElement("a");
+    anchor.textContent = text;
+    anchor.href = href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    return anchor;
+  };
+  const credit = document.createDocumentFragment();
+  credit.append(link(result.title, result.source));
+  if (result.creator) credit.append(` by ${result.creator}`);
+  credit.append(" · ", link(result.license, result.licenseUrl));
+  return credit;
+}
+
 export class SpeechStageScene {
   private readonly camera = document.querySelector<HTMLInputElement>("#speech-camera-cues")!;
   private readonly lighting = document.querySelector<HTMLInputElement>("#speech-light-cues")!;
@@ -88,8 +105,15 @@ export class SpeechStageScene {
   private readonly clear = document.querySelector<HTMLButtonElement>("#speech-clear-backdrops")!;
   private readonly choice = document.querySelector<HTMLSelectElement>("#speech-backdrop")!;
   private readonly feedback = document.querySelector<HTMLOutputElement>("#speech-backdrop-status")!;
+  private readonly attribution = document.querySelector<HTMLElement>("#speech-backdrop-credit")!;
+  private readonly searchForm = document.querySelector<HTMLFormElement>("#speech-backdrop-search")!;
+  private readonly query = document.querySelector<HTMLInputElement>("#speech-backdrop-query")!;
+  private readonly find = document.querySelector<HTMLButtonElement>("#speech-find-backdrops")!;
+  private readonly searchStatus = document.querySelector<HTMLOutputElement>("#speech-backdrop-search-status")!;
+  private readonly searchResults = document.querySelector<HTMLUListElement>("#speech-backdrop-results")!;
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   private readonly backdrops: Backdrop[] = [];
+  private readonly resultButtons = new Map<string, { button: HTMLButtonElement; title: string }>();
   private readonly position = new Vector3();
   private readonly target = new Vector3();
   private readonly keyPosition = new Vector3();
@@ -100,8 +124,9 @@ export class SpeechStageScene {
   private speaking = false;
   private cameraDriven = false;
   private lightDriven = false;
+  private importing = false;
 
-  constructor(private readonly stage: HTMLElement) {
+  constructor(private readonly stage: HTMLElement, private readonly topic: HTMLInputElement) {
     new ResizeObserver(() => this.fitBackdrop()).observe(stage);
     this.choice.addEventListener("change", () => this.applyBackdrop());
     this.files.addEventListener("change", () => {
@@ -112,14 +137,18 @@ export class SpeechStageScene {
     this.add.addEventListener("click", () => {
       if (this.url.reportValidity()) void this.import(() => downloadImage(this.url.value.trim()));
     });
+    this.searchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!this.find.disabled) void this.findBackdrops();
+    });
     this.clear.addEventListener("click", () => {
       this.choice.replaceChildren(new Option("Studio", ""));
       this.applyBackdrop();
       this.backdrops.splice(0).forEach(({ texture }) => texture.dispose());
       this.rotate.checked = false;
       this.rotate.disabled = true;
-      this.clear.disabled = true;
       this.feedback.textContent = "";
+      this.updateImportControls();
     });
   }
 
@@ -200,9 +229,11 @@ export class SpeechStageScene {
   }
 
   private applyBackdrop() {
+    const asset = this.choice.value === "" ? undefined : this.backdrops[Number(this.choice.value)];
+    this.attribution.hidden = !asset?.credit;
+    this.attribution.replaceChildren(...(asset?.credit ? [backdropCredit(asset.credit)] : []));
     const studio = this.studio;
     if (!studio) return;
-    const asset = this.choice.value === "" ? undefined : this.backdrops[Number(this.choice.value)];
     studio.scene.background = asset?.texture ?? studio.background;
     // Three.js prefilters equirectangular environment textures for standard materials.
     studio.scene.environment = asset?.panorama ? asset.texture : studio.environment;
@@ -218,32 +249,102 @@ export class SpeechStageScene {
     offset.set((1 - repeat.x) / 2, (1 - repeat.y) / 2);
   }
 
-  private async import(source: () => Promise<File>) {
+  private async findBackdrops() {
+    const query = this.query.value.trim() || this.topic.value.trim();
+    if (!query) {
+      this.searchStatus.textContent = "Enter a dialogue topic or a backdrop search query.";
+      this.query.focus();
+      return;
+    }
+    this.find.disabled = true;
+    this.searchStatus.textContent = "Searching Openverse…";
+    this.renderResults([]);
+    try {
+      const results = await searchBackdrops(query, AbortSignal.timeout(15_000));
+      this.renderResults(results);
+      this.searchStatus.textContent = results.length
+        ? `${results.length} ${results.length === 1 ? "image" : "images"} found. Add up to ${MAX_BACKDROPS} to the stage.`
+        : "No matching images. Try a shorter scene description.";
+    } catch (error) {
+      this.searchStatus.textContent = error instanceof TypeError || error instanceof DOMException
+        ? "Could not reach Openverse. Try again."
+        : error instanceof Error ? error.message : "Could not search for backdrops.";
+    } finally {
+      this.find.disabled = false;
+    }
+  }
+
+  private renderResults(results: BackdropResult[]) {
+    this.resultButtons.clear();
+    this.searchResults.hidden = results.length === 0;
+    this.searchResults.replaceChildren(...results.map((result) => {
+      const card = document.createElement("li");
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.referrerPolicy = "no-referrer";
+      image.crossOrigin = "anonymous";
+      image.src = result.preview;
+      const caption = document.createElement("div");
+      caption.className = "speech-stage__backdrop-credit";
+      caption.append(backdropCredit(result));
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "facial-command";
+      button.addEventListener("click", () => {
+        void this.import(() => downloadImage(result.preview), result);
+      });
+      this.resultButtons.set(result.id, { button, title: result.title });
+      card.append(image, caption, button);
+      return card;
+    }));
+    this.updateImportControls();
+  }
+
+  private updateImportControls() {
+    this.files.disabled = this.importing;
+    this.add.disabled = this.importing;
+    this.clear.disabled = this.importing || !this.backdrops.length;
+    const full = this.backdrops.length >= MAX_BACKDROPS;
+    for (const [id, { button, title }] of this.resultButtons) {
+      const added = this.backdrops.some(({ credit }) => credit?.id === id);
+      button.textContent = added ? "Added" : full ? "Queue full" : "Add backdrop";
+      button.setAttribute("aria-label", `${button.textContent} ${title}`);
+      button.disabled = added || full || this.importing;
+    }
+  }
+
+  private async import(source: () => Promise<File>, credit?: BackdropResult) {
+    if (this.importing || (credit && this.backdrops.some((asset) => asset.credit?.id === credit.id))) return;
     if (this.backdrops.length >= MAX_BACKDROPS) {
       this.feedback.textContent = "Clear the current backdrops before adding more.";
       return;
     }
-    const panorama = this.panorama.checked;
-    this.files.disabled = true;
-    this.add.disabled = true;
-    this.clear.disabled = true;
+    const panorama = !credit && this.panorama.checked;
+    this.importing = true;
+    this.updateImportControls();
     this.feedback.textContent = "Loading backdrop…";
     try {
       const asset = await readBackdrop(await source(), panorama);
+      if (credit) {
+        asset.label = credit.title;
+        asset.credit = credit;
+      }
       const id = String(this.backdrops.push(asset) - 1);
       this.choice.add(new Option(asset.label.slice(0, 100), id));
       this.choice.value = id;
       this.applyBackdrop();
       this.rotate.disabled = this.backdrops.length < 2;
-      this.feedback.textContent = asset.panorama ? "360° environment ready." : "Photo backdrop ready.";
+      if (credit && this.backdrops.length === 2) this.rotate.checked = true;
+      this.feedback.textContent = credit ? `Added ${credit.title} to the backdrop queue.`
+        : asset.panorama ? "360° environment ready." : "Photo backdrop ready.";
     } catch (error) {
       this.feedback.textContent = error instanceof TypeError
         ? "The host did not allow this download. Save the image locally and add the file."
         : error instanceof Error ? error.message : "The image could not be opened.";
     } finally {
-      this.files.disabled = false;
-      this.add.disabled = false;
-      this.clear.disabled = this.backdrops.length === 0;
+      this.importing = false;
+      this.updateImportControls();
     }
   }
 }

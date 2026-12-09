@@ -88,7 +88,15 @@
               <label class="speech-stage__subtitles-control"><input id="speech-camera-cues" type="checkbox" /> Follow the speaker with the camera</label>
               <label class="speech-stage__subtitles-control"><input id="speech-light-cues" type="checkbox" /> Shift the key light with each speaker</label>
               <label class="facial-field"><span>Backdrop</span><select id="speech-backdrop"><option value="">Studio</option></select></label>
+              <div id="speech-backdrop-credit" class="speech-stage__backdrop-credit" hidden></div>
               <label class="speech-stage__subtitles-control"><input id="speech-cycle-backdrops" type="checkbox" disabled /> Cycle backdrops with dialogue</label>
+              <form id="speech-backdrop-search" class="speech-stage__scene-controls">
+                <label class="facial-field"><span>Backdrop search query</span><input id="speech-backdrop-query" type="search" maxlength="240" autocomplete="off" placeholder="Uses the dialogue topic" aria-describedby="speech-backdrop-search-hint" /></label>
+                <p id="speech-backdrop-search-hint">Only the search query is sent to Openverse.</p>
+                <button id="speech-find-backdrops" class="facial-command" type="submit">Find backdrops</button>
+                <output id="speech-backdrop-search-status" role="status"></output>
+                <ul id="speech-backdrop-results" class="speech-stage__backdrop-results" aria-label="Backdrop search results" hidden></ul>
+              </form>
               <label class="speech-stage__subtitles-control"><input id="speech-panorama" type="checkbox" /> Import as a 360° panorama (2:1)</label>
               <label class="facial-field"><span>Backdrop file</span><input id="speech-backdrop-file" type="file" accept=".hdr,image/jpeg,image/png,image/webp" /></label>
               <label class="facial-field"><span>Direct image URL</span><input id="speech-backdrop-url" type="url" autocomplete="off" required /></label>

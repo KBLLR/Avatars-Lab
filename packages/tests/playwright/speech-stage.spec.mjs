@@ -608,6 +608,92 @@ test("Speech Stage cues both actors and cycles photo and panorama backdrops on s
   expect(errors).toEqual([]);
 });
 
+test("Speech Stage finds topic backdrops, queues selections, and cycles them in Heretic dialogue", async ({ page }) => {
+  const heretic = "text/qwen3.5-4b-heretic-mlx-mxfp4";
+  const openverse = "https://api.openverse.org/v1/images/";
+  const images = [
+    { id: "abcdef01-0000-0000-0000-000000000001", title: "Forest trail", creator: "Example photographer" },
+    { id: "abcdef01-0000-0000-0000-000000000002", title: "Art studio", creator: "Example artist" },
+  ];
+  const searches = [];
+  const spoken = [];
+  const queued = [];
+  await mockStreamingSpeech(page, spoken);
+  await page.route("**/api/speech-stage/heretic/health", (route) => route.fulfill({
+    json: { services: { "mlx-llm": { status: "healthy", model_loaded: true, current_model: heretic } } },
+  }));
+  await page.route(/^https:\/\/api\.openverse\.org\/v1\/images\/\?/u, (route) => {
+    searches.push(new URL(route.request().url()).searchParams.get("q"));
+    return route.fulfill({
+      headers,
+      json: { results: [...images, images[0]].map((image) => ({
+        ...image, foreign_landing_url: `https://example.com/${image.id}`,
+        license: "by", license_version: "4.0", license_url: "https://creativecommons.org/licenses/by/4.0/",
+      })) },
+    });
+  });
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  const image = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 18;
+    return canvas.toDataURL("image/png").split(",")[1];
+  }), "base64");
+  for (const { id } of images) {
+    await page.route(`${openverse}${id}/thumb/`, (route) => route.fulfill({ headers, contentType: "image/png", body: image }));
+  }
+  await page.route("**/api/speech-stage/heretic/v1/responses/resident", (route) => {
+    const { speaker } = JSON.parse(route.request().postDataJSON().input[0].content);
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": heretic, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model: heretic, status: "completed", output_text: speaker === "Rick"
+        ? "The forest trail would give the workshop a natural backdrop."
+        : "Inside the art studio, the cast has room to rehearse." },
+    });
+  });
+  await page.exposeFunction("recordBackdrop", (name) => queued.push(name));
+  await page.evaluate(async () => {
+    const { SpeechStageScene } = await import("/src/runtime/speech-stage-scene.ts");
+    const original = SpeechStageScene.prototype.beginTurn;
+    SpeechStageScene.prototype.beginTurn = function (...args) {
+      original.apply(this, args);
+      return window.recordBackdrop(document.querySelector("#speech-backdrop").selectedOptions[0].textContent);
+    };
+  });
+  await page.getByLabel("Dialogue model").selectOption("heretic");
+  await page.locator("#avatar-a").selectOption("rick.glb");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready");
+  await page.locator("#avatar-b").selectOption("dan.glb");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready");
+  await page.getByText("Scene", { exact: true }).click();
+  const find = page.getByRole("button", { name: "Find backdrops" });
+  await find.click();
+  await expect(page.locator("#speech-backdrop-search-status")).toContainText("Enter a dialogue topic");
+  expect(searches).toEqual([]);
+  await page.getByLabel("Dialogue topic (optional)").fill("Forest workshop");
+  await find.click();
+  const results = page.getByRole("list", { name: "Backdrop search results" });
+  await expect(results.locator("li")).toHaveCount(2);
+  await expect(results.getByRole("link", { name: "CC BY 4.0" }).first()).toHaveAttribute("href", "https://creativecommons.org/licenses/by/4.0/");
+  for (const { title } of images) {
+    await page.getByRole("button", { name: `Add backdrop ${title}` }).click();
+    await expect(page.getByRole("button", { name: `Added ${title}` })).toBeDisabled();
+  }
+  await expect(page.getByLabel("Cycle backdrops with dialogue")).toBeChecked();
+  await expect(page.locator("#speech-backdrop-credit")).toContainText("Example artist");
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  await expect.poll(() => queued.length).toBeGreaterThanOrEqual(2);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.locator("#stage-status")).toHaveText("Conversation stopped");
+  expect(spoken.slice(0, 2).map(({ model }) => model)).toEqual(["tts/qwen", "tts/qwen"]);
+  expect(queued.slice(0, 2)).toEqual(["Forest trail", "Art studio"]);
+  expect(searches).toEqual(["Forest workshop"]);
+  await page.getByRole("button", { name: "Clear backdrops" }).click();
+  await expect(page.locator("#speech-backdrop-credit")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add backdrop Forest trail" })).toBeEnabled();
+});
+
 test("Speech Stage can search, use distinct modes, show subtitles, and export the completed dialogue", async ({ page }) => {
   const model = "text/qwen3.5-2b-optiq-4bit";
   const spoken = [];
