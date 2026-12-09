@@ -10,28 +10,52 @@ function stripOuterQuotes(text: string) {
   return text.replace(/^(?:"([^]*)"|“([^]*)”)$/u, "$1$2").trim();
 }
 
-const commitmentLead = /^(?:okay[,. ]+|yes[,. ]+)?(?:let['’]s |(?:i|we)(?:['’]ll| will) |(?:i|we) (?:use|set|start|take|bring|keep|build|put|post|run|move|add|hold|choose|meet|place|mark) )/iu;
-const proposalLead = /^(?:how about\b|what (?:about|if)\b|i suggest\b|(?:i|we) (?:could|can|should)\b)/iu;
-const agreementLead = /^(?:i agree\b|agreed\b|that works\b|de acuerdo\b|estoy de acuerdo\b)/iu;
-const objection = /\b(?:but|instead|unless|however|rather|swap|replace|not|don['’]t|won['’]t|pero|aunque|en vez de)\b/iu;
-const genericDecisionWords = new Set("okay agree agreed shall will could should would instead about works thing time start first next let's try test decide use set make add get take bring plan ready ask help want own".split(" "));
-const decisionTerms = (text: string) => new Set(
-  [...contentWords(words(text))].filter((word) => !genericDecisionWords.has(word)).map((word) =>
-    word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word),
-);
+const commitmentLead = /^(?:let['’]s |(?:i|we)(?:['’]ll| will) |(?:i|we) (?=(?:use|choose|move|test|set up)\b))/iu;
+const proposalLead = /^(?:(?:how about|what (?:about|if)|i suggest)\s+(?:(?:i|we)\s+)?|(?:i|we) (?:could|can|should) )/iu;
+const acknowledgement = /^(?:okay|yes|i agree|agreed|that works)[,.! ]+/iu;
+const objection = /\b(?:but|unless|however|rather|swap|replace|not|don['’]t|won['’]t|if|or|pero|aunque|en vez de)\b/iu;
+const actionLead = /^(set up|use|choose|move to|unlock|open|grab|bring|test|check|run|show|send|post|start|hold|meet|reserve|book)\s+(.+)$/u;
+const actionAliases: Readonly<Record<string, string>> = { choose: "use", check: "test" };
+const planWords = (text: string) => words(text).filter((word) => !["a", "an", "the"].includes(word)).join(" ");
+
+function readPlan(text: string) {
+  const actionMatch = text.toLowerCase().replace(/[.!?]+$/u, "").match(actionLead);
+  if (!actionMatch || objection.test(text) || /\binstead\b/iu.test(text)) return null;
+  const [, action, body] = actionMatch;
+  const purposeMatch = /\s+(?:to|and)\s+(show|set up|start|run|screen)\s+/u.exec(body);
+  const target = purposeMatch ? body.slice(0, purposeMatch.index) : body;
+  const purpose = purposeMatch ? body.slice(purposeMatch.index + purposeMatch[0].length) : "";
+  return {
+    action: actionAliases[action] ?? action,
+    target: planWords(target.replace(/\s+(?:right )?now$/u, "")),
+    purpose: planWords(purpose.replace(/\s+(?:right )?now$/u, "")),
+    purposeAction: purposeMatch?.[1] === "screen" ? "show" : purposeMatch?.[1],
+  };
+}
 
 export function settlesProposal(proposal: SpokenTurn, reply: SpokenTurn) {
-  if (proposal.speaker === reply.speaker ||
-      !(proposalLead.test(proposal.text) || commitmentLead.test(proposal.text)) ||
-      objection.test(reply.text) || /[?？]$/u.test(reply.text)) return false;
-  if (agreementLead.test(reply.text)) return true;
-  if (!commitmentLead.test(reply.text)) return false;
+  if (proposal.speaker === reply.speaker || /[?？]$/u.test(reply.text)) return false;
+  const proposedText = proposal.text.replace(acknowledgement, "");
+  const committedText = reply.text.replace(acknowledgement, "");
+  const proposalPrefix = proposedText.match(proposalLead) ?? proposedText.match(commitmentLead);
+  const commitmentPrefix = committedText.match(commitmentLead);
+  if (!proposalPrefix || !commitmentPrefix) return false;
 
-  const proposed = decisionTerms(proposal.text);
-  const committed = decisionTerms(reply.text);
-  const shared = [...committed].filter((word) => proposed.has(word)).length;
-  // Match a concrete part of the proposal and require an action beyond an echo.
-  return shared >= 2 && shared / Math.min(proposed.size, committed.size) >= 0.4 && shared < committed.size;
+  const proposed = readPlan(proposedText.slice(proposalPrefix[0].length).replace(/\s+instead(?=\s+to\b|[.!?]?$)/iu, ""));
+  const committed = readPlan(committedText.slice(commitmentPrefix[0].length));
+  if (!proposed || !committed || !proposed.target || proposed.purpose !== committed.purpose) return false;
+
+  if (proposed.action === "move to" && ["unlock", "open"].includes(committed.action)) {
+    // Opening the entrance is a commitment to make the named venue available.
+    return !proposed.purpose &&
+      committed.target.replace(/ (?:door|entrance)(?: before .+)?$/u, "") === proposed.target;
+  }
+
+  if (proposed.target !== committed.target) return false;
+  if (proposed.action === committed.action) return proposed.purposeAction === committed.purposeAction;
+  return proposed.action === "use" && ["grab", "bring", "set up"].includes(committed.action) &&
+    (proposed.purposeAction === "show" || proposed.purposeAction === "run") &&
+    (committed.purposeAction === "set up" || committed.purposeAction === "start");
 }
 
 function isRepeated(text: string, history: readonly SpokenTurn[]) {
