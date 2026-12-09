@@ -16,13 +16,16 @@
 .speech-stage__subtitles {
   justify-self: center;
   max-inline-size: min(100%, 64ch);
+  max-block-size: 30dvh;
   padding: var(--space-2) var(--space-4);
   background: var(--mat-5-fill);
   color: var(--fg1);
   border: 1px dashed var(--border);
   font: 500 15px/1.45 var(--font-body);
   text-align: center;
+  overflow: auto;
   overflow-wrap: anywhere;
+  pointer-events: auto;
 }
 
 .speech-stage__subtitles strong { margin-inline-end: var(--space-2); }
