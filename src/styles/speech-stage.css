@@ -43,12 +43,12 @@
   gap: var(--space-2);
 }
 
-.speech-stage__sources summary {
+:is(.speech-stage__sources, .speech-stage__scene) summary {
   cursor: pointer;
   font: 600 14px/1.3 var(--font-heading);
 }
 
-.speech-stage__sources form { display: grid; gap: var(--space-3); margin-block: var(--space-3); }
+:is(.speech-stage__sources form, .speech-stage__scene-controls) { display: grid; gap: var(--space-3); margin-block: var(--space-3); }
 .speech-stage__sources p { color: var(--fg2); margin: 0; }
 .speech-stage__sources a { color: var(--fg1); overflow-wrap: anywhere; }
 .speech-stage__sources li p { margin-block-start: var(--space-2); }
