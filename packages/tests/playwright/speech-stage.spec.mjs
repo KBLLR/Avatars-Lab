@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { settlesProposal } from "../../../src/runtime/speech-stage-dialogue";
 
 const fixture = await readFile(new URL("../../../fixtures/audio/hello.wav", import.meta.url));
 // The fixture has a 44-byte PCM header. Keep two seconds for fast browser tests.
@@ -169,6 +170,27 @@ async function mockStreamingSpeech(page, spoken) {
     return route.abort();
   });
 }
+
+test("Speech Stage records only a concrete commitment to the same plan", () => {
+  const exchanges = [
+    ["What if we use a laptop instead to show a slideshow?", "Let's grab the laptop and set up the slideshow now.", true],
+    ["Let's move to the empty hall.", "I'll unlock the empty hall entrance before the crew arrives.", true],
+    ["We could test the spare projector.", "That works. I'll check the spare projector now.", true],
+    ["Let's use the laptop now to start the slideshow while neighbors help dim the lights.", "Let's use the phones, dim the lights, and tell neighbors we'll test their projector next.", false],
+    ["Let's ask neighbors to bring their phones for a backup slideshow.", "Let's use the old projector bulb we have to project a flashlight slideshow.", false],
+    ["Let's use the laptop to show the slideshow.", "I agree. Let's use the phones to show the slideshow.", false],
+    ["Let's move to the empty hall.", "I agree.", false],
+    ["We could book the hall at seven.", "I'll book the hall at eight.", false],
+    ["Let's use the laptop to show the slideshow.", "Let's use the laptop to show the photos.", false],
+    ["Let's use the laptop to run the demo.", "Let's use the laptop to show the demo.", false],
+    ["Let's use the laptop to show the slideshow.", "Let's use the laptop to show the slideshow and start the phone screening.", false],
+    ["Let's book the hall if it rains.", "I'll book the hall.", false],
+    ["We could test the spare projector.", "Should we check the spare projector now?", false],
+  ];
+  for (const [proposal, reply, settled] of exchanges) {
+    expect(settlesProposal({ speaker: "Rick", text: proposal }, { speaker: "Dan", text: reply }), reply).toBe(settled);
+  }
+});
 
 test("Speech Stage keeps an implicit decision beyond recent turns and stops a pending resident turn", async ({ page }) => {
   const model = "text/qwen3.5-2b-optiq-4bit";
