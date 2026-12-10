@@ -27,8 +27,18 @@
             <span id="subtitle-text"></span>
           </div>
           <div class="speech-stage__cast" aria-label="Cast positions">
-            <div class="speech-stage__role"><span id="speaker-a">Speaker A</span><span id="state-a">Ready</span></div>
-            <div class="speech-stage__role"><span id="speaker-b">Speaker B</span><span id="state-b">Ready</span></div>
+            <div class="speech-stage__role">
+              <span class="speech-stage__role-label" data-stage-role hidden></span>
+              <span id="speaker-a">Speaker A</span>
+              <span id="state-a" class="speech-stage__role-state">Ready</span>
+              <p class="speech-stage__position" data-stage-position tabindex="0" hidden></p>
+            </div>
+            <div class="speech-stage__role">
+              <span class="speech-stage__role-label" data-stage-role hidden></span>
+              <span id="speaker-b">Speaker B</span>
+              <span id="state-b" class="speech-stage__role-state">Ready</span>
+              <p class="speech-stage__position" data-stage-position tabindex="0" hidden></p>
+            </div>
           </div>
         </div>
       </section>
