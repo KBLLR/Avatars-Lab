@@ -95,9 +95,18 @@ let currentSubtitle: { speaker: string; text: string } | null = null;
 let runEvidence: RunEvidence | null = null;
 let draftSettings: DialogueSettings | null = null;
 
-function setStatus(text: string, error = false) {
+let readyStatusTimer: number | undefined;
+
+function setStatus(text: string, error = false, dismissAfter?: number) {
+  window.clearTimeout(readyStatusTimer);
+  status.classList.remove("speech-stage__status-dismissed");
   status.textContent = text;
   status.classList.toggle("facial-error", error);
+  if (dismissAfter !== undefined) {
+    readyStatusTimer = window.setTimeout(() => {
+      status.classList.add("speech-stage__status-dismissed");
+    }, dismissAfter);
+  }
 }
 
 function updateControls() {
@@ -316,7 +325,7 @@ async function loadStage() {
       stageScene.attach(next);
       [cast[0].label.textContent, cast[1].label.textContent] = [getAvatarLabel(first), getAvatarLabel(second)];
       duo = next;
-      setStatus("Cast ready");
+      setStatus("Cast ready", false, 2200);
     } catch (error) {
       next.dispose();
       throw error;

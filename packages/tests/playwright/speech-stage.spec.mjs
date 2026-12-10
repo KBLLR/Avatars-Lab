@@ -961,3 +961,16 @@ test("Constructive discussion retries an echo but accepts acknowledgement with a
   expect(readSpokenTurn("I hear your concern about beginners. Open all stations, with a guide at the entrance.", context, options))
     .toHaveProperty("text");
 });
+
+test("Speech Stage briefly shows Cast ready and dismisses it", async ({ page }) => {
+  await mockStreamingSpeech(page, []);
+  await page.goto("/speech-stage.html");
+  const status = page.locator("#stage-status");
+  await expect(status).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(status).toBeVisible();
+  await expect(status).toBeHidden();
+  await page.locator("#avatar-a").selectOption("rick.glb");
+  await expect(status).toBeVisible();
+  await expect(status).toHaveText("Cast ready");
+  await expect(status).toBeHidden();
+});

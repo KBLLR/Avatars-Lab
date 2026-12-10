@@ -225,3 +225,18 @@
 .speech-stage__mode-caption span:empty { display: none; }
 .speech-stage__subtitles[data-style="contrast"] { color: #fff; background: #000; border: 2px solid white; }
 .speech-stage__subtitles[data-style="compact"] { padding: var(--space-1) var(--space-2); font-size: .85rem; }
+
+#stage-status {
+  inset-block-start: var(--space-4);
+  inset-inline: auto var(--space-4);
+  max-inline-size: 41%;
+  transition: opacity 180ms ease, visibility 180ms;
+}
+#stage-status.speech-stage__status-dismissed {
+  opacity: 0;
+  visibility: hidden;
+}
+.speech-stage__mode-caption { max-inline-size: min(47%, 32rem); }
+@media (prefers-reduced-motion: reduce) {
+  #stage-status { transition: none; }
+}
