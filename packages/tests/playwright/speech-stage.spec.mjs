@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { settlesProposal } from "../../../src/runtime/speech-stage-dialogue";
+import { readSpokenTurn, settlesProposal } from "../../../src/runtime/speech-stage-dialogue";
 
 const fixture = await readFile(new URL("../../../fixtures/audio/hello.wav", import.meta.url));
 // The fixture has a 44-byte PCM header. Keep two seconds for fast browser tests.
@@ -948,4 +948,16 @@ test("Constructive discussion assigns opposing positions and keeps Stop availabl
     ["Reserve a quiet room", "Keep a shared room"],
     ["Keep a shared room", "Reserve a quiet room"],
   ]);
+});
+
+test("Constructive discussion retries an echo but accepts acknowledgement with a defense", () => {
+  const context = {
+    speaker: "Dan", listener: "Rick",
+    history: [{ speaker: "Rick", text: "Let's reserve the first hour for quiet, low-risk repairs so beginners feel comfortable." }],
+  };
+  const options = { finalTurn: false, allowEnding: false, freeform: true, protectPosition: true };
+  expect(readSpokenTurn("Let's start with quiet, low-risk repairs so beginners feel comfortable.", context, options))
+    .toHaveProperty("issue", expect.stringContaining("echoes"));
+  expect(readSpokenTurn("I hear your concern about beginners. Open all stations, with a guide at the entrance.", context, options))
+    .toHaveProperty("text");
 });
