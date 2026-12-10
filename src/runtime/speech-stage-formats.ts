@@ -16,6 +16,14 @@ export const SPEECH_FORMATS = {
     closing: "Identify the main point of disagreement or a genuine concession.",
     sections: ["Case for the proposition", "Challenge and rebuttal"],
   },
+  discussion: {
+    heading: "Discussion transcript",
+    direction: "Each speaker represents their own position. Use nonviolent communication: describe observable facts, explain the need behind your view, and make a concrete request. Acknowledge the other view fairly. Disagree with ideas without attacking people or forcing agreement.",
+    opening: "State your own position and one reason it matters.",
+    next: "Acknowledge the last point, then explain a remaining disagreement or propose a shared next step.",
+    closing: "Name genuine common ground and any unresolved difference.",
+    sections: ["First position", "Second position"],
+  },
   critique: {
     heading: "Critique dialogue",
     direction: "Speaker A describes the work or choice under review and Speaker B tests it against a specific criterion. Ground each criticism in an observation and propose an actionable revision or way to test it.",
