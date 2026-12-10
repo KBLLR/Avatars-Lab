@@ -19,6 +19,7 @@
     <main id="lab-main" class="portrait-workbench" tabindex="-1">
       <section class="facial-stage" data-theme="vectra" aria-label="Two-avatar stage">
         <div id="speech-stage" class="facial-stage__canvas"></div>
+        <div class="speech-stage__mode-caption"><strong id="stage-mode"></strong><span id="stage-topic"></span></div>
         <output id="stage-status" class="facial-stage__status" role="status">Loading cast</output>
         <div class="speech-stage__overlay">
           <div id="speech-subtitles" class="speech-stage__subtitles" role="region" aria-label="Subtitles" hidden>
@@ -33,7 +34,8 @@
       </section>
       <aside class="facial-panel speech-stage__inspector" aria-label="Dialogue inspector">
         <section class="facial-section speech-stage__transport" aria-labelledby="conversation-title">
-          <h2 id="conversation-title">Conversation</h2>
+          <details open>
+            <summary id="conversation-title">Conversation</summary>
           <div class="speech-stage__settings">
             <label class="facial-field"><span>Dialogue topic (optional)</span><input id="dialogue-topic" type="text" maxlength="400" /></label>
             <label class="facial-field"><span>Conversation ending</span><select id="conversation-ending">
@@ -50,10 +52,16 @@
               <option value="conversation">Conversation</option>
               <option value="academic">Academic lesson</option>
               <option value="debate">Debate</option>
+              <option value="discussion">Constructive discussion</option>
               <option value="critique">Critique</option>
               <option value="informational">Informational</option>
             </select></label>
           </div>
+          <div id="discussion-positions" hidden>
+            <label class="facial-field"><span>Speaker A’s position</span><textarea id="position-a" maxlength="400" rows="2"></textarea></label>
+            <label class="facial-field"><span>Speaker B’s position</span><textarea id="position-b" maxlength="400" rows="2"></textarea></label>
+          </div>
+          </details>
           <div class="speech-stage__actions">
             <button id="start-conversation" class="facial-command facial-command--primary" type="button" disabled>Start Conversation</button>
             <button id="wrap-conversation" class="facial-command" type="button" disabled>Wrap up</button>
@@ -107,8 +115,8 @@
               <output id="speech-backdrop-status" role="status"></output>
             </div>
           </details>
-          <section class="facial-section" aria-labelledby="cast-title">
-            <h2 id="cast-title">Cast and Voices</h2>
+          <details class="facial-section" aria-labelledby="cast-title" open>
+            <summary id="cast-title">Cast and Voices</summary>
             <div class="speech-stage__fields">
               <fieldset class="speech-stage__speaker-fields">
                 <legend>Speaker A</legend>
@@ -124,9 +132,9 @@
               </fieldset>
             </div>
             <button id="randomize-cast" class="facial-command" type="button" disabled>Randomize Avatars</button>
-          </section>
-          <section class="facial-section" aria-labelledby="script-title">
-            <h2 id="script-title">Scripted Dialogue</h2>
+          </details>
+          <details class="facial-section" aria-labelledby="script-title" open>
+            <summary id="script-title">Scripted Dialogue</summary>
             <div class="speech-stage__fields">
               <button id="generate-dialogue" class="facial-command" type="button" disabled>Generate Dialogue</button>
               <button id="play-dialogue" class="facial-command" type="button" disabled>Play Dialogue</button>
@@ -135,15 +143,16 @@
             <label class="facial-field"><span>Speaker B · Turn 2</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Start with the wide shot.</textarea></label>
             <label class="facial-field"><span>Speaker A · Turn 3</span><textarea data-dialogue="avatar_a" rows="2" maxlength="240">I'll give the cue.</textarea></label>
             <label class="facial-field"><span>Speaker B · Turn 4</span><textarea data-dialogue="avatar_b" rows="2" maxlength="240">Ready when you are.</textarea></label>
-          </section>
-          <section class="facial-section" aria-labelledby="evidence-title">
-            <h2 id="evidence-title">Run Evidence</h2>
+          </details>
+          <details class="facial-section" aria-labelledby="evidence-title" open>
+            <summary id="evidence-title">Run Evidence</summary>
             <label class="facial-field"><span>Speech playback</span><select id="speech-playback">
               <option value="streaming">Streaming</option>
               <option value="buffered">Buffered WAV</option>
             </select></label>
             <div class="speech-stage__outputs">
               <label class="speech-stage__subtitles-control"><input id="show-subtitles" type="checkbox" checked /> Show subtitles</label>
+              <label class="facial-field"><span>Subtitle style</span><select id="subtitle-style"><option value="standard">Standard</option><option value="contrast">High contrast</option><option value="compact">Compact</option></select></label>
               <button id="download-transcript" class="facial-command" type="button" disabled>Markdown transcript</button>
               <button id="download-subtitles" class="facial-command" type="button" disabled>WebVTT subtitles</button>
             </div>
@@ -154,7 +163,7 @@
               <div class="facial-metric"><dt>Last playback mode</dt><dd id="run-playback">—</dd></div>
             </dl>
             <ol id="dialogue-evidence" class="speech-stage__evidence" aria-label="Completed turns"></ol>
-          </section>
+          </details>
         </div>
       </aside>
     </main>

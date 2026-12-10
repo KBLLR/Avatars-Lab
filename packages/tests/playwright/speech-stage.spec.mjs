@@ -912,3 +912,40 @@ test("Speech Stage verifies streamed and buffered gaps with a matched cast and p
   await expect(page.getByRole("list", { name: "Completed turns" }).locator("li")).toHaveCount(0);
   expect(await page.evaluate(() => window.fixtureSpeech.length)).toBe(9);
 });
+
+test("Constructive discussion assigns opposing positions and keeps Stop available", async ({ page }) => {
+  const spoken = [];
+  const turns = [];
+  const model = "text/qwen3.5-2b-optiq-4bit";
+  await mockStreamingSpeech(page, spoken);
+  await page.route("**/api/llm/v1/responses/resident", route => {
+    const body = route.request().postDataJSON();
+    turns.push(JSON.parse(body.input[0].content));
+    return route.fulfill({
+      headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model, status: "completed", output_text: turns.length === 1
+        ? "A quiet room gives everyone a place to focus."
+        : "I hear that, and a shared room helps new members participate." },
+    });
+  });
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.getByLabel("Conversation mode").selectOption("discussion");
+  await expect(page.locator("#stage-mode")).toHaveText("Constructive discussion");
+  const start = page.getByRole("button", { name: "Start Conversation" });
+  await expect(start).toBeDisabled();
+  await page.locator("#position-a").fill("Reserve a quiet room");
+  await page.locator("#position-b").fill("Keep a shared room");
+  await page.getByLabel("Subtitle style").selectOption("contrast");
+  await expect(page.locator("#speech-subtitles")).toHaveAttribute("data-style", "contrast");
+  await start.click();
+  await page.locator("#conversation-title").click();
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+  await expect.poll(() => turns.length).toBeGreaterThanOrEqual(2);
+  await stop.click();
+  expect(turns.slice(0, 2).map(turn => [turn.speakerPositionStatement, turn.listenerPositionStatement])).toEqual([
+    ["Reserve a quiet room", "Keep a shared room"],
+    ["Keep a shared room", "Reserve a quiet room"],
+  ]);
+});
