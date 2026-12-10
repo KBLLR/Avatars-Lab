@@ -961,3 +961,63 @@ test("Constructive discussion retries an echo but accepts acknowledgement with a
   expect(readSpokenTurn("I hear your concern about beginners. Open all stations, with a guide at the entrance.", context, options))
     .toHaveProperty("text");
 });
+
+test("Speech Stage briefly shows Cast ready and dismisses it", async ({ page }) => {
+  await mockStreamingSpeech(page, []);
+  await page.goto("/speech-stage.html");
+  const status = page.locator("#stage-status");
+  await expect(status).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(status).toBeVisible();
+  await expect(status).toBeHidden();
+  await page.locator("#avatar-a").selectOption("rick.glb");
+  await expect(status).toBeVisible();
+  await expect(status).toHaveText("Cast ready");
+  await expect(status).toBeHidden();
+});
+
+test("Speech Stage lays out each mode and shows assigned positions on stage", async ({ page }, testInfo) => {
+  await mockStreamingSpeech(page, []);
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await expect(page.locator("#stage-status")).toBeHidden();
+  await page.locator("#dialogue-topic").fill("Planning a neighborhood repair café");
+  const mode = page.getByLabel("Conversation mode");
+  const stage = page.getByRole("region", { name: "Two-avatar stage" });
+  const cards = stage.locator(".speech-stage__role");
+  const positions = stage.locator("[data-stage-position]");
+  const layouts = {
+    conversation: ["", ""],
+    academic: ["Instructor", "Learner"],
+    debate: ["For the proposition", "Challenge"],
+    discussion: ["Position", "Position"],
+    critique: ["Presenter", "Reviewer"],
+    informational: ["Briefing", "Questions"],
+  };
+  for (const [value, labels] of Object.entries(layouts)) {
+    await mode.selectOption(value);
+    await expect(stage).toHaveAttribute("data-speech-mode", value);
+    await expect(stage.locator("[data-stage-role]")).toHaveText(labels);
+    if (value === "discussion") {
+      await page.locator("#position-a").fill("Set aside the first hour for quiet repairs.");
+      await page.locator("#position-b").fill("Open all stations together so visitors can choose.");
+      await expect(cards.nth(0).locator("[data-stage-position]")).toHaveText("Set aside the first hour for quiet repairs.");
+      await expect(cards.nth(1).locator("[data-stage-position]")).toHaveText("Open all stations together so visitors can choose.");
+      await expect(positions.first()).toBeVisible();
+      await expect(positions.last()).toBeVisible();
+    } else {
+      await expect(positions.first()).toBeHidden();
+      await expect(positions.last()).toBeHidden();
+    }
+    await stage.screenshot({ path: testInfo.outputPath(value + ".png") });
+  }
+  await mode.selectOption("discussion");
+  await expect(positions.first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const boxes = await cards.evaluateAll(elements => elements.map(element => {
+    const { left, right } = element.getBoundingClientRect();
+    return { left, right };
+  }));
+  expect(boxes[0].right).toBeLessThan(boxes[1].left);
+  expect(boxes[1].right).toBeLessThanOrEqual(390);
+  await stage.screenshot({ path: testInfo.outputPath("discussion-mobile.png") });
+});

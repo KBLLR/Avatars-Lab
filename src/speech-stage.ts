@@ -95,9 +95,18 @@ let currentSubtitle: { speaker: string; text: string } | null = null;
 let runEvidence: RunEvidence | null = null;
 let draftSettings: DialogueSettings | null = null;
 
-function setStatus(text: string, error = false) {
+let readyStatusTimer: number | undefined;
+
+function setStatus(text: string, error = false, dismissAfter?: number) {
+  window.clearTimeout(readyStatusTimer);
+  status.classList.remove("speech-stage__status-dismissed");
   status.textContent = text;
   status.classList.toggle("facial-error", error);
+  if (dismissAfter !== undefined) {
+    readyStatusTimer = window.setTimeout(() => {
+      status.classList.add("speech-stage__status-dismissed");
+    }, dismissAfter);
+  }
 }
 
 function updateControls() {
@@ -316,7 +325,7 @@ async function loadStage() {
       stageScene.attach(next);
       [cast[0].label.textContent, cast[1].label.textContent] = [getAvatarLabel(first), getAvatarLabel(second)];
       duo = next;
-      setStatus("Cast ready");
+      setStatus("Cast ready", false, 2200);
     } catch (error) {
       next.dispose();
       throw error;
@@ -779,16 +788,37 @@ void (async () => {
   }
 })();
 
+const stageLayouts: Record<SpeechFormat, readonly [string, string]> = {
+  conversation: ["", ""],
+  academic: ["Instructor", "Learner"],
+  debate: ["For the proposition", "Challenge"],
+  discussion: ["Position", "Position"],
+  critique: ["Presenter", "Reviewer"],
+  informational: ["Briefing", "Questions"],
+};
+const stageFrame = stageMode.closest<HTMLElement>(".facial-stage")!;
+const stageRoles = [...stageFrame.querySelectorAll<HTMLElement>("[data-stage-role]")];
+const stagePositions = [...stageFrame.querySelectorAll<HTMLElement>("[data-stage-position]")];
+
 function updateStageMode() {
   const mode = speechFormat(conversationMode.value);
   stageMode.textContent = conversationMode.selectedOptions[0].textContent;
+  stageFrame.dataset.speechMode = mode;
   stageMode.parentElement!.dataset.mode = mode;
+  stageRoles.forEach((label, index) => {
+    label.textContent = stageLayouts[mode][index];
+    label.hidden = !label.textContent;
+  });
+  stagePositions.forEach((position, index) => {
+    position.textContent = mode === "discussion" ? positionFields[index].value.trim() : "";
+    position.hidden = !position.textContent;
+  });
   stageTopic.textContent = topic.value.trim();
   updateControls();
 }
 
 conversationMode.addEventListener("change", updateStageMode);
 topic.addEventListener("input", updateStageMode);
-positionFields.forEach(field => field.addEventListener("input", updateControls));
+positionFields.forEach(field => field.addEventListener("input", updateStageMode));
 subtitleStyle.addEventListener("change", renderSubtitle);
 updateStageMode();
