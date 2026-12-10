@@ -77,13 +77,26 @@ function isRepeated(text: string, history: readonly SpokenTurn[]) {
 export function readSpokenTurn(
   reply: string,
   { speaker, listener, history }: { speaker: string; listener: string | null; history: readonly SpokenTurn[] },
-  { finalTurn, allowEnding, freeform = false }: { finalTurn: boolean; allowEnding: boolean; freeform?: boolean },
+  { finalTurn, allowEnding, freeform = false, protectPosition = false }: { finalTurn: boolean; allowEnding: boolean; freeform?: boolean; protectPosition?: boolean },
 ) {
   const line = stripOuterQuotes(reply);
   const openingMarker = /^END\s*:\s*/iu;
   const trailingMarker = /\s+END[.!:]?$/u;
   const explicitEnd = openingMarker.test(line) || trailingMarker.test(line);
   const text = stripOuterQuotes(line.replace(openingMarker, "").replace(trailingMarker, ""));
+  if (protectPosition) {
+    const previous = history.at(-1);
+    if (previous?.speaker === listener) {
+      const currentWords = words(text);
+      const priorWords = words(previous.text);
+      const currentTerms = contentWords(currentWords);
+      const priorTerms = contentWords(priorWords);
+      const shared = [...currentTerms].filter(term => priorTerms.has(term)).length;
+      if (currentWords.join(" ") === priorWords.join(" ") || (shared >= 4 && shared / currentTerms.size >= 0.85)) {
+        return { issue: "That echoes the listener’s position. Acknowledge one concern, then defend your own assigned position with a different reason." } as const;
+      }
+    }
+  }
   if (freeform) {
     const spoken = text.replace(/\s+/gu, " ").trim();
     return spoken
