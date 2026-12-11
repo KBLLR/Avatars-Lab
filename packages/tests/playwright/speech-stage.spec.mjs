@@ -494,7 +494,7 @@ test("Speech Stage admits the optional Heretic lane without falling back to the 
 test("Speech Stage plays freeform Heretic replies and continues until Stop", async ({ page }) => {
   const model = "text/qwen3.5-4b-heretic-mlx-mxfp4";
   const base = "**/api/speech-stage/heretic";
-  const longReply = "Julien, I think families sometimes change the subject because they are afraid of saying the wrong thing.\nWe can acknowledge that fear and ask how the person would like to talk about their grief.";
+  const longReply = "Fair, talking can feel awkward.\nWhat if we just ask whether they want to talk?";
   const normalized = longReply.replace("\n", " ");
   const spoken = [];
   const requests = [];
@@ -534,7 +534,7 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
       [normalized, "tts/qwen", "lullabot"], [normalized, "tts/qwen", "michael"],
     ]);
     expect(requests.every(instructions => instructions.includes("Sound like two people chatting"))).toBe(true);
-    expect(requests.every(instructions => instructions.includes("one or two short sentences"))).toBe(true);
+    expect(requests.every(instructions => instructions.includes("one quick reaction plus one concrete point"))).toBe(true);
     const canceled = page.waitForEvent("requestfailed", {
       predicate: (request) => new URL(request.url()).pathname === "/api/speech-stage/heretic/v1/responses/resident",
     });
@@ -1032,6 +1032,8 @@ test("Speech Stage asks for a shorter rewrite of an overlong Heretic turn", () =
   const options = { finalTurn: false, allowEnding: false, freeform: true };
   expect(readSpokenTurn("We should host a repair café. ".repeat(20), context, options))
     .toHaveProperty("issue", expect.stringContaining("too long"));
+  expect(readSpokenTurn("We should host a repair café. ".repeat(5), context, { ...options, casual: true }))
+    .toHaveProperty("issue", expect.stringContaining("20 words"));
   expect(readSpokenTurn("Good point. Let's try one afternoon first.", context, options))
     .toHaveProperty("text", "Good point. Let's try one afternoon first.");
 });
