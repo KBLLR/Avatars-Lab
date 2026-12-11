@@ -40,6 +40,14 @@ const galleryGroups = Array.from(gallery.querySelectorAll<HTMLButtonElement>("#c
 const galleryScroll = document.querySelector<HTMLDivElement>("#character-gallery-scroll")!;
 const galleryCards = document.querySelector<HTMLDivElement>("#character-cards")!;
 const galleryEmpty = document.querySelector<HTMLParagraphElement>("#character-gallery-empty")!;
+const openCamera = document.querySelector<HTMLButtonElement>("#open-driver-camera")!;
+const cameraPanel = document.querySelector<HTMLElement>("#driver-camera")!;
+const preview = document.querySelector<HTMLVideoElement>("#driver-preview")!;
+const record = document.querySelector<HTMLButtonElement>("#record-driver")!;
+const stopRecording = document.querySelector<HTMLButtonElement>("#stop-driver")!;
+const saveRecording = document.querySelector<HTMLButtonElement>("#save-driver")!;
+const closeCamera = document.querySelector<HTMLButtonElement>("#close-driver-camera")!;
+const recordingName = document.querySelector<HTMLInputElement>("#driver-recording-name")!;
 const upload = document.querySelector<HTMLButtonElement>("#upload-driver")!;
 const filePicker = document.querySelector<HTMLInputElement>("#driver-file")!;
 const driverStatus = document.querySelector<HTMLParagraphElement>("#driver-status")!;
@@ -69,7 +77,7 @@ function setBusy(value: boolean) {
   send.disabled = busy || drivers.size === 0 || !voiceCatalog;
   openGallery.disabled = busy;
   openVoices.disabled = busy || drivers.size === 0 || !voiceCatalog;
-  upload.disabled = busy;
+  upload.disabled = openCamera.disabled = busy;
   galleryCards.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
 }
 
@@ -134,7 +142,18 @@ function showGalleryGroup(group: string) {
       switchDriver(driver.id);
       gallery.close();
     });
-    return card;
+    if (driver.group !== uploadGroup) return card;
+    const item = document.createElement("div");
+    item.className = "musetalk-gallery__local-card";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "musetalk-gallery__upload";
+    remove.textContent = "Delete driver";
+    remove.setAttribute("aria-label", `Delete driver ${title}`);
+    remove.disabled = busy;
+    remove.addEventListener("click", () => void deleteDriver(driver));
+    item.append(card, remove);
+    return item;
   }));
   galleryEmpty.hidden = Boolean(items.length);
   galleryEmpty.textContent = group === uploadGroup
@@ -455,22 +474,32 @@ openVoices.addEventListener("click", () => {
   }));
   voiceGallery.showModal();
 });
-upload.addEventListener("click", () => filePicker.click());
-
-filePicker.addEventListener("change", async () => {
-  const file = filePicker.files?.[0];
-  filePicker.value = "";
-  if (!file || busy) return;
-  if (!/\.(mp4|mov)$/i.test(file.name) || file.size > 64 * 1024 * 1024) {
-    driverStatus.textContent = "Choose an MP4 or MOV of 64 MiB or less.";
-    return;
-  }
+async function deleteDriver(driver: Driver) {
+  if (busy || !window.confirm(`Delete ${driverTitle(driver)} from this Mac?`)) return;
   setBusy(true);
-  driverStatus.textContent = "Checking the uploaded video.";
+  try {
+    const response = await fetch(`/api/musetalk-chat-driver/${encodeURIComponent(driver.id)}`, { method: "DELETE" });
+    if (!response.ok) throw Error(response.status === 409
+      ? "Wait for the current portrait to finish." : "Could not delete the local driver.");
+    drivers.delete(driver.id);
+    conversations.delete(driver.id);
+    if (selectedDriverId === driver.id) switchDriver(drivers.keys().next().value ?? "");
+    showGalleryGroup(uploadGroup);
+    driverStatus.textContent = "Local driver deleted.";
+  } catch (error) {
+    driverStatus.textContent = error instanceof Error ? error.message : "Could not delete the local driver.";
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function saveDriver(file: Blob, name: string) {
+  setBusy(true);
+  driverStatus.textContent = "Preparing a square 25 FPS driver…";
   try {
     const response = await fetch("/api/musetalk-chat-driver", {
       method: "POST",
-      headers: { "Content-Type": "application/octet-stream", "X-Driver-Name": encodeURIComponent(file.name) },
+      headers: { "Content-Type": "application/octet-stream", "X-Driver-Name": encodeURIComponent(name) },
       body: file,
     });
     const result = await response.json();
@@ -479,11 +508,150 @@ filePicker.addEventListener("change", async () => {
     showGalleryGroup(uploadGroup);
     driverStatus.textContent = `${friendlyName(result.persona)} added and selected.`;
     if (runtimeReady) chatStatus.textContent = "";
+    return true;
   } catch (error) {
-    driverStatus.textContent = error instanceof Error ? error.message : "Upload unavailable.";
+    driverStatus.textContent = error instanceof Error ? error.message : "Could not save the driver.";
+    return false;
   } finally {
     setBusy(false);
   }
+}
+
+let cameraRevision = 0;
+let stream: MediaStream | undefined;
+let recorder: MediaRecorder | undefined;
+let recording: Blob | undefined;
+let previewUrl: string | undefined;
+let recordingTimer: number | undefined;
+
+function releaseCamera() {
+  stream?.getTracks().forEach(track => track.stop());
+  stream = undefined;
+  preview.srcObject = null;
+}
+
+function resetCamera() {
+  cameraRevision++;
+  window.clearTimeout(recordingTimer);
+  if (recorder?.state === "recording") recorder.stop();
+  recorder = undefined;
+  releaseCamera();
+  recording = undefined;
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = undefined;
+  preview.removeAttribute("src");
+  preview.controls = false;
+  record.disabled = stopRecording.disabled = saveRecording.disabled = true;
+  cameraPanel.hidden = true;
+}
+
+openCamera.addEventListener("click", async () => {
+  resetCamera();
+  cameraPanel.hidden = false;
+  const revision = cameraRevision;
+  driverStatus.textContent = "Opening the camera…";
+  try {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      throw Error("Camera recording is unavailable here. You can upload a video instead.");
+    }
+    const input = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 720 }, frameRate: { ideal: 25, max: 30 } },
+    });
+    if (revision !== cameraRevision) {
+      input.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = input;
+    preview.srcObject = stream;
+    record.disabled = false;
+    driverStatus.textContent = "Line up your face, then record.";
+  } catch (error) {
+    if (revision === cameraRevision) {
+      resetCamera();
+      driverStatus.textContent = error instanceof DOMException
+        ? "Camera unavailable. Check your camera permission or upload a video."
+        : (error as Error).message;
+    }
+  }
+});
+
+record.addEventListener("click", () => {
+  if (!stream || busy) return;
+  const revision = cameraRevision;
+  const chunks: Blob[] = [];
+  try {
+    const mimeType = ["video/webm;codecs=vp8", "video/mp4"].find(type => MediaRecorder.isTypeSupported(type));
+    const capture = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    recorder = capture;
+    capture.addEventListener("dataavailable", event => { if (event.data.size) chunks.push(event.data); });
+    capture.addEventListener("error", () => {
+      if (revision !== cameraRevision) return;
+      resetCamera();
+      driverStatus.textContent = "Recording failed. Try opening the camera again.";
+    });
+    capture.addEventListener("stop", () => {
+      if (revision !== cameraRevision) return;
+      window.clearTimeout(recordingTimer);
+      releaseCamera();
+      stopRecording.disabled = true;
+      recording = new Blob(chunks, { type: capture.mimeType });
+      if (!recording.size) {
+        driverStatus.textContent = "The camera returned no video. Record another take.";
+        return;
+      }
+      previewUrl = URL.createObjectURL(recording);
+      preview.src = previewUrl;
+      preview.controls = true;
+      preview.pause();
+      saveRecording.disabled = false;
+      driverStatus.textContent = "Review the take and save it to your roster.";
+    });
+    capture.start();
+    record.disabled = true;
+    stopRecording.disabled = false;
+    driverStatus.textContent = "Recording for up to 5 seconds…";
+    recordingTimer = window.setTimeout(() => {
+      if (capture.state === "recording") capture.stop();
+    }, 5000);
+  } catch {
+    resetCamera();
+    driverStatus.textContent = "Could not start recording. You can upload a video instead.";
+  }
+});
+stopRecording.addEventListener("click", () => {
+  if (recorder?.state === "recording") recorder.stop();
+});
+saveRecording.addEventListener("click", async () => {
+  if (!recording || busy) return;
+  const revision = cameraRevision;
+  const extension = recording.type.startsWith("video/mp4") ? "mp4" : "webm";
+  saveRecording.disabled = true;
+  const saved = await saveDriver(recording, `${recordingName.value.trim() || "My driver"}.${extension}`);
+  if (revision !== cameraRevision) return;
+  if (saved) resetCamera();
+  else saveRecording.disabled = false;
+});
+closeCamera.addEventListener("click", () => {
+  resetCamera();
+  driverStatus.textContent = "";
+  openCamera.focus();
+});
+gallery.addEventListener("close", resetCamera);
+window.addEventListener("pagehide", resetCamera);
+upload.addEventListener("click", () => {
+  resetCamera();
+  filePicker.click();
+});
+filePicker.addEventListener("change", async () => {
+  const file = filePicker.files?.[0];
+  filePicker.value = "";
+  if (!file || busy) return;
+  if (!/\.(mp4|mov)$/i.test(file.name) || file.size > 64 * 1024 * 1024) {
+    driverStatus.textContent = "Choose an MP4 or MOV of 64 MiB or less.";
+    return;
+  }
+  await saveDriver(file, file.name);
 });
 
 void fetch("/api/musetalk-chat").then(async (response) => {

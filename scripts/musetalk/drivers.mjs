@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join, parse } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -85,12 +85,13 @@ export function driverLibrary({ reviewRoot, b3, uploadRoot }) {
     const length = Number(req.headers["content-length"]);
     if (length > MAX_BYTES) throw Error("Upload a video of 64 MiB or less.");
     const label = parse(basename(decodeURIComponent(req.headers["x-driver-name"] ?? "New driver"))).name.trim().slice(0, 80);
+    const demuxer = /\.webm$/i.test(decodeURIComponent(req.headers["x-driver-name"] ?? "")) ? "matroska" : "mov";
     const id = `upload-${randomUUID()}`;
     await mkdir(uploadRoot, { recursive: true, mode: 0o700 });
     const dir = join(uploadRoot, id);
     await mkdir(dir, { mode: 0o700 });
     try {
-      const path = join(dir, "driver.mp4");
+      const path = join(dir, "input");
       let bytes = 0;
       const limit = new Transform({
         transform(chunk, _, cb) {
@@ -103,19 +104,33 @@ export function driverLibrary({ reviewRoot, b3, uploadRoot }) {
       await pipeline(req, limit, createWriteStream(path, { mode: 0o600 }));
       let result;
       try {
-        const { stdout } = await probe("ffprobe", ["-v", "error", "-protocol_whitelist", "file,pipe", "-f", "mov",
+        const { stdout } = await probe("ffprobe", ["-v", "error", "-protocol_whitelist", "file,pipe", "-f", demuxer,
           "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", path],
         { timeout: 5000 });
         result = JSON.parse(stdout);
       } catch {
-        throw Error("Choose a valid MP4 or MOV video.");
+        throw Error("Choose a valid MP4, MOV, or camera recording.");
       }
       const video = result.streams?.[0];
       const seconds = Number(result.format?.duration);
       if (!video?.width || !video.height || video.width > 3840 || video.height > 3840
-          || !Number.isFinite(seconds) || seconds < 0.08 || seconds > 30) {
+          || (Number.isFinite(seconds) ? seconds < 0.08 || seconds > 30 : demuxer !== "matroska")) {
         throw Error("Choose a video between 0.08 and 30 seconds, up to 3840 pixels per side.");
       }
+      try {
+        await probe("ffmpeg", ["-nostdin", "-v", "error", "-threads", "1",
+          "-protocol_whitelist", "file,pipe", "-f", demuxer, "-i", path, "-map", "0:v:0",
+          "-an", "-sn", "-dn", "-t", "30", "-filter_threads", "1", "-vf",
+          "crop='min(iw,ih)':'min(iw,ih)',scale=512:512:flags=lanczos,setsar=1,fps=25",
+          "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+          join(dir, "driver.mp4")], { timeout: 30000 });
+        const { stdout } = await probe("ffprobe", ["-v", "error", "-f", "mov", "-select_streams", "v:0",
+          "-show_entries", "stream=duration", "-of", "csv=p=0", join(dir, "driver.mp4")], { timeout: 5000 });
+        if (!(Number(stdout.trim()) >= 0.08)) throw Error("The driver has too few frames.");
+      } catch {
+        throw Error("Could not prepare the driver as a square 25 FPS MP4.");
+      }
+      await rm(path);
       await writeFile(join(dir, "driver.json"), JSON.stringify({ label: label || "New driver" }), { mode: 0o600 });
       return id;
     } catch (error) {
@@ -124,5 +139,17 @@ export function driverLibrary({ reviewRoot, b3, uploadRoot }) {
     }
   }
 
-  return { list, thumbnail, upload };
+  async function remove(id) {
+    if (!uploadId.test(id)) return false;
+    const directory = (await readdir(uploadRoot, { withFileTypes: true }).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return [];
+    })).find(item => item.name === id && item.isDirectory());
+    if (!directory || list().get(id)?.group !== "Local uploads") return false;
+    await rm(join(uploadRoot, id), { recursive: true, force: true });
+    thumbnails.delete(id);
+    return true;
+  }
+
+  return { list, thumbnail, upload, remove };
 }

@@ -74,9 +74,24 @@
           <button type="button" data-group="Local uploads" aria-pressed="false">Uploads</button>
         </div>
         <button id="upload-driver" class="musetalk-gallery__upload" type="button">Upload video</button>
+        <button id="open-driver-camera" class="musetalk-gallery__upload" type="button">Record with camera</button>
         <input id="driver-file" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" hidden />
       </div>
       <p id="driver-status" role="status"></p>
+      <section id="driver-camera" class="musetalk-camera" aria-label="Record a driver" hidden>
+        <p>Center your face inside the guide at eye level. Keep your shoulders visible and make a small natural head turn.</p>
+        <div class="musetalk-camera__frame">
+          <video id="driver-preview" autoplay muted playsinline aria-label="Live square crop"></video>
+          <div class="musetalk-camera__guide" aria-hidden="true"></div>
+        </div>
+        <label>Driver name <input id="driver-recording-name" type="text" maxlength="80" value="My driver" /></label>
+        <div class="musetalk-camera__actions">
+          <button id="record-driver" class="musetalk-gallery__upload" type="button" disabled>Record 5 seconds</button>
+          <button id="stop-driver" class="musetalk-gallery__upload" type="button" disabled>Stop recording</button>
+          <button id="save-driver" class="musetalk-gallery__upload" type="button" disabled>Save to roster</button>
+          <button id="close-driver-camera" class="musetalk-gallery__upload" type="button">Close camera</button>
+        </div>
+      </section>
       <div id="character-gallery-scroll" class="musetalk-gallery__scroll">
         <div id="character-cards" class="musetalk-gallery__grid" role="group" aria-label="Available characters"></div>
         <p id="character-gallery-empty" hidden></p>
