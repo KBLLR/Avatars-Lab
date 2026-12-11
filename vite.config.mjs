@@ -470,10 +470,41 @@ const registerClaireRig = (middlewares, mode) => {
 
 // Large canonical binaries stay in their owning surfaces. Avatar Labs exposes
 // read-only local bridges in dev/preview rather than copying them into this repo.
+const registerSpeechBackdropThumbnails = (middlewares) => {
+  middlewares.use("/api/speech-stage/backdrop-thumbnail", async (req, res) => {
+    const id = /^\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/iu.exec(req.url ?? "")?.[1];
+    if (!isLocalStageRequest(req, "GET") || !id) return res.writeHead(404).end();
+    try {
+      const upstream = await fetch(`https://api.openverse.org/v1/images/${id}/thumb/`, {
+        redirect: "error", signal: AbortSignal.timeout(8000),
+      });
+      const type = (upstream.headers.get("content-type") ?? "").split(";")[0];
+      if (!upstream.ok || !upstream.body || !/^image\/(?:jpeg|png|webp|gif|avif)$/u.test(type)) {
+        await upstream.body?.cancel();
+        return res.writeHead(upstream.status === 404 ? 404 : 502).end();
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of upstream.body) {
+        size += chunk.length;
+        if (size > 4 * 1024 * 1024) return res.writeHead(502).end();
+        chunks.push(chunk);
+      }
+      return res.writeHead(200, {
+        "Content-Type": type, "Content-Length": size, "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      }).end(Buffer.concat(chunks));
+    } catch {
+      if (!res.destroyed) res.writeHead(502).end();
+    }
+  });
+};
+
 const ecosystemAssetsPlugin = () => ({
   name: "ecosystem-assets",
   configureServer(server) {
     registerHealthCheck(server.middlewares);
+    registerSpeechBackdropThumbnails(server.middlewares);
     registerB3Preview(server.middlewares, server.config.mode);
     registerClaireRig(server.middlewares, server.config.mode);
     const stopMuseTalkChat = registerMuseTalkChat(server.middlewares, {
@@ -501,6 +532,7 @@ const ecosystemAssetsPlugin = () => ({
   },
   configurePreviewServer(server) {
     registerHealthCheck(server.middlewares);
+    registerSpeechBackdropThumbnails(server.middlewares);
     registerB3Preview(server.middlewares, server.config.mode);
     registerClaireRig(server.middlewares, server.config.mode);
     const stopMuseTalkChat = registerMuseTalkChat(server.middlewares, {

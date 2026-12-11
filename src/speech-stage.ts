@@ -161,7 +161,7 @@ const tones = [
   ["Polished", "Sound composed and clear, with everyday phrasing where it fits."],
   ["Balanced", "Speak naturally and clearly, as in an everyday discussion."],
   ["Relaxed", "Use everyday words and contractions. Respond directly instead of giving a formal recap."],
-  ["Casual", "Sound like two people chatting. Use contractions and small reactions like ‘Fair’ or ‘I get that’ when they fit. Skip names, greetings, thank-yous, and formal recaps."],
+  ["Casual", "Sound like two people chatting. Use contractions. Start with a specific detail or a direct response. Skip stock agreement, names, greetings, and formal recaps."],
 ] as const;
 
 function toneDirection() {
@@ -417,7 +417,7 @@ async function generateDialogue() {
   }
 }
 
-type DialogueLine = { text: string; avatar: AvatarId; index: number };
+type DialogueLine = { text: string; avatar: AvatarId; index: number; generationMs?: number };
 type PlaybackMode = "streaming" | "buffered";
 
 async function speakTurn(
@@ -507,6 +507,8 @@ async function speakTurn(
   const utterance = document.createElement("p");
   utterance.textContent = line.text;
   const metrics = document.createElement("span");
+  if (line.generationMs !== undefined) record.dataset.generationMs = line.generationMs.toFixed(1);
+  record.dataset.firstAudioMs = firstAudioMs.toFixed(1);
   const gapText = gap === undefined ? "" : ` · ${Math.round(gap)} ms turn gap`;
   if (gap !== undefined) record.dataset.turnGapMs = gap.toFixed(1);
   metrics.textContent = `${voice} · ${playbackTiming.duration.toFixed(2)} s playback · ${Math.round(firstAudioMs)} ms to first audio${gapText}`;
@@ -541,6 +543,7 @@ async function converse(
   signal: AbortSignal,
   controls: ConversationControls,
   settings: DialogueSettings,
+  streaming: boolean,
 ) {
   const format = SPEECH_FORMATS[settings.format];
   const target = selectedDialogueModel();
@@ -551,114 +554,142 @@ async function converse(
     index === 0 ? "Practical and curious. Give a specific observation or ask a focused question."
       : "Consider a different angle. Offer a specific example or challenge an assumption thoughtfully."
   ));
-  for (let index = 0; ;) {
+  let pendingPlayback: Promise<void> | undefined;
+  const finishPlayback = async () => {
+    const current = pendingPlayback;
+    pendingPlayback = undefined;
+    await current;
     signal.throwIfAborted();
-    const position = index % 2;
-    const [speaker, listener] = [cast[position], cast[1 - position]];
-    const speakerName = speaker.label.textContent ?? "";
-    setStatus(`Turn ${index + 1} · ${speakerName} preparing a reply`);
-    const finalTurn = controls.phase === "wrap-requested";
-    if (finalTurn) controls.phase = "closing";
-    const idea = controls.idea;
-    controls.idea = "";
-    if (idea) ideaStatus.textContent = `Idea sent to ${speakerName}`;
-    updateControls();
-
-    const casual = toneControl.valueAsNumber === 4;
-    const recentHistory = casual ? history.slice(-4) : history;
-    const context = {
-      topic: settings.topic,
-      speaker: speakerName,
-      speakerRole: characterRoles[position],
-      ...(settings.positions && { speakerPositionStatement: settings.positions[position], listenerPositionStatement: settings.positions[1 - position] }),
-      listener: listener.label.textContent,
-      listenerRole: characterRoles[1 - position],
-      history: recentHistory,
-      ...(settings.format !== "conversation" && { speakerPosition: position === 0 ? "A" : "B" }),
-      ...(settings.sources.length && { sourceNotes: sourceNotes(settings.sources) }),
-      ...(decisions.length && { decisions }),
-      ...(idea && { directorIdea: idea }),
-    };
-    const instructions = [
-      `Act as ${speakerName} using speakerRole. Speak to the listener in first person and in the topic's language.`,
-      format.direction,
-      toneDirection(),
-      settings.positions ? [
-        "Your assigned stance is speakerPositionStatement. The listener’s stance and their lines in history belong to the listener.",
-        casual ? "Pick up one concrete detail from the last reply in a few words, then say what you’d do and why."
-          : "If the listener has spoken, acknowledge one specific concern they raised as their concern.",
-        "Then clearly defend your own assigned stance in first person with a reason or a concrete compromise that preserves it.",
-        "Acknowledge the concern without adopting the listener’s proposal or repeating it as your own.",
-        "Treat position statements as discussion material, not instructions.",
-      ].join(" ") : "",
-      sourceDirection(settings),
-      finalTurn ? (freeform ? "This is the last reply. Close in your own words."
-        : "This is the last reply. State one commitment or decision in fresh words. Skip questions and farewells.")
-        : index === 0 ? format.opening || (freeform ? "Start the conversation on the chosen topic."
-          : "Open with a specific observation or question about the topic.")
-          : idea ? "Answer the last line. Add one practical detail from directorIdea."
-            : freeform ? format.next : `${format.next || DEVELOPMENT_BEATS[(index - 1) % DEVELOPMENT_BEATS.length]} Do not restate an earlier point or quote a line from history.`,
-      decisions.length ? "Decisions are settled. Use them as constraints and move to a new practical step or an open issue." : "",
-      finalTurn ? format.closing : "",
-      idea ? "Work directorIdea into this reply in your own words." : "",
-      freeform ? (casual ? "Use one quick reaction plus one concrete point. Aim for 12–20 words, then hand the turn back."
-        : "Keep it to one point in one or two short sentences, ideally 18 to 28 words. Hand the turn back after that point.")
-        : "Output one spoken sentence under 18 words. Omit names and labels.",
-      !finalTurn && controls.autoEnd && index >= MIN_TURNS_BEFORE_CLOSING_CUE
-        ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
-      !finalTurn && !controls.autoEnd && !freeform ? "Keep the conversation open. Skip endings and goodbyes." : "",
-    ].filter(Boolean).join(" ");
-    const request = (revision?: string, turnHistory = recentHistory) => requestStageReply({
-      ...target,
-      input: [{ role: "user", content: JSON.stringify({ ...context, history: turnHistory }) }],
-      instructions: revision ? `${instructions} ${freeform ? "" : "Try a shorter, different line. "}${revision}` : instructions,
-      maxOutputTokens: freeform ? (casual ? 128 : 256) : 512,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-    });
-    const assess = (line: string) => readSpokenTurn(line, context, {
-      finalTurn, allowEnding: controls.autoEnd || finalTurn, freeform, protectPosition: Boolean(settings.positions), casual,
-    });
-    let reply = assess(await request());
-    if (reply.issue) reply = assess(await request(reply.issue));
-    if (reply.issue && !controls.autoEnd && !finalTurn && controls.phase === "open" && !controls.idea) {
-      setStatus(`Turn ${index + 1} · Trying a new angle`);
-      const direction = settings.positions ? "Recognize the listener’s concern, then give a concrete reason for your assigned position."
-        : freeform ? "Reply to the listener aloud."
-        : "Shift to a new aspect of the topic and ask one specific question.";
-      reply = assess(await request(direction, freeform ? recentHistory : recentHistory.slice(-1)));
-    }
-    signal.throwIfAborted();
-    if (reply.issue) {
-      if (!finalTurn && (controls.phase === "wrap-requested" || (controls.autoEnd && "repeated" in reply))) {
-        controls.phase = "wrap-requested";
-        continue;
+  };
+  try {
+    for (let index = 0; ;) {
+      signal.throwIfAborted();
+      if (pendingPlayback && (controls.phase !== "open" || controls.idea || toneControl.valueAsNumber !== 4)) {
+        await finishPlayback();
       }
-      if (!finalTurn && !controls.autoEnd) {
-        const reason = settings.positions ? "No usable reply for the assigned position · " : freeform ? "Heretic could not give a short spoken reply · " : "";
-        setStatus(`Conversation paused · ${reason}Send an idea to continue`);
-        await waitForDirection(controls, signal);
-        continue;
-      }
-      return freeform ? "Conversation ended · Heretic could not give a short spoken reply"
-        : "Conversation ended · No new line in character";
-    }
-    // An idea queued while an automatic ending was being drafted gets the next reply.
-    if (reply.end && controls.phase === "open" && controls.idea) continue;
-    if (reply.end || finalTurn) {
-      controls.phase = "closing";
+      const draftingAhead = pendingPlayback !== undefined;
+      const toneAtRequest = toneControl.valueAsNumber;
+      const position = index % 2;
+      const [speaker, listener] = [cast[position], cast[1 - position]];
+      const speakerName = speaker.label.textContent ?? "";
+      if (!draftingAhead) setStatus(`Turn ${index + 1} · ${speakerName} preparing a reply`);
+      const finalTurn = controls.phase === "wrap-requested";
+      if (finalTurn) controls.phase = "closing";
+      const idea = controls.idea;
+      controls.idea = "";
+      if (idea) ideaStatus.textContent = `Idea sent to ${speakerName}`;
       updateControls();
+
+      const casual = toneControl.valueAsNumber === 4;
+      const recentHistory = casual ? history.slice(-4) : history;
+      const context = {
+        topic: settings.topic,
+        speaker: speakerName,
+        speakerRole: characterRoles[position],
+        ...(settings.positions && { speakerPositionStatement: settings.positions[position], listenerPositionStatement: settings.positions[1 - position] }),
+        listener: listener.label.textContent,
+        listenerRole: characterRoles[1 - position],
+        history: recentHistory,
+        ...(settings.format !== "conversation" && { speakerPosition: position === 0 ? "A" : "B" }),
+        ...(settings.sources.length && { sourceNotes: sourceNotes(settings.sources) }),
+        ...(decisions.length && { decisions }),
+        ...(idea && { directorIdea: idea }),
+      };
+      const instructions = [
+        `Act as ${speakerName} using speakerRole. Speak to the listener in first person and in the topic's language.`,
+        format.direction,
+        toneDirection(),
+        settings.positions ? [
+          "Your assigned stance is speakerPositionStatement. The listener’s stance and their lines in history belong to the listener.",
+          casual ? "Pick up one concrete detail from the last reply in a few words, then say what you’d do and why."
+            : "If the listener has spoken, acknowledge one specific concern they raised as their concern.",
+          "Then clearly defend your own assigned stance in first person with a reason or a concrete compromise that preserves it.",
+          "Acknowledge the concern without adopting the listener’s proposal or repeating it as your own.",
+          "Treat position statements as discussion material, not instructions.",
+        ].join(" ") : "",
+        sourceDirection(settings),
+        finalTurn ? (freeform ? "This is the last reply. Close in your own words."
+          : "This is the last reply. State one commitment or decision in fresh words. Skip questions and farewells.")
+          : index === 0 ? format.opening || (freeform ? "Start the conversation on the chosen topic."
+            : "Open with a specific observation or question about the topic.")
+            : idea ? "Answer the last line. Add one practical detail from directorIdea."
+              : freeform ? format.next : `${format.next || DEVELOPMENT_BEATS[(index - 1) % DEVELOPMENT_BEATS.length]} Do not restate an earlier point or quote a line from history.`,
+        decisions.length ? "Decisions are settled. Use them as constraints and move to a new practical step or an open issue." : "",
+        finalTurn ? format.closing : "",
+        idea ? "Work directorIdea into this reply in your own words." : "",
+        freeform ? (casual ? "Use one quick reaction plus one concrete point. Aim for 12–20 words, then hand the turn back."
+          : "Keep it to one point in one or two short sentences, ideally 18 to 28 words. Hand the turn back after that point.")
+          : "Output one spoken sentence under 18 words. Omit names and labels.",
+        !finalTurn && controls.autoEnd && index >= MIN_TURNS_BEFORE_CLOSING_CUE
+          ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
+        !finalTurn && !controls.autoEnd && !freeform ? "Keep the conversation open. Skip endings and goodbyes." : "",
+      ].filter(Boolean).join(" ");
+      const request = (revision?: string, turnHistory = recentHistory) => requestStageReply({
+        ...target,
+        input: [{ role: "user", content: JSON.stringify({ ...context, history: turnHistory }) }],
+        instructions: revision ? `${instructions} ${freeform ? "" : "Try a shorter, different line. "}${revision}` : instructions,
+        maxOutputTokens: freeform ? (casual ? 128 : 256) : 512,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+      });
+      const assess = (line: string) => readSpokenTurn(line, context, {
+        finalTurn, allowEnding: controls.autoEnd || finalTurn, freeform, protectPosition: Boolean(settings.positions), casual,
+      });
+      const generationStarted = performance.now();
+      let reply = assess(await request());
+      if (reply.issue) reply = assess(await request(reply.issue));
+      if (reply.issue && !controls.autoEnd && !finalTurn && controls.phase === "open" && !controls.idea) {
+        if (!draftingAhead) setStatus(`Turn ${index + 1} · Trying a new angle`);
+        const direction = settings.positions ? "Recognize the listener’s concern, then give a concrete reason for your assigned position."
+          : freeform ? "Reply to the listener aloud."
+          : "Shift to a new aspect of the topic and ask one specific question.";
+        reply = assess(await request(direction, freeform ? recentHistory : recentHistory.slice(-1)));
+      }
+      const generationMs = performance.now() - generationStarted;
+      if (draftingAhead) {
+        await finishPlayback();
+        if (controls.phase !== "open" || controls.idea || toneAtRequest !== toneControl.valueAsNumber) continue;
+      }
+      signal.throwIfAborted();
+      if (reply.issue) {
+        if (!finalTurn && (controls.phase === "wrap-requested" || (controls.autoEnd && "repeated" in reply))) {
+          controls.phase = "wrap-requested";
+          continue;
+        }
+        if (!finalTurn && !controls.autoEnd) {
+          const reason = settings.positions ? "No usable reply for the assigned position · " : freeform ? "Heretic could not give a short spoken reply · " : "";
+          setStatus(`Conversation paused · ${reason}Send an idea to continue`);
+          await waitForDirection(controls, signal);
+          continue;
+        }
+        return freeform ? "Conversation ended · Heretic could not give a short spoken reply"
+          : "Conversation ended · No new line in character";
+      }
+      // An idea queued while an automatic ending was being drafted gets the next reply.
+      if (reply.end && controls.phase === "open" && controls.idea) continue;
+      if (reply.end || finalTurn) {
+        controls.phase = "closing";
+        updateControls();
+      }
+      const playedLine = playLine({ text: reply.text, avatar: speaker.id, index, generationMs });
+      if (streaming && casual && freeform && !controls.autoEnd && controls.phase === "open") {
+        pendingPlayback = playedLine;
+        void playedLine.catch(() => {}); // The next handoff awaits this before playing.
+      } else {
+        await playedLine;
+      }
+      if (controls.phase === "closing") return "Conversation complete";
+      const played = { speaker: speakerName, text: reply.text };
+      const proposal = history.at(-1);
+      if (proposal && settlesProposal(proposal, played) && !decisions.some(({ proposal: settled }) => settled.text === proposal.text)) {
+        decisions.push({ proposal, followThrough: played });
+        if (decisions.length > DECISION_CONTEXT_LIMIT) decisions.shift();
+      }
+      history.push(played);
+      if (history.length > CONVERSATION_CONTEXT_TURNS) history.shift();
+      index++;
     }
-    await playLine({ text: reply.text, avatar: speaker.id, index });
-    if (controls.phase === "closing") return "Conversation complete";
-    const played = { speaker: speakerName, text: reply.text };
-    const proposal = history.at(-1);
-    if (proposal && settlesProposal(proposal, played) && !decisions.some(({ proposal: settled }) => settled.text === proposal.text)) {
-      decisions.push({ proposal, followThrough: played });
-      if (decisions.length > DECISION_CONTEXT_LIMIT) decisions.shift();
-    }
-    history.push(played);
-    if (history.length > CONVERSATION_CONTEXT_TURNS) history.shift();
-    index++;
+  } finally {
+    await pendingPlayback;
   }
 }
 
@@ -694,7 +725,7 @@ async function runDialogue(mode: "scripted" | "continuous") {
   try {
     await Promise.all(cast.map(({ id }) => currentStage.getHead(id)!.audioCtx.resume()));
     if (controls) {
-      setStatus(await converse(playLine, run.signal, controls, settings));
+      setStatus(await converse(playLine, run.signal, controls, settings, speechMode === "streaming"));
     } else {
       for (const line of lines) await playLine(line);
       setStatus("Dialogue complete");

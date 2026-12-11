@@ -18,8 +18,9 @@ type Studio = {
 };
 
 async function downloadImage(value: string) {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error("Use a direct HTTPS image URL.");
+  const url = new URL(value, location.origin);
+  const localThumbnail = url.origin === location.origin && /^\/api\/speech-stage\/backdrop-thumbnail\/[a-f0-9-]{36}$/iu.test(url.pathname);
+  if (!localThumbnail && (url.protocol !== "https:" || url.username || url.password)) throw new Error("Use a direct HTTPS image URL.");
   const response = await fetch(url, {
     credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: AbortSignal.timeout(15_000),
   });
@@ -283,7 +284,7 @@ export class SpeechStageScene {
       image.alt = "";
       image.loading = "lazy";
       image.referrerPolicy = "no-referrer";
-      image.crossOrigin = "anonymous";
+      image.addEventListener("error", () => { image.hidden = true; }, { once: true });
       image.src = result.preview;
       const caption = document.createElement("div");
       caption.className = "speech-stage__backdrop-credit";
