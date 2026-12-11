@@ -539,7 +539,8 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
     ]);
     expect(firstTurnStillPlaying).toBe(true);
     expect(requests.every(instructions => instructions.includes("Sound like two people chatting"))).toBe(true);
-    expect(requests.every(instructions => instructions.includes("one quick reaction plus one concrete point"))).toBe(true);
+    expect(requests[0]).toContain("Open with one concrete thought");
+    expect(requests[1]).toContain("one quick reaction plus one concrete point");
     const canceled = page.waitForEvent("requestfailed", {
       predicate: (request) => new URL(request.url()).pathname === "/api/speech-stage/heretic/v1/responses/resident",
     });
@@ -1040,4 +1041,30 @@ test("Speech Stage asks for a shorter rewrite of an overlong Heretic turn", () =
     .toHaveProperty("issue", expect.stringContaining("20 words"));
   expect(readSpokenTurn("Good point. Let's try one afternoon first.", context, options))
     .toHaveProperty("text", "Good point. Let's try one afternoon first.");
+});
+
+test("Casual Constructive Discussion opens without steering when Heretic exceeds the length limit", async ({ page }) => {
+  const model = "text/qwen3.5-4b-heretic-mlx-mxfp4";
+  const spoken = [];
+  const opening = "Keep the first hour for quiet repairs.";
+  await mockStreamingSpeech(page, spoken);
+  await page.route("**/api/speech-stage/heretic/health", route => route.fulfill({
+    json: { services: { "mlx-llm": { status: "healthy", model_loaded: true, current_model: model } } },
+  }));
+  await page.route("**/api/speech-stage/heretic/v1/responses/resident", route => route.fulfill({
+    headers: { "X-CoreX-Loaded-Model-Only": model, "X-CoreX-Loaded-Model-Guard": "1" },
+    json: { model, status: "completed", output_text: "Explain the workshop plan in detail. ".repeat(20) },
+  }));
+  await page.goto("/speech-stage.html");
+  await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
+  await page.getByLabel("Dialogue model").selectOption("heretic");
+  await page.getByLabel("Conversation mode").selectOption("discussion");
+  await page.locator("#position-a").fill(opening);
+  await page.locator("#position-b").fill("Open all stations together.");
+  await page.locator("#speech-tone").focus();
+  await page.locator("#speech-tone").press("End");
+  await page.getByRole("button", { name: "Start Conversation" }).click();
+  await expect(page.locator("#dialogue-evidence li").first()).toContainText(opening);
+  expect(spoken[0].input).toBe(opening);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
 });
