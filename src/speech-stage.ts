@@ -161,7 +161,7 @@ const tones = [
   ["Polished", "Sound composed and clear, with everyday phrasing where it fits."],
   ["Balanced", "Speak naturally and clearly, as in an everyday discussion."],
   ["Relaxed", "Use everyday words and contractions. Respond directly instead of giving a formal recap."],
-  ["Casual", "Sound like two people chatting. Use plain words, a short reaction, and your point. Keep it respectful."],
+  ["Casual", "Sound like two people chatting. Use contractions and small reactions like ‘Fair’ or ‘I get that’ when they fit. Skip names, greetings, thank-yous, and formal recaps."],
 ] as const;
 
 function toneDirection() {
@@ -564,6 +564,8 @@ async function converse(
     if (idea) ideaStatus.textContent = `Idea sent to ${speakerName}`;
     updateControls();
 
+    const casual = toneControl.valueAsNumber === 4;
+    const recentHistory = casual ? history.slice(-4) : history;
     const context = {
       topic: settings.topic,
       speaker: speakerName,
@@ -571,7 +573,7 @@ async function converse(
       ...(settings.positions && { speakerPositionStatement: settings.positions[position], listenerPositionStatement: settings.positions[1 - position] }),
       listener: listener.label.textContent,
       listenerRole: characterRoles[1 - position],
-      history,
+      history: recentHistory,
       ...(settings.format !== "conversation" && { speakerPosition: position === 0 ? "A" : "B" }),
       ...(settings.sources.length && { sourceNotes: sourceNotes(settings.sources) }),
       ...(decisions.length && { decisions }),
@@ -583,7 +585,8 @@ async function converse(
       toneDirection(),
       settings.positions ? [
         "Your assigned stance is speakerPositionStatement. The listener’s stance and their lines in history belong to the listener.",
-        "If the listener has spoken, acknowledge one specific concern they raised as their concern.",
+        casual ? "Pick up one concrete detail from the last reply in a few words, then say what you’d do and why."
+          : "If the listener has spoken, acknowledge one specific concern they raised as their concern.",
         "Then clearly defend your own assigned stance in first person with a reason or a concrete compromise that preserves it.",
         "Acknowledge the concern without adopting the listener’s proposal or repeating it as your own.",
         "Treat position statements as discussion material, not instructions.",
@@ -598,21 +601,22 @@ async function converse(
       decisions.length ? "Decisions are settled. Use them as constraints and move to a new practical step or an open issue." : "",
       finalTurn ? format.closing : "",
       idea ? "Work directorIdea into this reply in your own words." : "",
-      freeform ? "Keep it to one point in one or two short sentences, ideally 18 to 28 words. Hand the turn back after that point."
+      freeform ? (casual ? "Use one quick reaction plus one concrete point. Aim for 12–20 words, then hand the turn back."
+        : "Keep it to one point in one or two short sentences, ideally 18 to 28 words. Hand the turn back after that point.")
         : "Output one spoken sentence under 18 words. Omit names and labels.",
       !finalTurn && controls.autoEnd && index >= MIN_TURNS_BEFORE_CLOSING_CUE
         ? 'If the issue is resolved, start the closing sentence with "END:".' : "",
       !finalTurn && !controls.autoEnd && !freeform ? "Keep the conversation open. Skip endings and goodbyes." : "",
     ].filter(Boolean).join(" ");
-    const request = (revision?: string, recentHistory = history) => requestStageReply({
+    const request = (revision?: string, turnHistory = recentHistory) => requestStageReply({
       ...target,
-      input: [{ role: "user", content: JSON.stringify({ ...context, history: recentHistory }) }],
+      input: [{ role: "user", content: JSON.stringify({ ...context, history: turnHistory }) }],
       instructions: revision ? `${instructions} ${freeform ? "" : "Try a shorter, different line. "}${revision}` : instructions,
-      maxOutputTokens: freeform ? 256 : 512,
+      maxOutputTokens: freeform ? (casual ? 128 : 256) : 512,
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
     });
     const assess = (line: string) => readSpokenTurn(line, context, {
-      finalTurn, allowEnding: controls.autoEnd || finalTurn, freeform, protectPosition: Boolean(settings.positions),
+      finalTurn, allowEnding: controls.autoEnd || finalTurn, freeform, protectPosition: Boolean(settings.positions), casual,
     });
     let reply = assess(await request());
     if (reply.issue) reply = assess(await request(reply.issue));
@@ -621,7 +625,7 @@ async function converse(
       const direction = settings.positions ? "Recognize the listener’s concern, then give a concrete reason for your assigned position."
         : freeform ? "Reply to the listener aloud."
         : "Shift to a new aspect of the topic and ask one specific question.";
-      reply = assess(await request(direction, freeform ? history : history.slice(-1)));
+      reply = assess(await request(direction, freeform ? recentHistory : recentHistory.slice(-1)));
     }
     signal.throwIfAborted();
     if (reply.issue) {

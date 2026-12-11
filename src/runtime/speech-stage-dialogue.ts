@@ -77,7 +77,7 @@ function isRepeated(text: string, history: readonly SpokenTurn[]) {
 export function readSpokenTurn(
   reply: string,
   { speaker, listener, history }: { speaker: string; listener: string | null; history: readonly SpokenTurn[] },
-  { finalTurn, allowEnding, freeform = false, protectPosition = false }: { finalTurn: boolean; allowEnding: boolean; freeform?: boolean; protectPosition?: boolean },
+  { finalTurn, allowEnding, freeform = false, protectPosition = false, casual = false }: { finalTurn: boolean; allowEnding: boolean; freeform?: boolean; protectPosition?: boolean; casual?: boolean },
 ) {
   const line = stripOuterQuotes(reply);
   const openingMarker = /^END\s*:\s*/iu;
@@ -99,8 +99,10 @@ export function readSpokenTurn(
   }
   if (freeform) {
     const spoken = text.replace(/\s+/gu, " ").trim();
-    if (spoken.length > 280 || spoken.split(/\s+/u).length > 40) {
-      return { issue: "That turn is too long. Give only a brief reaction and one point in at most 28 words." } as const;
+    const wordLimit = casual ? 26 : 40;
+    const characterLimit = casual ? 190 : 280;
+    if (spoken.length > characterLimit || spoken.split(/\s+/u).length > wordLimit) {
+      return { issue: `That turn is too long. Give a brief reaction and one point in at most ${casual ? 20 : 28} words.` } as const;
     }
     return spoken
       ? { text: spoken, end: allowEnding && (explicitEnd || closingPattern.test(spoken)) } as const
