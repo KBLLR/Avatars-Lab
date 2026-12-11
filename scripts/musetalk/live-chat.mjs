@@ -187,8 +187,15 @@ export function registerMuseTalkChat(middlewares, { env, gateway, modelRoot, ser
 
   middlewares.use("/api/musetalk-chat-driver", async (req, res) => {
     if (!plainLocal(req)) return res.writeHead(403).end();
-    if (req.method !== "POST") return res.writeHead(405).end();
     try {
+      if (req.method === "DELETE") {
+        if (active) return res.writeHead(409, { "Content-Type": "application/json" })
+          .end(JSON.stringify({ error: "Wait for the current portrait to finish." }));
+        const id = /^\/(upload-[0-9a-f-]{36})$/.exec(req.url ?? "")?.[1];
+        const removed = id && await drivers.remove(id);
+        return res.writeHead(removed ? 204 : 404).end();
+      }
+      if (req.method !== "POST") return res.writeHead(405).end();
       const id = await drivers.upload(req);
       const { path, ...driver } = drivers.list().get(id);
       res.writeHead(201, { "Content-Type": "application/json" }).end(JSON.stringify(driver));

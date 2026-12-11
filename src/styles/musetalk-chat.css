@@ -328,3 +328,36 @@ body[data-avatar-labs-workbench="true"][data-avatar-labs-case="musetalk-chat"][d
     backdrop-filter: none;
   }
 }
+
+.musetalk-camera:not([hidden]) {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+}
+.musetalk-camera p { margin: 0; }
+.musetalk-camera__frame {
+  position: relative;
+  inline-size: min(100%, 38dvh, 22rem);
+  aspect-ratio: 1;
+  justify-self: center;
+  background: #101015;
+}
+.musetalk-camera__frame video {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.musetalk-camera__guide {
+  position: absolute;
+  inset: 14% 25% 19%;
+  border: 2px dashed white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #101015;
+  pointer-events: none;
+}
+.musetalk-camera__frame:has(video[controls]) .musetalk-camera__guide { display: none; }
+.musetalk-camera__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.musetalk-gallery__local-card { display: grid; align-content: start; gap: var(--space-2); min-inline-size: 0; }
+.musetalk-camera { min-block-size: 0; overflow: auto; }
