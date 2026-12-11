@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -171,6 +171,14 @@ export function registerMuseTalkChat(middlewares, { env, gateway, modelRoot, ser
     resident = undefined;
     residentReady = false;
   };
+
+  middlewares.use("/musetalk-idle-driver", (req, res, next) => {
+    const id = /^\/([a-z][a-z0-9-]{0,70})\.mp4$/.exec((req.url ?? "").split("?")[0])?.[1];
+    const driver = plainLocal(req) && ["GET", "HEAD"].includes(req.method) && id && drivers.list().get(id);
+    if (!driver) return res.writeHead(404).end();
+    serveStatic({ use: (_route, handler) => handler(req, res, next) }, "/", dirname(driver.path),
+      () => `/${basename(driver.path)}`);
+  });
 
   middlewares.use("/musetalk-driver-thumbnail", async (req, res) => {
     const id = /^\/([a-z][a-z0-9-]{0,70})\.jpg$/.exec((req.url ?? "").split("?")[0])?.[1];
