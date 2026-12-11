@@ -15,6 +15,9 @@ export async function searchSpeechSources(kind: "web" | "papers", query: string,
     body: JSON.stringify({ query, max_results: LIMIT }),
     signal,
   });
+  if (response.status === 502 || response.status === 503) {
+    throw new Error("Source search is offline. Start Core UI in Core-X Wall and try again.");
+  }
   if (!response.ok) throw new Error(`Core-X source search unavailable (HTTP ${response.status}).`);
   const payload = await response.json().catch(() => {
     throw new Error("Core-X source search is unavailable in this preview.");

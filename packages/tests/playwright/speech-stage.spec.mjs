@@ -495,9 +495,10 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
   const model = "text/qwen3.5-4b-heretic-mlx-mxfp4";
   const base = "**/api/speech-stage/heretic";
   const longReply = "Fair, talking can feel awkward.\nWhat if we just ask whether they want to talk?";
-  const normalized = longReply.replace("\n", " ");
+  const normalized = longReply.replace(/^Fair, /u, "").replace("\n", " ");
   const spoken = [];
   const requests = [];
+  let firstTurnStillPlaying = false;
   let releasePending;
   const pending = new Promise((resolve) => { releasePending = resolve; });
   await mockStreamingSpeech(page, spoken);
@@ -506,6 +507,9 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
   }));
   await page.route(base + "/v1/responses/resident", async (route) => {
     requests.push(route.request().postDataJSON().instructions);
+    if (requests.length === 2) {
+      firstTurnStillPlaying = await page.getByRole("list", { name: "Completed turns" }).locator("li").count() === 0;
+    }
     if (requests.length > 2) {
       await pending;
       await route.abort().catch(() => {});
@@ -533,6 +537,7 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
     expect(spoken.map(({ input, model, voice }) => [input, model, voice])).toEqual([
       [normalized, "tts/qwen", "lullabot"], [normalized, "tts/qwen", "michael"],
     ]);
+    expect(firstTurnStillPlaying).toBe(true);
     expect(requests.every(instructions => instructions.includes("Sound like two people chatting"))).toBe(true);
     expect(requests.every(instructions => instructions.includes("one quick reaction plus one concrete point"))).toBe(true);
     const canceled = page.waitForEvent("requestfailed", {
@@ -615,7 +620,6 @@ test("Speech Stage cues both actors and cycles photo and panorama backdrops on s
 
 test("Speech Stage finds topic backdrops, queues selections, and cycles them in Heretic dialogue", async ({ page }) => {
   const heretic = "text/qwen3.5-4b-heretic-mlx-mxfp4";
-  const openverse = "https://api.openverse.org/v1/images/";
   const images = [
     { id: "abcdef01-0000-0000-0000-000000000001", title: "Forest trail", creator: "Example photographer" },
     { id: "abcdef01-0000-0000-0000-000000000002", title: "Art studio", creator: "Example artist" },
@@ -646,7 +650,7 @@ test("Speech Stage finds topic backdrops, queues selections, and cycles them in 
     return canvas.toDataURL("image/png").split(",")[1];
   }), "base64");
   for (const { id } of images) {
-    await page.route(`${openverse}${id}/thumb/`, (route) => route.fulfill({ headers, contentType: "image/png", body: image }));
+    await page.route(`**/api/speech-stage/backdrop-thumbnail/${id}`, (route) => route.fulfill({ headers, contentType: "image/png", body: image }));
   }
   await page.route("**/api/speech-stage/heretic/v1/responses/resident", (route) => {
     const { speaker } = JSON.parse(route.request().postDataJSON().input[0].content);

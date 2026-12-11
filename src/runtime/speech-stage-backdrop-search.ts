@@ -52,7 +52,7 @@ export async function searchBackdrops(query: string, signal: AbortSignal): Promi
       source: httpsLink(row.foreign_landing_url) || `https://openverse.org/image/${id}`,
       license: [label, version].filter(Boolean).join(" "),
       licenseUrl,
-      preview: new URL(`${id}/thumb/`, OPENVERSE).href,
+      preview: `/api/speech-stage/backdrop-thumbnail/${id}`,
     });
   }
   return [...results.values()];

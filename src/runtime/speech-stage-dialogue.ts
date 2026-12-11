@@ -83,7 +83,8 @@ export function readSpokenTurn(
   const openingMarker = /^END\s*:\s*/iu;
   const trailingMarker = /\s+END[.!:]?$/u;
   const explicitEnd = openingMarker.test(line) || trailingMarker.test(line);
-  const text = stripOuterQuotes(line.replace(openingMarker, "").replace(trailingMarker, ""));
+  const clean = stripOuterQuotes(line.replace(openingMarker, "").replace(trailingMarker, ""));
+  const text = casual ? clean.replace(/^fair(?: point| enough)?(?:[.!,:—–-]+\s*|$)/iu, "").trim() : clean;
   if (protectPosition) {
     const previous = history.at(-1);
     if (previous?.speaker === listener) {
