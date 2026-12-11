@@ -67,6 +67,13 @@
               <option value="informational">Informational</option>
             </select></label>
           </div>
+          <div class="speech-stage__tone">
+            <label class="facial-field" for="speech-tone">
+              <span>Conversation tone <output id="speech-tone-label" for="speech-tone">Balanced</output></span>
+            </label>
+            <input id="speech-tone" type="range" min="0" max="4" step="1" value="2" aria-valuetext="Balanced" />
+            <div class="speech-stage__tone-scale" aria-hidden="true"><span>Formal</span><span>Casual</span></div>
+          </div>
           <div id="discussion-positions" hidden>
             <label class="facial-field"><span>Speaker A’s position</span><textarea id="position-a" maxlength="400" rows="2"></textarea></label>
             <label class="facial-field"><span>Speaker B’s position</span><textarea id="position-b" maxlength="400" rows="2"></textarea></label>

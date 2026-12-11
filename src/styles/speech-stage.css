@@ -312,3 +312,18 @@
   }
   .speech-stage__position { font-size: 12px; }
 }
+
+.speech-stage__tone {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+}
+.speech-stage__tone label > span,
+.speech-stage__tone-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.speech-stage__tone input { inline-size: 100%; margin: 0; accent-color: var(--status-blue); }
+.speech-stage__tone output, .speech-stage__tone-scale { color: var(--fg2); }
+.speech-stage__tone-scale { font: 11px/1.3 var(--font-mono); }
