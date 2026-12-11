@@ -357,7 +357,19 @@ body[data-avatar-labs-workbench="true"][data-avatar-labs-case="musetalk-chat"][d
   box-shadow: 0 0 0 1px #101015;
   pointer-events: none;
 }
-.musetalk-camera__frame:has(video[controls]) .musetalk-camera__guide { display: none; }
+.musetalk-camera__frame:has(video[loop]) .musetalk-camera__guide { display: none; }
 .musetalk-camera__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .musetalk-gallery__local-card { display: grid; align-content: start; gap: var(--space-2); min-inline-size: 0; }
 .musetalk-camera { min-block-size: 0; overflow: auto; }
+
+.musetalk-chat__screen > video, .musetalk-camera__frame > video { pointer-events: none; }
+#portrait {
+  z-index: 2;
+  opacity: 0;
+  background: var(--workbench-bg);
+  transition: opacity 140ms ease;
+}
+#portrait.musetalk-chat__reply-playing { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  #portrait { transition: none; }
+}

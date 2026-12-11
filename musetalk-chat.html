@@ -36,11 +36,13 @@
               <span id="stage-portrait" class="musetalk-chat__idle-portrait" aria-hidden="true" hidden></span>
               <p id="stage-placeholder">Choose a character to begin.</p>
             </div>
-            <video id="portrait" controls playsinline preload="metadata" hidden></video>
+            <video id="idle-driver" muted autoplay loop playsinline preload="metadata" aria-hidden="true" hidden></video>
+            <video id="portrait" playsinline preload="metadata" hidden></video>
           </div>
           <div class="musetalk-chat__stage-meta">
             <p id="render-status" role="status"></p>
             <p id="playback-timing" class="musetalk-chat__timing" hidden></p>
+            <button id="play-reply" type="button" hidden>Play reply</button>
             <button id="retry" type="button" hidden>Retry video</button>
             <details class="musetalk-chat__playback">
               <summary>Playback options</summary>

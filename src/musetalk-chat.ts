@@ -6,6 +6,9 @@ const form = document.querySelector<HTMLFormElement>("#chat-form")!;
 const prompt = document.querySelector<HTMLTextAreaElement>("#prompt")!;
 const send = document.querySelector<HTMLButtonElement>("#send")!;
 const retry = document.querySelector<HTMLButtonElement>("#retry")!;
+const idleDriver = document.querySelector<HTMLVideoElement>("#idle-driver")!;
+const playReply = document.querySelector<HTMLButtonElement>("#play-reply")!;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const portrait = document.querySelector<HTMLVideoElement>("#portrait")!;
 const turns = document.querySelector<HTMLDivElement>("#turns")!;
 const threadEmpty = document.querySelector<HTMLParagraphElement>("#thread-empty")!;
@@ -245,7 +248,7 @@ async function playWhileRendering(body: ReadableStream<Uint8Array<ArrayBuffer>>)
       if (!playRequested && buffer.buffered.length) {
         playRequested = true;
         renderStatus.textContent = "Playing while MuseTalk renders.";
-        void portrait.play().catch(() => {});
+        void startReplyPlayback();
       }
     }
     if (!buffer.buffered.length) throw new Error("MuseTalk returned no playable frames.");
@@ -274,13 +277,13 @@ function addTurn(label: string, content: string) {
 
 function clearPreview() {
   ++playbackVersion;
-  retry.hidden = true;
+  retry.hidden = playReply.hidden = true;
   playbackTiming.hidden = true;
   delete playbackTiming.dataset.firstFrameMs;
   delete playbackTiming.dataset.turnToFirstFrameMs;
   portrait.pause();
   portrait.hidden = true;
-  stageEmpty.hidden = false;
+  portrait.classList.remove("musetalk-chat__reply-playing");
   portrait.removeAttribute("src");
   portrait.load();
   if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -304,6 +307,7 @@ function switchDriver(id: string) {
   restoreVoice();
   lastReply = "";
   clearPreview();
+  loadIdleDriver();
   renderStatus.textContent = "";
   turns.replaceChildren();
   threadEmpty.hidden = false;
@@ -321,6 +325,7 @@ async function renderReply(submittedAt?: number) {
   const started = performance.now();
   const measured = () => {
     if (version !== playbackVersion) return;
+    portrait.classList.add("musetalk-chat__reply-playing");
     const now = performance.now();
     const ms = now - started;
     if (submittedAt !== undefined) playbackTiming.dataset.turnToFirstFrameMs = String(Math.round(now - submittedAt));
@@ -330,7 +335,7 @@ async function renderReply(submittedAt?: number) {
   };
   const frameCallback = portrait.requestVideoFrameCallback?.(measured);
   if (frameCallback === undefined) {
-    portrait.addEventListener("loadeddata", measured, { once: true });
+    portrait.addEventListener("playing", measured, { once: true });
   }
   try {
     const response = await fetch("/api/musetalk-chat", {
@@ -350,10 +355,13 @@ async function renderReply(submittedAt?: number) {
     portrait.src = result.video;
     portrait.hidden = false;
     renderStatus.textContent = "Video ready.";
-    void portrait.play().catch(() => {});
+    void startReplyPlayback();
   } catch (error) {
     if (frameCallback !== undefined) portrait.cancelVideoFrameCallback(frameCallback);
-    else portrait.removeEventListener("loadeddata", measured);
+    else portrait.removeEventListener("playing", measured);
+    portrait.pause();
+    portrait.classList.remove("musetalk-chat__reply-playing");
+    playReply.hidden = true;
     renderStatus.textContent = error instanceof Error ? error.message : "Video unavailable.";
     retry.hidden = false;
   } finally {
@@ -408,14 +416,54 @@ retry.addEventListener("click", () => {
   void renderReply();
 });
 
+function loadIdleDriver() {
+  idleDriver.pause();
+  idleDriver.hidden = true;
+  stageEmpty.hidden = false;
+  idleDriver.removeAttribute("src");
+  if (selectedDriverId && !reducedMotion.matches) {
+    idleDriver.src = `/musetalk-idle-driver/${encodeURIComponent(selectedDriverId)}.mp4`;
+    void idleDriver.play().catch(() => {});
+  } else {
+    idleDriver.load();
+  }
+}
+
+async function startReplyPlayback() {
+  const version = playbackVersion;
+  try {
+    await portrait.play();
+    if (version === playbackVersion) playReply.hidden = true;
+  } catch (error) {
+    if (version === playbackVersion && error instanceof DOMException && error.name === "NotAllowedError") {
+      playReply.hidden = false;
+      renderStatus.textContent = "Play the reply to enable audio.";
+    }
+  }
+}
+
+reducedMotion.addEventListener("change", loadIdleDriver);
+idleDriver.addEventListener("playing", () => {
+  if (!idleDriver.getAttribute("src") || reducedMotion.matches) return;
+  idleDriver.hidden = false;
+  stageEmpty.hidden = true;
+});
+idleDriver.addEventListener("error", () => {
+  idleDriver.hidden = true;
+  stageEmpty.hidden = false;
+});
+playReply.addEventListener("click", () => void startReplyPlayback());
+portrait.addEventListener("ended", () => {
+  portrait.classList.remove("musetalk-chat__reply-playing");
+});
 portrait.addEventListener("error", () => {
   if (!portrait.getAttribute("src")) return;
   renderStatus.textContent = "This browser could not play the rendered MP4.";
-  stageEmpty.hidden = false;
+  portrait.classList.remove("musetalk-chat__reply-playing");
   portrait.hidden = true;
+  playReply.hidden = true;
   retry.hidden = false;
 });
-portrait.addEventListener("loadeddata", () => { stageEmpty.hidden = true; });
 
 openGallery.append(createElement(Images, { width: 18, height: 18, "aria-hidden": "true" }));
 closeGallery.append(createElement(X, { width: 18, height: 18, "aria-hidden": "true" }));
@@ -540,7 +588,7 @@ function resetCamera() {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = undefined;
   preview.removeAttribute("src");
-  preview.controls = false;
+  preview.loop = false;
   record.disabled = stopRecording.disabled = saveRecording.disabled = true;
   cameraPanel.hidden = true;
 }
@@ -602,8 +650,8 @@ record.addEventListener("click", () => {
       }
       previewUrl = URL.createObjectURL(recording);
       preview.src = previewUrl;
-      preview.controls = true;
-      preview.pause();
+      preview.loop = true;
+      void preview.play().catch(() => {});
       saveRecording.disabled = false;
       driverStatus.textContent = "Review the take and save it to your roster.";
     });
