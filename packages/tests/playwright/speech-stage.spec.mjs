@@ -521,6 +521,10 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
   await expect(page.locator("#stage-status")).toHaveText("Cast ready", { timeout: 25_000 });
   await page.getByLabel("Dialogue model").selectOption("heretic");
   await page.getByLabel("Dialogue topic (optional)").fill("Why families avoid discussing grief");
+  const tone = page.getByRole("slider", { name: /Conversation tone/u });
+  await tone.focus();
+  await tone.press("End");
+  await expect(tone).toHaveAttribute("aria-valuetext", "Casual");
   await page.locator("#conversation-ending").selectOption("keep-going");
   await page.getByRole("button", { name: "Start Conversation" }).click();
   try {
@@ -529,7 +533,8 @@ test("Speech Stage plays freeform Heretic replies and continues until Stop", asy
     expect(spoken.map(({ input, model, voice }) => [input, model, voice])).toEqual([
       [normalized, "tts/qwen", "lullabot"], [normalized, "tts/qwen", "michael"],
     ]);
-    expect(requests.every((instructions) => !instructions.includes("under 18 words"))).toBe(true);
+    expect(requests.every(instructions => instructions.includes("Sound like two people chatting"))).toBe(true);
+    expect(requests.every(instructions => instructions.includes("one or two short sentences"))).toBe(true);
     const canceled = page.waitForEvent("requestfailed", {
       predicate: (request) => new URL(request.url()).pathname === "/api/speech-stage/heretic/v1/responses/resident",
     });
@@ -1020,4 +1025,13 @@ test("Speech Stage lays out each mode and shows assigned positions on stage", as
   expect(boxes[0].right).toBeLessThan(boxes[1].left);
   expect(boxes[1].right).toBeLessThanOrEqual(390);
   await stage.screenshot({ path: testInfo.outputPath("discussion-mobile.png") });
+});
+
+test("Speech Stage asks for a shorter rewrite of an overlong Heretic turn", () => {
+  const context = { speaker: "Rick", listener: "Dan", history: [] };
+  const options = { finalTurn: false, allowEnding: false, freeform: true };
+  expect(readSpokenTurn("We should host a repair café. ".repeat(20), context, options))
+    .toHaveProperty("issue", expect.stringContaining("too long"));
+  expect(readSpokenTurn("Good point. Let's try one afternoon first.", context, options))
+    .toHaveProperty("text", "Good point. Let's try one afternoon first.");
 });

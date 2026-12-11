@@ -99,6 +99,9 @@ export function readSpokenTurn(
   }
   if (freeform) {
     const spoken = text.replace(/\s+/gu, " ").trim();
+    if (spoken.length > 280 || spoken.split(/\s+/u).length > 40) {
+      return { issue: "That turn is too long. Give only a brief reaction and one point in at most 28 words." } as const;
+    }
     return spoken
       ? { text: spoken, end: allowEnding && (explicitEnd || closingPattern.test(spoken)) } as const
       : { issue: "Give the listener a spoken reply." } as const;
