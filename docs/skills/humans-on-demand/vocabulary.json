@@ -1,0 +1,6047 @@
+{
+ "vocabularyVersion": "1.0",
+ "humgen": "4.0.38",
+ "howToUse": [
+  "Match the user's words against phrases (case-insensitive, closest match wins); merge each matching entry's set (or setByGender[gender]) into the spec with a deep merge; later entries win on conflicts.",
+  "If scales is true, multiply every number under body/face by the intensity factor, then clamp to [-2, 2]."
+ ],
+ "intensity": {
+  "slightly": 0.4,
+  "a bit": 0.4,
+  "somewhat": 0.6,
+  "fairly": 0.8,
+  "quite": 0.8,
+  "very": 1.4,
+  "really": 1.4,
+  "extremely": 1.8,
+  "super": 1.8,
+  "not very": -0.4
+ },
+ "valueScale": {
+  "body": "typical visible range 0.3..1.2; HG hard slider limits are +-2",
+  "face": "face keys move the mesh only ~1-6 mm per 1.0, so use 1.0-2.0 for a visible change; always preview and nudge"
+ },
+ "unsupported": [
+  "children and teenagers (HG's youngest body is ~20)",
+  "age above 70",
+  "heights outside 150-200 cm",
+  "tattoos, scars, piercings, glasses, hats, jewellery (not part of this HG install's spec)",
+  "female facial hair",
+  "non-human or fantasy bodies",
+  "saturated yellow/pastel/dyed hair colours beyond the lightness/redness plane (hue is not exposed)",
+  "fine-grained 'oval/heart/diamond face' labels: approximate with round-face/chiseled/etc."
+ ],
+ "conflictRules": [
+  "height.cm wins over implied leg-length keys; the builder re-fits height after all keys.",
+  "age descriptors set wrinkles; an explicit 'smooth skin' later overrides wrinkles.",
+  "if both a hair style and 'bald' are present, the later phrase in the user's message wins."
+ ],
+ "entries": [
+  {
+   "id": "athletic",
+   "category": "body",
+   "phrases": [
+    "athletic",
+    "fit",
+    "sporty",
+    "toned"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "muscular": 0.5,
+     "Shoulder Muscles": 0.4,
+     "Chest Muscles": 0.3,
+     "Quad Muscles": 0.3,
+     "skinny": 0.1
+    }
+   }
+  },
+  {
+   "id": "muscular",
+   "category": "body",
+   "phrases": [
+    "muscular",
+    "buff",
+    "ripped",
+    "jacked",
+    "bodybuilder"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "muscular": 1.0,
+     "Biceps": 0.8,
+     "Chest Muscles": 0.8,
+     "Shoulder Muscles": 0.8,
+     "Back Muscles": 0.6,
+     "Quad Muscles": 0.6,
+     "Triceps": 0.5,
+     "Traps Muscles": 0.5
+    }
+   }
+  },
+  {
+   "id": "slim",
+   "category": "body",
+   "phrases": [
+    "slim",
+    "thin",
+    "skinny",
+    "lean"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "skinny": 0.9
+    }
+   }
+  },
+  {
+   "id": "slender",
+   "category": "body",
+   "phrases": [
+    "slender",
+    "willowy",
+    "lanky"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "skinny": 0.5,
+     "Neck Length": 0.3,
+     "Forearm Length": 0.2,
+     "Shin Length": 0.2
+    }
+   },
+   "note": "no direct 'lanky' key; combines skinny with longer limbs"
+  },
+  {
+   "id": "heavy",
+   "category": "body",
+   "phrases": [
+    "heavy",
+    "overweight",
+    "plus-size",
+    "big-bodied",
+    "large"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "overweight": 1.2,
+     "Belly Size": 0.5,
+     "Hips Size": 0.3,
+     "Thigh Thickness": 0.3
+    }
+   }
+  },
+  {
+   "id": "chubby",
+   "category": "body",
+   "phrases": [
+    "chubby",
+    "plump",
+    "soft",
+    "round body"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "overweight": 0.6,
+     "Belly Size": 0.3
+    }
+   }
+  },
+  {
+   "id": "stocky",
+   "category": "body",
+   "phrases": [
+    "stocky",
+    "stout",
+    "burly",
+    "barrel-chested"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "overweight": 0.4,
+     "muscular": 0.4,
+     "Chest Width": 0.5,
+     "Shoulder Width": 0.4,
+     "Neck Thickness": 0.5
+    }
+   }
+  },
+  {
+   "id": "broad-shoulders",
+   "category": "body",
+   "phrases": [
+    "broad shoulders",
+    "wide shoulders"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Shoulder Width": 0.9,
+     "Chest Width": 0.3
+    }
+   }
+  },
+  {
+   "id": "narrow-shoulders",
+   "category": "body",
+   "phrases": [
+    "narrow shoulders",
+    "sloping shoulders",
+    "petite shoulders"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Shoulder Width": -0.8
+    }
+   }
+  },
+  {
+   "id": "broad-chest",
+   "category": "body",
+   "phrases": [
+    "broad chest",
+    "big chest",
+    "barrel chest"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Chest Width": 0.8,
+     "Chest Height": 0.3,
+     "Chest Muscles": 0.3
+    }
+   }
+  },
+  {
+   "id": "narrow-waist",
+   "category": "body",
+   "phrases": [
+    "narrow waist",
+    "thin waist",
+    "cinched waist"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Waist Thickness": -0.8
+    }
+   }
+  },
+  {
+   "id": "thick-waist",
+   "category": "body",
+   "phrases": [
+    "thick waist",
+    "wide waist"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Waist Thickness": 0.8
+    }
+   }
+  },
+  {
+   "id": "big-belly",
+   "category": "body",
+   "phrases": [
+    "big belly",
+    "beer belly",
+    "pot belly",
+    "paunch"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Belly Size": 1.0,
+     "overweight": 0.3
+    }
+   }
+  },
+  {
+   "id": "flat-stomach",
+   "category": "body",
+   "phrases": [
+    "flat stomach",
+    "flat belly"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Belly Size": -0.7
+    }
+   }
+  },
+  {
+   "id": "hourglass",
+   "category": "body",
+   "phrases": [
+    "hourglass",
+    "curvy"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Breast Size": 0.5,
+     "Waist Thickness": -0.7,
+     "Hips Size": 0.6
+    }
+   }
+  },
+  {
+   "id": "pear-shaped",
+   "category": "body",
+   "phrases": [
+    "pear-shaped",
+    "wide hips",
+    "big hips"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Hips Size": 0.8,
+     "Thigh Thickness": 0.5,
+     "Shoulder Width": -0.3
+    }
+   }
+  },
+  {
+   "id": "narrow-hips",
+   "category": "body",
+   "phrases": [
+    "narrow hips",
+    "slim hips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Hips Size": -0.7
+    }
+   }
+  },
+  {
+   "id": "large-bust",
+   "category": "body",
+   "phrases": [
+    "large bust",
+    "big bust",
+    "busty"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Breast Size": 1.0
+    }
+   }
+  },
+  {
+   "id": "small-bust",
+   "category": "body",
+   "phrases": [
+    "small bust",
+    "flat-chested"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Breast Size": -0.8
+    }
+   }
+  },
+  {
+   "id": "long-legs",
+   "category": "body",
+   "phrases": [
+    "long legs",
+    "leggy"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Thigh Length": 0.6,
+     "Shin Length": 0.6
+    }
+   },
+   "note": "changes measured height by several cm; the builder re-fits height.cm"
+  },
+  {
+   "id": "short-legs",
+   "category": "body",
+   "phrases": [
+    "short legs"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Thigh Length": -0.5,
+     "Shin Length": -0.5
+    }
+   }
+  },
+  {
+   "id": "muscular-legs",
+   "category": "body",
+   "phrases": [
+    "muscular legs",
+    "strong legs",
+    "powerful thighs"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Quad Muscles": 0.9,
+     "Hamstring Muscles": 0.6,
+     "Calves Muscles": 0.7,
+     "Thigh Thickness": 0.4
+    }
+   }
+  },
+  {
+   "id": "thin-legs",
+   "category": "body",
+   "phrases": [
+    "thin legs",
+    "skinny legs"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Thigh Thickness": -0.7,
+     "Shin Thickness": -0.7
+    }
+   }
+  },
+  {
+   "id": "big-arms",
+   "category": "body",
+   "phrases": [
+    "big arms",
+    "strong arms",
+    "big biceps"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Biceps": 1.0,
+     "Triceps": 0.7,
+     "Upper Arm Thickness": 0.5,
+     "Forearm Thickness": 0.3
+    }
+   }
+  },
+  {
+   "id": "thin-arms",
+   "category": "body",
+   "phrases": [
+    "thin arms",
+    "slender arms"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Upper Arm Thickness": -0.7,
+     "Forearm Thickness": -0.6
+    }
+   }
+  },
+  {
+   "id": "long-arms",
+   "category": "body",
+   "phrases": [
+    "long arms"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Upper Arm Length": 0.7,
+     "Forearm Length": 0.7
+    }
+   }
+  },
+  {
+   "id": "short-arms",
+   "category": "body",
+   "phrases": [
+    "short arms"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Upper Arm Length": -0.6,
+     "Forearm Length": -0.6
+    }
+   }
+  },
+  {
+   "id": "big-hands",
+   "category": "body",
+   "phrases": [
+    "big hands",
+    "large hands"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Hand Length": 0.8,
+     "Hand Width": 0.6,
+     "Hand Thickness": 0.4
+    }
+   }
+  },
+  {
+   "id": "small-hands",
+   "category": "body",
+   "phrases": [
+    "small hands",
+    "delicate hands"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Hand Length": -0.7,
+     "Hand Width": -0.6
+    }
+   }
+  },
+  {
+   "id": "long-neck",
+   "category": "body",
+   "phrases": [
+    "long neck",
+    "swan neck"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Neck Length": 1.0
+    }
+   }
+  },
+  {
+   "id": "short-neck",
+   "category": "body",
+   "phrases": [
+    "short neck"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Neck Length": -0.8
+    }
+   }
+  },
+  {
+   "id": "thick-neck",
+   "category": "body",
+   "phrases": [
+    "thick neck",
+    "bull neck"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Neck Thickness": 0.9,
+     "Traps Muscles": 0.4
+    }
+   }
+  },
+  {
+   "id": "thin-neck",
+   "category": "body",
+   "phrases": [
+    "thin neck"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Neck Thickness": -0.8
+    }
+   }
+  },
+  {
+   "id": "big-feet",
+   "category": "body",
+   "phrases": [
+    "big feet",
+    "large feet"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Foot Length": 0.9
+    }
+   }
+  },
+  {
+   "id": "small-feet",
+   "category": "body",
+   "phrases": [
+    "small feet"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Foot Length": -0.8
+    }
+   }
+  },
+  {
+   "id": "strong-back",
+   "category": "body",
+   "phrases": [
+    "strong back",
+    "broad back"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "verified",
+   "set": {
+    "body": {
+     "Back Muscles": 0.9,
+     "Traps Muscles": 0.4
+    }
+   }
+  },
+  {
+   "id": "big-butt",
+   "category": "body",
+   "phrases": [
+    "big butt",
+    "round butt",
+    "big behind"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "body": {
+     "Upper Butt Muscles": 0.7,
+     "Lower Butt Muscles": 0.7
+    }
+   }
+  },
+  {
+   "id": "stylized",
+   "category": "body",
+   "phrases": [
+    "stylized",
+    "cartoonish proportions",
+    "toon-like"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "body": {
+     "Stylized": 1.0
+    }
+   },
+   "note": "HG 'Stylized' body key; strong shape change"
+  },
+  {
+   "id": "tall",
+   "category": "height",
+   "phrases": [
+    "tall"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "height": {
+     "cm": 185
+    }
+   }
+  },
+  {
+   "id": "very-tall",
+   "category": "height",
+   "phrases": [
+    "very tall",
+    "giant",
+    "towering"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "height": {
+     "cm": 198
+    }
+   }
+  },
+  {
+   "id": "average-height",
+   "category": "height",
+   "phrases": [
+    "average height",
+    "medium height",
+    "normal height"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "height": {
+     "cm": 172
+    }
+   }
+  },
+  {
+   "id": "short",
+   "category": "height",
+   "phrases": [
+    "short",
+    "small"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "height": {
+     "cm": 158
+    }
+   }
+  },
+  {
+   "id": "petite",
+   "category": "height",
+   "phrases": [
+    "petite",
+    "tiny",
+    "very short"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "height": {
+     "cm": 152
+    }
+   },
+   "note": "HG minimum is 150 cm; no child bodies exist"
+  },
+  {
+   "id": "young-adult",
+   "category": "age",
+   "phrases": [
+    "young adult",
+    "early twenties",
+    "college-aged",
+    "youthful"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "years": 22,
+     "wrinkles": 0
+    }
+   }
+  },
+  {
+   "id": "twenties",
+   "category": "age",
+   "phrases": [
+    "in their twenties",
+    "twenty-something"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "years": 25,
+     "wrinkles": 0
+    }
+   }
+  },
+  {
+   "id": "thirties",
+   "category": "age",
+   "phrases": [
+    "in their thirties",
+    "thirty-something",
+    "adult"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "years": 35,
+     "wrinkles": 0.3
+    }
+   }
+  },
+  {
+   "id": "forties",
+   "category": "age",
+   "phrases": [
+    "in their forties",
+    "forty-something"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "years": 45,
+     "wrinkles": 1.2
+    }
+   }
+  },
+  {
+   "id": "middle-aged",
+   "category": "age",
+   "phrases": [
+    "middle-aged",
+    "in their fifties",
+    "mature"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "years": 55,
+     "wrinkles": 2.5,
+     "color": 0.3
+    }
+   }
+  },
+  {
+   "id": "older",
+   "category": "age",
+   "phrases": [
+    "older",
+    "elderly",
+    "senior",
+    "old",
+    "aged",
+    "grandmotherly",
+    "grandfatherly"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "years": 70,
+     "wrinkles": 5,
+     "color": 0.6
+    }
+   },
+   "note": "HG maximum is 70; also pair with grey hair if the user implies it"
+  },
+  {
+   "id": "wrinkled",
+   "category": "age",
+   "phrases": [
+    "wrinkled",
+    "weathered",
+    "lined face"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "wrinkles": 5
+    }
+   }
+  },
+  {
+   "id": "smooth-skin",
+   "category": "age",
+   "phrases": [
+    "smooth skin",
+    "baby-faced",
+    "unlined"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "age": {
+     "wrinkles": 0,
+     "color": 0
+    }
+   }
+  },
+  {
+   "id": "round-face",
+   "category": "face",
+   "phrases": [
+    "round face",
+    "moon face"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "cheek_fullness": 1.5,
+     "jaw_width": -0.6,
+     "chin_size": -0.3
+    }
+   }
+  },
+  {
+   "id": "chiseled-face",
+   "category": "face",
+   "phrases": [
+    "chiseled",
+    "angular face",
+    "sharp features",
+    "model-like cheekbones"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "cheek_zygomatic_bone": 1.5,
+     "jaw_width": 1.0,
+     "cheek_fullness": -1.0,
+     "chin_size": 0.6
+    }
+   }
+  },
+  {
+   "id": "square-jaw",
+   "category": "face",
+   "phrases": [
+    "square jaw",
+    "strong jaw",
+    "firm jaw"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "jaw_width": 1.6,
+     "chin_width": 0.8,
+     "chin_size": 0.6
+    }
+   }
+  },
+  {
+   "id": "narrow-jaw",
+   "category": "face",
+   "phrases": [
+    "narrow jaw",
+    "delicate jaw",
+    "soft jaw"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "jaw_width": -1.5,
+     "chin_width": -0.6
+    }
+   }
+  },
+  {
+   "id": "weak-chin",
+   "category": "face",
+   "phrases": [
+    "weak chin",
+    "receding chin"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "chin_size": -1.5
+    }
+   }
+  },
+  {
+   "id": "strong-chin",
+   "category": "face",
+   "phrases": [
+    "strong chin",
+    "prominent chin"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "chin_size": 1.5,
+     "chin_height": 0.5
+    }
+   }
+  },
+  {
+   "id": "pointy-chin",
+   "category": "face",
+   "phrases": [
+    "pointy chin",
+    "pointed chin"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "chin_width": -1.5,
+     "chin_size": 0.6
+    }
+   }
+  },
+  {
+   "id": "cleft-chin",
+   "category": "face",
+   "phrases": [
+    "cleft chin",
+    "chin dimple"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "chin_dimple": 2.0
+    }
+   }
+  },
+  {
+   "id": "high-cheekbones",
+   "category": "face",
+   "phrases": [
+    "high cheekbones",
+    "prominent cheekbones"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "cheek_zygomatic_bone": 1.8,
+     "cheek_zygomatic_proc": 1.0
+    }
+   }
+  },
+  {
+   "id": "full-cheeks",
+   "category": "face",
+   "phrases": [
+    "full cheeks",
+    "chubby cheeks",
+    "rosy cheeks"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "cheek_fullness": 1.8
+    }
+   }
+  },
+  {
+   "id": "hollow-cheeks",
+   "category": "face",
+   "phrases": [
+    "hollow cheeks",
+    "gaunt",
+    "sunken cheeks"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "cheek_fullness": -1.8
+    }
+   }
+  },
+  {
+   "id": "big-nose",
+   "category": "face",
+   "phrases": [
+    "big nose",
+    "large nose",
+    "prominent nose"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_tip_size": 1.5,
+     "nose_bridge_width": 1.0,
+     "nose_tip_length": 1.0
+    }
+   }
+  },
+  {
+   "id": "small-nose",
+   "category": "face",
+   "phrases": [
+    "small nose",
+    "tiny nose",
+    "delicate nose"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_tip_size": -1.5,
+     "nose_bridge_width": -1.0
+    }
+   }
+  },
+  {
+   "id": "wide-nose",
+   "category": "face",
+   "phrases": [
+    "wide nose",
+    "broad nose",
+    "flared nostrils"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_nostril_flare": 1.5,
+     "nose_bridge_width": 1.2,
+     "nose_tip_width": 1.0
+    }
+   }
+  },
+  {
+   "id": "narrow-nose",
+   "category": "face",
+   "phrases": [
+    "narrow nose",
+    "thin nose"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_bridge_width": -1.5,
+     "nose_tip_width": -1.0,
+     "nose_nostril_flare": -0.8
+    }
+   }
+  },
+  {
+   "id": "long-nose",
+   "category": "face",
+   "phrases": [
+    "long nose"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_tip_length": 1.8
+    }
+   }
+  },
+  {
+   "id": "button-nose",
+   "category": "face",
+   "phrases": [
+    "button nose",
+    "upturned nose",
+    "turned-up nose"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_tip_angle": 1.5,
+     "nose_tip_size": -0.8,
+     "nose_tip_length": -0.8
+    }
+   }
+  },
+  {
+   "id": "high-nose-bridge",
+   "category": "face",
+   "phrases": [
+    "high nose bridge",
+    "aquiline nose",
+    "roman nose"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "nose_bridge_height": 1.8
+    }
+   }
+  },
+  {
+   "id": "full-lips",
+   "category": "face",
+   "phrases": [
+    "full lips",
+    "plump lips",
+    "pouty lips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "lip_height": 1.8,
+     "lip_cupid_bow": 0.8
+    }
+   }
+  },
+  {
+   "id": "thin-lips",
+   "category": "face",
+   "phrases": [
+    "thin lips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "lip_height": -1.8
+    }
+   }
+  },
+  {
+   "id": "wide-mouth",
+   "category": "face",
+   "phrases": [
+    "wide mouth",
+    "large mouth"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "lip_width": 1.8
+    }
+   }
+  },
+  {
+   "id": "small-mouth",
+   "category": "face",
+   "phrases": [
+    "small mouth",
+    "petite mouth"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "lip_width": -1.6
+    }
+   }
+  },
+  {
+   "id": "cupids-bow",
+   "category": "face",
+   "phrases": [
+    "cupid's bow",
+    "defined lips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "lip_cupid_bow": 2.0
+    }
+   }
+  },
+  {
+   "id": "big-eyes",
+   "category": "face",
+   "phrases": [
+    "big eyes",
+    "large eyes",
+    "doe eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "eye_width": 1.5,
+     "eye_height": 1.5,
+     "eye_orbit_size": 1.0,
+     "Eye Scale": 0.8
+    }
+   }
+  },
+  {
+   "id": "small-eyes",
+   "category": "face",
+   "phrases": [
+    "small eyes",
+    "narrow eyes",
+    "squinty eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "eye_width": -1.5,
+     "eye_height": -1.5,
+     "Eye Scale": -0.8
+    }
+   }
+  },
+  {
+   "id": "wide-set-eyes",
+   "category": "face",
+   "phrases": [
+    "wide-set eyes",
+    "eyes far apart"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "Eye Distance": 1.5
+    }
+   }
+  },
+  {
+   "id": "close-set-eyes",
+   "category": "face",
+   "phrases": [
+    "close-set eyes",
+    "eyes close together"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "Eye Distance": -1.5
+    }
+   }
+  },
+  {
+   "id": "upturned-eyes",
+   "category": "face",
+   "phrases": [
+    "upturned eyes",
+    "almond eyes",
+    "cat eyes",
+    "fox eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "eye_tilt": 1.8
+    }
+   }
+  },
+  {
+   "id": "downturned-eyes",
+   "category": "face",
+   "phrases": [
+    "downturned eyes",
+    "droopy eyes",
+    "sad eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "eye_tilt": -1.8
+    }
+   }
+  },
+  {
+   "id": "hooded-eyes",
+   "category": "face",
+   "phrases": [
+    "hooded eyes",
+    "heavy eyelids"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "eyelid_fat_pad": 1.8,
+     "eyelid_shift_vertical": -0.8
+    }
+   }
+  },
+  {
+   "id": "deep-set-eyes",
+   "category": "face",
+   "phrases": [
+    "deep-set eyes",
+    "sunken eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "Eye Depth": -1.5
+    }
+   }
+  },
+  {
+   "id": "big-ears",
+   "category": "face",
+   "phrases": [
+    "big ears",
+    "large ears"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "ear_width": 1.5,
+     "ear_height": 1.5,
+     "ear_lobe_size": 0.8
+    }
+   }
+  },
+  {
+   "id": "small-ears",
+   "category": "face",
+   "phrases": [
+    "small ears"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "ear_width": -1.5,
+     "ear_height": -1.5
+    }
+   }
+  },
+  {
+   "id": "sticking-out-ears",
+   "category": "face",
+   "phrases": [
+    "sticking-out ears",
+    "protruding ears",
+    "jug ears"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "ear_turn": 2.0
+    }
+   }
+  },
+  {
+   "id": "high-forehead",
+   "category": "face",
+   "phrases": [
+    "high forehead",
+    "large forehead",
+    "receding hairline look"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "forehead_size": 1.8
+    }
+   }
+  },
+  {
+   "id": "low-forehead",
+   "category": "face",
+   "phrases": [
+    "low forehead",
+    "small forehead"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "forehead_size": -1.8
+    }
+   }
+  },
+  {
+   "id": "heavy-brow",
+   "category": "face",
+   "phrases": [
+    "heavy brow",
+    "prominent brow",
+    "brooding brow"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "browridge_center_size": 1.8,
+     "browridge_loc_vertical": -0.6
+    }
+   }
+  },
+  {
+   "id": "smooth-brow",
+   "category": "face",
+   "phrases": [
+    "smooth brow",
+    "flat brow"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "browridge_center_size": -1.8
+    }
+   }
+  },
+  {
+   "id": "prominent-muzzle",
+   "category": "face",
+   "phrases": [
+    "prominent mouth area",
+    "long philtrum"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "muzzle_location_vertical": -1.2
+    }
+   }
+  },
+  {
+   "id": "asian-features",
+   "category": "face",
+   "phrases": [
+    "asian features",
+    "east asian features"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "asian": 0.9
+    }
+   },
+   "note": "face_presets key; also set skin/eyes/hair separately"
+  },
+  {
+   "id": "caucasian-features",
+   "category": "face",
+   "phrases": [
+    "caucasian features",
+    "european features"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "caucasian": 0.9
+    }
+   }
+  },
+  {
+   "id": "african-features",
+   "category": "face",
+   "phrases": [
+    "black features",
+    "african features"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "black": 0.9
+    }
+   }
+  },
+  {
+   "id": "face-variation-1",
+   "category": "face",
+   "phrases": [
+    "face variation 1"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_1": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-2",
+   "category": "face",
+   "phrases": [
+    "face variation 2"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_2": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-3",
+   "category": "face",
+   "phrases": [
+    "face variation 3"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_3": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-4",
+   "category": "face",
+   "phrases": [
+    "face variation 4"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_4": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-5",
+   "category": "face",
+   "phrases": [
+    "face variation 5"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_5": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-6",
+   "category": "face",
+   "phrases": [
+    "face variation 6"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_6": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-7",
+   "category": "face",
+   "phrases": [
+    "face variation 7"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_7": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-8",
+   "category": "face",
+   "phrases": [
+    "face variation 8"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_8": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-9",
+   "category": "face",
+   "phrases": [
+    "face variation 9"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_9": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-10",
+   "category": "face",
+   "phrases": [
+    "face variation 10"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_10": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "face-variation-11",
+   "category": "face",
+   "phrases": [
+    "face variation 11"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": true,
+   "confidence": "name",
+   "set": {
+    "face": {
+     "variation_11": 1.0
+    }
+   },
+   "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
+  },
+  {
+   "id": "skin-very-pale",
+   "category": "skin",
+   "phrases": [
+    "very pale",
+    "porcelain",
+    "fair-skinned",
+    "albino-pale"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 01",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 01",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 01 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-pale",
+   "category": "skin",
+   "phrases": [
+    "pale",
+    "light skin",
+    "fair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 02",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 02",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 02 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-light",
+   "category": "skin",
+   "phrases": [
+    "light-skinned",
+    "light beige"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 03",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 03",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 03 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-light-medium",
+   "category": "skin",
+   "phrases": [
+    "light olive",
+    "peachy",
+    "medium-light"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 04",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 04",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 04 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-medium",
+   "category": "skin",
+   "phrases": [
+    "medium skin",
+    "olive",
+    "tanned",
+    "mediterranean"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 06",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 06",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 06 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-tan",
+   "category": "skin",
+   "phrases": [
+    "tan",
+    "golden brown",
+    "latin",
+    "hispanic"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 07",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 07",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 07 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-brown",
+   "category": "skin",
+   "phrases": [
+    "brown skin",
+    "south asian",
+    "middle eastern"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 08",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 08",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 08 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-dark-brown",
+   "category": "skin",
+   "phrases": [
+    "dark brown skin",
+    "dark-skinned"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 09",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 09",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 09 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "skin-dark",
+   "category": "skin",
+   "phrases": [
+    "very dark skin",
+    "deep brown",
+    "ebony"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "skin": {
+      "texture": "Female 10",
+      "tone": 1.0
+     }
+    },
+    "male": {
+     "skin": {
+      "texture": "Male 10",
+      "tone": 1.0
+     }
+    }
+   },
+   "note": "texture 10 of 10 (01 lightest, 10 darkest by measured mean luma)"
+  },
+  {
+   "id": "freckles",
+   "category": "skin",
+   "phrases": [
+    "freckles",
+    "freckled"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "freckles": 0.45,
+     "splotches": 0.15
+    }
+   }
+  },
+  {
+   "id": "clear-skin",
+   "category": "skin",
+   "phrases": [
+    "clear skin",
+    "flawless skin"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "freckles": 0,
+     "splotches": 0
+    }
+   }
+  },
+  {
+   "id": "ruddy",
+   "category": "skin",
+   "phrases": [
+    "ruddy",
+    "rosy skin",
+    "flushed"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "redness": 0.6
+    }
+   }
+  },
+  {
+   "id": "pallid",
+   "category": "skin",
+   "phrases": [
+    "sallow",
+    "greenish pale",
+    "sickly pale"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "redness": -0.7,
+     "saturation": 0.85
+    }
+   }
+  },
+  {
+   "id": "rough-skin",
+   "category": "skin",
+   "phrases": [
+    "rough skin",
+    "pores",
+    "gritty skin",
+    "weathered skin"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "normalStrength": 3.5,
+     "roughnessMultiplier": 1.8,
+     "cavityStrength": 1.0
+    }
+   }
+  },
+  {
+   "id": "matte-skin",
+   "category": "skin",
+   "phrases": [
+    "matte skin",
+    "dry skin"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "roughnessMultiplier": 2.0
+    }
+   }
+  },
+  {
+   "id": "red-lipstick",
+   "category": "makeup",
+   "phrases": [
+    "red lipstick",
+    "red lips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "makeup": {
+      "lipstickColor": "#B0122A",
+      "lipstickOpacity": 0.85
+     }
+    }
+   }
+  },
+  {
+   "id": "pink-lipstick",
+   "category": "makeup",
+   "phrases": [
+    "pink lipstick",
+    "pink lips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "makeup": {
+      "lipstickColor": "#D45D86",
+      "lipstickOpacity": 0.7
+     }
+    }
+   }
+  },
+  {
+   "id": "dark-lipstick",
+   "category": "makeup",
+   "phrases": [
+    "dark lipstick",
+    "goth lips",
+    "plum lips"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "makeup": {
+      "lipstickColor": "#4A1030",
+      "lipstickOpacity": 0.85
+     }
+    }
+   }
+  },
+  {
+   "id": "eyeliner",
+   "category": "makeup",
+   "phrases": [
+    "eyeliner",
+    "smoky eyes",
+    "winged liner"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "makeup": {
+      "eyelinerColor": "#000000",
+      "eyelinerOpacity": 0.6
+     }
+    }
+   }
+  },
+  {
+   "id": "blush",
+   "category": "makeup",
+   "phrases": [
+    "blush",
+    "rosy cheeks makeup"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "makeup": {
+      "blushColor": "#C45A5A",
+      "blushOpacity": 0.35
+     }
+    }
+   }
+  },
+  {
+   "id": "stubble",
+   "category": "skin",
+   "phrases": [
+    "five o'clock shadow",
+    "stubble shadow"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "skin": {
+     "makeup": {
+      "beardShadow": 0.8,
+      "mustacheShadow": 0.8
+     }
+    }
+   }
+  },
+  {
+   "id": "eyes-dark-brown",
+   "category": "eyes",
+   "phrases": [
+    "dark brown eyes",
+    "black eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#3F313B"
+    }
+   }
+  },
+  {
+   "id": "eyes-brown",
+   "category": "eyes",
+   "phrases": [
+    "brown eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#71533C"
+    }
+   }
+  },
+  {
+   "id": "eyes-light-brown",
+   "category": "eyes",
+   "phrases": [
+    "light brown eyes",
+    "honey eyes",
+    "amber eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#AE9B73"
+    }
+   }
+  },
+  {
+   "id": "eyes-hazel",
+   "category": "eyes",
+   "phrases": [
+    "hazel eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#8F7459"
+    }
+   }
+  },
+  {
+   "id": "eyes-green",
+   "category": "eyes",
+   "phrases": [
+    "green eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#7D8169"
+    }
+   }
+  },
+  {
+   "id": "eyes-teal",
+   "category": "eyes",
+   "phrases": [
+    "teal eyes",
+    "blue-green eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#577377"
+    }
+   }
+  },
+  {
+   "id": "eyes-grey",
+   "category": "eyes",
+   "phrases": [
+    "grey eyes",
+    "gray eyes",
+    "steel eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#747C7F"
+    }
+   }
+  },
+  {
+   "id": "eyes-blue",
+   "category": "eyes",
+   "phrases": [
+    "blue eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#517BA6"
+    }
+   }
+  },
+  {
+   "id": "eyes-light-blue",
+   "category": "eyes",
+   "phrases": [
+    "light blue eyes",
+    "ice blue eyes",
+    "pale blue eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#A2C0D7"
+    }
+   }
+  },
+  {
+   "id": "eyes-slate-blue",
+   "category": "eyes",
+   "phrases": [
+    "slate blue eyes",
+    "blue-grey eyes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "eyes": {
+     "irisColor": "#6E8699"
+    }
+   }
+  },
+  {
+   "id": "hair-black",
+   "category": "hair-color",
+   "phrases": [
+    "black hair",
+    "jet black hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 0.1,
+      "redness": 0.9,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-dark-brown",
+   "category": "hair-color",
+   "phrases": [
+    "dark brown hair",
+    "espresso hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 0.5,
+      "redness": 0.8,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-brown",
+   "category": "hair-color",
+   "phrases": [
+    "brown hair",
+    "chestnut hair",
+    "brunette"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 1.0,
+      "redness": 0.7,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-auburn",
+   "category": "hair-color",
+   "phrases": [
+    "auburn hair",
+    "dark red hair",
+    "mahogany hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 0.8,
+      "redness": 1.0,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-ginger",
+   "category": "hair-color",
+   "phrases": [
+    "red hair",
+    "ginger hair",
+    "copper hair",
+    "redhead"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 1.2,
+      "redness": 1.0,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-dark-blonde",
+   "category": "hair-color",
+   "phrases": [
+    "dark blonde hair",
+    "dirty blonde hair",
+    "mousy hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 1.4,
+      "redness": 0.3,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-blonde",
+   "category": "hair-color",
+   "phrases": [
+    "blonde hair",
+    "ash blonde hair",
+    "light blonde hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 2.6,
+      "redness": 0.35,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-strawberry-blonde",
+   "category": "hair-color",
+   "phrases": [
+    "strawberry blonde hair",
+    "golden blonde hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 3.0,
+      "redness": 0.5,
+      "saltAndPepper": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-platinum",
+   "category": "hair-color",
+   "phrases": [
+    "platinum hair",
+    "silver-blonde hair",
+    "white-blonde hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 3.4,
+      "redness": 0.1,
+      "saltAndPepper": 0.0
+     }
+    }
+   },
+   "note": "renders silvery; HG has no saturated yellow blonde"
+  },
+  {
+   "id": "hair-grey",
+   "category": "hair-color",
+   "phrases": [
+    "grey hair",
+    "gray hair",
+    "silver hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 2.2,
+      "redness": 0.1,
+      "saltAndPepper": 0.95
+     }
+    }
+   },
+   "note": "grey = bright + saltAndPepper near 1"
+  },
+  {
+   "id": "hair-white",
+   "category": "hair-color",
+   "phrases": [
+    "white hair",
+    "snow-white hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 3.0,
+      "redness": 0.0,
+      "saltAndPepper": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-salt-pepper",
+   "category": "hair-color",
+   "phrases": [
+    "salt and pepper hair",
+    "greying hair",
+    "graying hair",
+    "streaks of grey"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 0.3,
+      "redness": 0.5,
+      "saltAndPepper": 0.5
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-iron-grey",
+   "category": "hair-color",
+   "phrases": [
+    "dark grey hair",
+    "iron grey hair",
+    "charcoal hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "lightness": 0.6,
+      "redness": 0.2,
+      "saltAndPepper": 0.8
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-dark-roots",
+   "category": "hair-color",
+   "phrases": [
+    "dark roots",
+    "regrowth"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "hair": {
+     "head": {
+      "roots": 0.25,
+      "rootLightness": 0.1
+     }
+    }
+   }
+  },
+  {
+   "id": "eyebrows-black",
+   "category": "eyebrows",
+   "phrases": [
+    "black eyebrows"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "hair": {
+     "eyebrows": {
+      "lightness": 0.1,
+      "redness": 0.9
+     }
+    }
+   }
+  },
+  {
+   "id": "eyebrows-blonde",
+   "category": "eyebrows",
+   "phrases": [
+    "blonde eyebrows",
+    "light eyebrows"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "hair": {
+     "eyebrows": {
+      "lightness": 2.5,
+      "redness": 0.35
+     }
+    }
+   }
+  },
+  {
+   "id": "eyebrows-thick",
+   "category": "eyebrows",
+   "phrases": [
+    "thick eyebrows",
+    "bushy eyebrows"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "eyebrows": {
+       "style": "Eyebrows_004"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "eyebrows": {
+       "style": "Eyebrows_004"
+      }
+     }
+    }
+   },
+   "note": "Eyebrows_001..009/_Female exist; mapping of number to shape is unverified"
+  },
+  {
+   "id": "hair-bald",
+   "category": "hair-style",
+   "phrases": [
+    "bald",
+    "shaved head"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "head": {
+      "style": null
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-buzzcut",
+   "category": "hair-style",
+   "phrases": [
+    "buzzcut",
+    "buzz cut",
+    "military cut",
+    "fade"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Short/Buzzcut Fade.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Short/Buzzcut Fade.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-short-combed",
+   "category": "hair-style",
+   "phrases": [
+    "short hair",
+    "short combed hair",
+    "neat short hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Short/Short Combed.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Short/Short Combed.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-short-side-part",
+   "category": "hair-style",
+   "phrases": [
+    "short side part",
+    "business hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Short/Short Side Part.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Short/Short Side Part.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-short-curly",
+   "category": "hair-style",
+   "phrases": [
+    "short curly hair",
+    "curly fade",
+    "tight curls short"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Short/Short Curly Fade.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Short/Short Curly Fade.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-pixie",
+   "category": "hair-style",
+   "phrases": [
+    "pixie cut",
+    "pixie"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Pixie.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Pixie.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-pixie-messy",
+   "category": "hair-style",
+   "phrases": [
+    "messy pixie",
+    "tousled short hair",
+    "messy hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Pixie Messy.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Pixie Messy.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-slicked-back",
+   "category": "hair-style",
+   "phrases": [
+    "slicked back hair",
+    "slicked-back"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Slicked Back.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Slicked Back.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-slicked-side",
+   "category": "hair-style",
+   "phrases": [
+    "slicked back side part",
+    "pompadour-ish",
+    "classic side part"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Slicked Back Side Part.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Slicked Back Side Part.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-flat-top",
+   "category": "hair-style",
+   "phrases": [
+    "flat top"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Flat top.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Flat top.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-spiked",
+   "category": "hair-style",
+   "phrases": [
+    "spiky hair",
+    "spiked hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Spiked Up.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Spiked Up.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bowl",
+   "category": "hair-style",
+   "phrases": [
+    "bowl cut"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Bowl.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Bowl.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-mohawk",
+   "category": "hair-style",
+   "phrases": [
+    "mohawk",
+    "punk hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Mohawk.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Mohawk.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-combed-stylized",
+   "category": "hair-style",
+   "phrases": [
+    "stylized combed hair",
+    "anime-like hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Regular/Combed Stylized.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Regular/Combed Stylized.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-afro",
+   "category": "hair-style",
+   "phrases": [
+    "afro"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Curls/Afro.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Curls/Afro.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-curly-afro",
+   "category": "hair-style",
+   "phrases": [
+    "curly afro",
+    "big curls",
+    "tight curls"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Curls/Curly Afro.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Curls/Curly Afro.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-dreadlocks",
+   "category": "hair-style",
+   "phrases": [
+    "dreadlocks",
+    "dreads",
+    "locs"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Curls/Dreadlocks.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Curls/Dreadlocks.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-afro-dreads",
+   "category": "hair-style",
+   "phrases": [
+    "afro dreads",
+    "twisted afro"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Curls/Afro Dreads.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Curls/Afro Dreads.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-high-top-fade",
+   "category": "hair-style",
+   "phrases": [
+    "high top fade",
+    "curly high top"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Curls/Curls High Top Fade.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Curls/Curls High Top Fade.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-medium-side-part",
+   "category": "hair-style",
+   "phrases": [
+    "medium length hair",
+    "shoulder-length hair",
+    "side part"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Medium Side Part.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Medium Side Part.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-medium-center-part",
+   "category": "hair-style",
+   "phrases": [
+    "center part",
+    "middle part"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Medium Center Part.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Medium Center Part.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-wavy-bob",
+   "category": "hair-style",
+   "phrases": [
+    "wavy bob",
+    "wavy hair with bangs"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Wavy Bob Bangs.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Wavy Bob Bangs.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bob",
+   "category": "hair-style",
+   "phrases": [
+    "bob",
+    "bob cut",
+    "bob with bangs"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Bob Bangs.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bob-short",
+   "category": "hair-style",
+   "phrases": [
+    "short bob"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Bob Short.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bob-long",
+   "category": "hair-style",
+   "phrases": [
+    "long bob",
+    "lob"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Bob Long.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Bob Long.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-undercut",
+   "category": "hair-style",
+   "phrases": [
+    "undercut"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Undercut.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Undercut.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bun",
+   "category": "hair-style",
+   "phrases": [
+    "bun",
+    "hair bun",
+    "top knot",
+    "man bun"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Bun.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Bun.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bun-bangs",
+   "category": "hair-style",
+   "phrases": [
+    "bun with bangs"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Bun Bangs.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-ponytail",
+   "category": "hair-style",
+   "phrases": [
+    "ponytail",
+    "long ponytail"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Ponytail.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Ponytail.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-ponytail-short",
+   "category": "hair-style",
+   "phrases": [
+    "short ponytail"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Long/Ponytail Short.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Long/Ponytail Short.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-thin-combed",
+   "category": "hair-style",
+   "phrases": [
+    "thinning hair",
+    "thin combed hair",
+    "thin hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Aged/Thin Side Comb.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Thin Side Comb.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-thin-curly",
+   "category": "hair-style",
+   "phrases": [
+    "thin curly hair",
+    "elderly curls"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Aged/Thin Curly Combed.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Thin Curly Combed.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-thin-messy",
+   "category": "hair-style",
+   "phrases": [
+    "thin messy hair",
+    "wispy hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Aged/Thin Messy.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Thin Messy.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-thin-slicked",
+   "category": "hair-style",
+   "phrases": [
+    "thin slicked-back hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Aged/Thin Slicked Back.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Thin Slicked Back.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-combover",
+   "category": "hair-style",
+   "phrases": [
+    "combover",
+    "comb-over",
+    "balding"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Aged/Bald Top Combover.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Bald Top Combover.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-bald-top",
+   "category": "hair-style",
+   "phrases": [
+    "bald on top",
+    "receding hairline",
+    "monk-style bald"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Bald Top.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hair-short-side-combed-aged",
+   "category": "hair-style",
+   "phrases": [
+    "short side-combed older hair"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "hair": {
+      "head": {
+       "style": "hair/head/female/Aged/Short Side Combed.json"
+      }
+     }
+    },
+    "male": {
+     "hair": {
+      "head": {
+       "style": "hair/head/male/Aged/Short Side Combed.json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "beard-full",
+   "category": "facial-hair",
+   "phrases": [
+    "full beard",
+    "big beard",
+    "bushy beard"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Beard/Full_Beard_1.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "beard-groomed",
+   "category": "facial-hair",
+   "phrases": [
+    "groomed beard",
+    "trimmed beard",
+    "short beard"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Beard/Groomed_Beard_1.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "goatee",
+   "category": "facial-hair",
+   "phrases": [
+    "goatee"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Beard/Goatee.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "stubble-long",
+   "category": "facial-hair",
+   "phrases": [
+    "stubble",
+    "three-day beard",
+    "scruff"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Other/Stubble_Long.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "stubble-short",
+   "category": "facial-hair",
+   "phrases": [
+    "light stubble",
+    "short stubble"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Other/Stubble_Short.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "mustache-handlebar",
+   "category": "facial-hair",
+   "phrases": [
+    "handlebar mustache",
+    "handlebar moustache"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Mustache/Handlebar_Mustache.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "mustache-large",
+   "category": "facial-hair",
+   "phrases": [
+    "large mustache",
+    "big moustache",
+    "walrus mustache"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Mustache/Large_Mustache_[Full].json"
+     }
+    }
+   }
+  },
+  {
+   "id": "mustache-short",
+   "category": "facial-hair",
+   "phrases": [
+    "small mustache",
+    "short moustache"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Mustache/Large_Mustache_[Short].json"
+     }
+    }
+   }
+  },
+  {
+   "id": "mustache-stubble",
+   "category": "facial-hair",
+   "phrases": [
+    "thin mustache",
+    "pencil mustache"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": "hair/face_hair/Mustache/Stubble_Mustache_1.json"
+     }
+    }
+   }
+  },
+  {
+   "id": "clean-shaven",
+   "category": "facial-hair",
+   "phrases": [
+    "clean-shaven",
+    "no beard",
+    "shaved face"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "hair": {
+     "faceHair": {
+      "style": null
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-suit",
+   "category": "clothing",
+   "phrases": [
+    "suit",
+    "business suit",
+    "formal wear",
+    "lawyer",
+    "executive"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Office/Pantsuit.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Office/Suit_N_Tie.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-open-suit",
+   "category": "clothing",
+   "phrases": [
+    "open suit",
+    "blazer",
+    "smart jacket"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Office/Open_Suit.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Office/Open_Suit.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-office-casual",
+   "category": "clothing",
+   "phrases": [
+    "business casual",
+    "office casual",
+    "relaxed dress code"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Office/Relaxed_Dresscode.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Office/Relaxed_Dresscode.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-intern",
+   "category": "clothing",
+   "phrases": [
+    "intern",
+    "junior office look",
+    "shirt and slacks"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Office/New_Intern.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Office/New_Intern.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-stock",
+   "category": "clothing",
+   "phrases": [
+    "trader",
+    "finance",
+    "stock exchange"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Office/Stock_Exchange.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Office/Stock_Exchange.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-casual",
+   "category": "clothing",
+   "phrases": [
+    "casual",
+    "everyday clothes",
+    "t-shirt and jeans",
+    "weekday"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Casual/Relaxed_Weekday.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Casual/Casual_Weekday.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-smart-casual",
+   "category": "clothing",
+   "phrases": [
+    "smart casual"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Casual/Smart_Casual.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Casual/Smart_Casual.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-stylish",
+   "category": "clothing",
+   "phrases": [
+    "stylish",
+    "trendy"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Casual/Stylish_Casual.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Casual/Stylish_Casual.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-skinny",
+   "category": "clothing",
+   "phrases": [
+    "skinny jeans look",
+    "slim-fit clothes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Casual/Skinny_Look.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Casual/Skinny_Look.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-weekend",
+   "category": "clothing",
+   "phrases": [
+    "weekend clothes",
+    "sporty casual"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Casual/Weekend_Warrior.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Casual/Weekend_Warrior.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-winter",
+   "category": "clothing",
+   "phrases": [
+    "winter coat",
+    "warm clothes",
+    "winter clothes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Winter/Frosty_Evening.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Winter/Frosty_Evening.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-summer",
+   "category": "clothing",
+   "phrases": [
+    "summer clothes",
+    "shorts and tee",
+    "beach outfit"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Summer/Beach_Day.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Summer/Beach_Day.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-bbq",
+   "category": "clothing",
+   "phrases": [
+    "bbq",
+    "barbecue outfit"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Summer/BBQ_Barbara.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Summer/BBQ_Barry.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-dress",
+   "category": "clothing",
+   "phrases": [
+    "dress",
+    "gown"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Dress.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-springtime",
+   "category": "clothing",
+   "phrases": [
+    "springtime dress",
+    "light dress"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Springtime.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-kimono",
+   "category": "clothing",
+   "phrases": [
+    "kimono"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Kimono.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-ceo",
+   "category": "clothing",
+   "phrases": [
+    "ceo",
+    "boss"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/CEO.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-lab",
+   "category": "clothing",
+   "phrases": [
+    "lab coat",
+    "scientist",
+    "lab tech",
+    "doctor"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Lab Tech.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Extra Outfits Pack/Lab Tech.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-pilot",
+   "category": "clothing",
+   "phrases": [
+    "pilot",
+    "flight suit",
+    "jumpsuit"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Flight Suit.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Extra Outfits Pack/Flight Suit.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-pirate",
+   "category": "clothing",
+   "phrases": [
+    "pirate"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Pirate.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Extra Outfits Pack/Pirate.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-golf",
+   "category": "clothing",
+   "phrases": [
+    "golfer",
+    "golf day"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Extra Outfits Pack/Golf Day.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-bomber",
+   "category": "clothing",
+   "phrases": [
+    "bomber jacket"
+   ],
+   "genders": [
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "male": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/male/Extra Outfits Pack/Bomber look.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "outfit-presentation",
+   "category": "clothing",
+   "phrases": [
+    "presenter",
+    "presentation outfit"
+   ],
+   "genders": [
+    "female"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "outfit": {
+       "item": "outfits/female/Extra Outfits Pack/Presentation.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "shoes-dress",
+   "category": "footwear",
+   "phrases": [
+    "dress shoes",
+    "leather shoes",
+    "formal shoes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/female/Office/HG_Leather_Dress_Shoe.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/male/Office/HG_Leather_Dress_Shoe.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "shoes-suede",
+   "category": "footwear",
+   "phrases": [
+    "suede shoes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/female/Office/HG_Suede_Dress_Shoe.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/male/Office/HG_Suede_Dress_Shoe.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "shoes-sneakers",
+   "category": "footwear",
+   "phrases": [
+    "sneakers",
+    "trainers",
+    "casual shoes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/female/Sneakers/HG_Leather_Sneakers_Female.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/male/Sneakers/HG_Leather_Sneakers_Male.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "shoes-running",
+   "category": "footwear",
+   "phrases": [
+    "running shoes",
+    "sports shoes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/female/Sports/HG_Running_Shoe_1.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/male/Sports/HG_Running_Shoe_1.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "shoes-boots",
+   "category": "footwear",
+   "phrases": [
+    "boots",
+    "garden boots",
+    "hiking boots"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/female/Outdoor/HG_Garden_Boot_Female.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/male/Outdoor/HG_Garden_Boot_Male.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "shoes-pirate-boots",
+   "category": "footwear",
+   "phrases": [
+    "pirate boots"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "setByGender": {
+    "female": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/female/Extra Outfits Pack/Pirate Boots.blend"
+      }
+     }
+    },
+    "male": {
+     "clothing": {
+      "footwear": {
+       "item": "footwear/male/Extra Outfits Pack/Pirate Boots.blend"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "barefoot",
+   "category": "footwear",
+   "phrases": [
+    "barefoot",
+    "no shoes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "footwear": {
+      "item": null
+     }
+    }
+   }
+  },
+  {
+   "id": "color-navy",
+   "category": "clothing-color",
+   "phrases": [
+    "navy",
+    "navy blue"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#1F3257"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-blue",
+   "category": "clothing-color",
+   "phrases": [
+    "blue clothes",
+    "blue shirt"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#3A5F8A"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-red",
+   "category": "clothing-color",
+   "phrases": [
+    "red clothes",
+    "red shirt"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#A01B24"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-green",
+   "category": "clothing-color",
+   "phrases": [
+    "green clothes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#3F6B3A"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-black",
+   "category": "clothing-color",
+   "phrases": [
+    "black clothes",
+    "all black"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#161616"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-white",
+   "category": "clothing-color",
+   "phrases": [
+    "white clothes",
+    "white shirt"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#EDEDED"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-grey",
+   "category": "clothing-color",
+   "phrases": [
+    "grey clothes",
+    "charcoal"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#555B60"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-beige",
+   "category": "clothing-color",
+   "phrases": [
+    "beige clothes",
+    "khaki",
+    "cream"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#C8B28A"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-yellow",
+   "category": "clothing-color",
+   "phrases": [
+    "yellow clothes",
+    "mustard"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#D6A81E"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-pink",
+   "category": "clothing-color",
+   "phrases": [
+    "pink clothes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#D77FA0"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-purple",
+   "category": "clothing-color",
+   "phrases": [
+    "purple clothes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#5B3A85"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "color-brown",
+   "category": "clothing-color",
+   "phrases": [
+    "brown clothes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "colors": {
+       "Main Color_C0": "#6B4A2E"
+      }
+     }
+    }
+   },
+   "note": "merge with an outfit entry; applies to the outfit's main colour socket"
+  },
+  {
+   "id": "pattern-stripes",
+   "category": "clothing-pattern",
+   "phrases": [
+    "striped",
+    "stripes"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "pattern": "patterns/Lines/stripes_3.png",
+      "patternOpacity": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": "pattern-plaid",
+   "category": "clothing-pattern",
+   "phrases": [
+    "plaid",
+    "checked",
+    "tartan"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "pattern": "patterns/Plaid/plaid_1.png",
+      "patternOpacity": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": "pattern-camo",
+   "category": "clothing-pattern",
+   "phrases": [
+    "camouflage",
+    "camo"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "pattern": "patterns/Camouflage/camouflage_1.png",
+      "patternOpacity": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": "pattern-geometric",
+   "category": "clothing-pattern",
+   "phrases": [
+    "geometric pattern"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "pattern": "patterns/Geometric/geometric_1.png",
+      "patternOpacity": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": "pattern-abstract",
+   "category": "clothing-pattern",
+   "phrases": [
+    "abstract pattern",
+    "artsy print"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "clothing": {
+     "outfit": {
+      "pattern": "patterns/Abstract/abstract_1.png",
+      "patternOpacity": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": "expr-smile",
+   "category": "expression",
+   "phrases": [
+    "smiling",
+    "happy",
+    "friendly"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Happy/happy_smile.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-big-smile",
+   "category": "expression",
+   "phrases": [
+    "laughing",
+    "big smile"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Happy/cheeky_smile.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-sad",
+   "category": "expression",
+   "phrases": [
+    "sad",
+    "melancholic"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Sad/sad_smile.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-angry",
+   "category": "expression",
+   "phrases": [
+    "angry",
+    "furious",
+    "shouting"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Expressive/angry_yell.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-surprised",
+   "category": "expression",
+   "phrases": [
+    "surprised",
+    "shocked"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Happy/big_surprise.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-concentrated",
+   "category": "expression",
+   "phrases": [
+    "focused",
+    "serious",
+    "concentrated"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Neutral/concentrated.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-intrigued",
+   "category": "expression",
+   "phrases": [
+    "curious",
+    "intrigued"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Neutral/intrigued.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "expr-disgusted",
+   "category": "expression",
+   "phrases": [
+    "disgusted",
+    "unimpressed"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "expression": "shapekeys/expressions/Expressive/slightly_disgusted.npz"
+   },
+   "note": "preview only; the exported avatar keeps a neutral face"
+  },
+  {
+   "id": "pose-standing",
+   "category": "pose",
+   "phrases": [
+    "standing around",
+    "relaxed stance"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "verified",
+   "set": {
+    "pose": "poses/Standing around/HG_standing_looking_up.blend"
+   },
+   "note": "preview only"
+  },
+  {
+   "id": "animation-idle",
+   "category": "animation",
+   "phrases": [
+    "idle",
+    "stand still"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "animation": {
+     "source": "mixamo",
+     "clip": "Idle"
+    }
+   },
+   "note": "Mixamo clip names are resolved at runtime; not part of HG content"
+  },
+  {
+   "id": "animation-walk",
+   "category": "animation",
+   "phrases": [
+    "walking",
+    "walk cycle"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "animation": {
+     "source": "mixamo",
+     "clip": "Walking"
+    }
+   }
+  },
+  {
+   "id": "animation-wave",
+   "category": "animation",
+   "phrases": [
+    "waving",
+    "greeting"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "animation": {
+     "source": "mixamo",
+     "clip": "Waving"
+    }
+   }
+  },
+  {
+   "id": "animation-talk",
+   "category": "animation",
+   "phrases": [
+    "talking",
+    "presenting"
+   ],
+   "genders": [
+    "female",
+    "male"
+   ],
+   "scales": false,
+   "confidence": "name",
+   "set": {
+    "animation": {
+     "source": "mixamo",
+     "clip": "Talking"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+  "specVersion": "1.0",
+  "name": "Elder woman, grey curls",
+  "gender": "female",
+  "age": { "years": 70, "wrinkles": 5, "color": 0.6 },
+  "height": { "cm": 163 },
+  "body": { "skinny": 0.3, "Shoulder Width": -0.3, "Waist Thickness": 0.2 },
+  "face": { "cheek_fullness": -0.4, "nose_tip_length": 0.3, "chin_size": -0.2 },
+  "skin": { "texture": "Female 02", "tone": 0.9, "freckles": 0.1, "splotches": 0.15 },
+  "eyes": { "irisColor": "#6E8699" },
+  "hair": {
+    "head": { "style": "hair/head/female/Aged/Thin Curly Combed.json", "lightness": 2.3, "redness": 0.1, "saltAndPepper": 0.95, "rootLightness": 2.0 },
+    "eyebrows": { "style": "Eyebrows_Female", "lightness": 1.6, "redness": 0.1 }
+  },
+  "clothing": {
+    "outfit": { "item": "outfits/female/Casual/Relaxed_Weekday.blend", "colors": { "Main Color_C0": "#3A5F8A" } },
+    "footwear": { "item": "footwear/female/Sneakers/HG_Suede_Sneakers_Female.blend" }
+  },
+  "expression": "shapekeys/expressions/Happy/happy_smile.npz",
+  "animation": { "source": "mixamo", "clip": "Idle" },
+  "export": { "format": "glb", "rig": "mixamo", "visemes": true, "bakeTextures": false, "previewFocus": "full_body_front" }
+}

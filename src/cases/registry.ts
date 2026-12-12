@@ -30,6 +30,17 @@ export const AVATAR_LAB_CASES: AvatarLabCase[] = [
     services: ["gateway", "mlx-audio", "warehouse", "rigging-portal"],
   },
   {
+    id: "hg-harness",
+    code: "HG",
+    title: "Human Generator",
+    description: "Validate private Blender batches and test TalkingHead lip sync.",
+    href: "/hg-harness.html",
+    icon: "UserPlus",
+    status: "experimental",
+    renderer: "webgl",
+    services: [],
+  },
+  {
     id: "mocap-lab",
     code: "MCP",
     title: "Mocap Lab",

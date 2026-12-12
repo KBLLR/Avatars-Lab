@@ -73,3 +73,10 @@ public/motion-proof/
 
 # Keep manifest files
 !public/**/manifest.json
+
+# Local-only Human Generator output
+/var/hg-out/
+
+# Dependency symlink used by isolated worktrees (no trailing slash: it is a symlink)
+node_modules
+/var/hg-introspect/

@@ -26,45 +26,56 @@ shapekeys = [
     ]}
 ]
 
-# Recursive traverse
-def traverse(x):
-    yield x
-    if hasattr(x, 'children'):
-        for c in x.children:
-            yield from traverse(c)
+# Oculus names used by TalkingHead and HeadAudio. These ARKit blends are
+# approximations. A silence target is a lip-rest shape, not an open jaw.
+VISEMES = {
+    "sil": {"mouthClose": .18},
+    "PP": {"mouthClose": .85, "mouthPressLeft": .35, "mouthPressRight": .35},
+    "FF": {"jawOpen": .18, "mouthRollLower": .65, "mouthUpperUpLeft": .22, "mouthUpperUpRight": .22},
+    "TH": {"jawOpen": .25, "tongueOut": .32},
+    "DD": {"jawOpen": .24, "mouthLowerDownLeft": .26, "mouthLowerDownRight": .26},
+    "kk": {"jawOpen": .38, "mouthFunnel": .24},
+    "CH": {"jawOpen": .22, "mouthFunnel": .48, "mouthShrugUpper": .20},
+    "SS": {"jawOpen": .12, "mouthStretchLeft": .43, "mouthStretchRight": .43},
+    "nn": {"jawOpen": .18, "mouthClose": .20},
+    "RR": {"jawOpen": .24, "mouthPucker": .42},
+    "aa": {"jawOpen": .85},
+    "E": {"jawOpen": .36, "mouthSmileLeft": .4, "mouthSmileRight": .4},
+    "I": {"jawOpen": .16, "mouthStretchLeft": .58, "mouthStretchRight": .58},
+    "O": {"jawOpen": .52, "mouthFunnel": .66},
+    "U": {"jawOpen": .23, "mouthPucker": .85},
+}
 
-# Has shape keys
-def hasShapekeys(x):
-    return hasattr(x, 'data') and hasattr(x.data, 'shape_keys') and hasattr(x.data.shape_keys, 'key_blocks')
 
-# Build missing blend shapes
-for r in bpy.context.scene.objects:
-    for o in traverse(r):
-        if hasShapekeys(o):
-            keys = o.data.shape_keys.key_blocks
-            for b in shapekeys:
-                name = b["name"]
-                mix = b["mix"]
-                # Override
-                if override:
-                    if not keys.get(name) is None:
-                        o.shape_key_remove(keys.get(name))
-                # Check/verify the extra doesn't already exist
-                if keys.get(name) is None:
-                    # Check if some component exists
-                    for m in mix:
-                        if not keys.get(m["name"]) is None:
-                            # Reset all shapes
-                            for k in keys:
-                                k.value = 0
-                            # Create a mixed shape
-                            for m in mix:
-                                if not keys.get(m["name"]) is None:
-                                    keys.get(m["name"]).value = m["value"]
-                            # Create a new shape key from the mix
-                            o.shape_key_add(name=name,from_mix=True)
-                            # Reset all shapes
-                            for k in keys:
-                                k.value = 0
-                            break
-                        
+def build_extras(objects, include_visemes=False):
+    # Source keys are resolved per mesh below, so a viseme can be built from keys that live on
+    # different meshes (jaw on the body, tongueOut on the teeth). TalkingHead drives them by name.
+    signatures = {tuple(sorted(mix.items())) for mix in VISEMES.values()}
+    assert len(signatures) == len(VISEMES), "Viseme recipes must stay distinct"
+    recipes = {row["name"]: {part["name"]: part["value"] for part in row["mix"]}
+               for row in shapekeys}
+    if include_visemes:
+        recipes.update({"viseme_" + name: mix for name, mix in VISEMES.items()})
+    for obj in objects:
+        data = getattr(getattr(obj, "data", None), "shape_keys", None)
+        if not data:
+            continue
+        keys = data.key_blocks
+        saved = {key.name: key.value for key in keys}
+        try:
+            for name, mix in recipes.items():
+                usable = {key: value for key, value in mix.items() if keys.get(key)}
+                if not usable or (keys.get(name) and not override):
+                    continue
+                if keys.get(name):
+                    obj.shape_key_remove(keys[name])
+                for key in keys:
+                    key.value = usable.get(key.name, 0)
+                obj.shape_key_add(name=name, from_mix=True).value = 0
+        finally:
+            for key in keys:
+                key.value = saved.get(key.name, 0)
+
+
+if __name__ == "__main__":
+    build_extras(bpy.context.scene.objects)

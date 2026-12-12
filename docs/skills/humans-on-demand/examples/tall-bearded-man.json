@@ -1,0 +1,23 @@
+{
+  "specVersion": "1.0",
+  "name": "Tall bearded man, dark skin",
+  "gender": "male",
+  "age": { "years": 30, "wrinkles": 0.5 },
+  "height": { "cm": 192 },
+  "body": { "muscular": 0.9, "Shoulder Width": 0.7, "Chest Width": 0.5, "Biceps": 0.6, "Waist Thickness": -0.2 },
+  "face": { "jaw_width": 0.7, "chin_size": 0.5, "browridge_center_size": 0.4, "nose_bridge_width": 0.3 },
+  "skin": { "texture": "Male 08", "tone": 1.0 },
+  "eyes": { "irisColor": "#71533C" },
+  "hair": {
+    "head": { "style": "hair/head/male/Short/Short Curly Fade.json", "lightness": 0.1, "redness": 0.9 },
+    "eyebrows": { "style": "Eyebrows_004", "lightness": 0.1, "redness": 0.9 },
+    "faceHair": { "style": "hair/face_hair/Beard/Full_Beard_1.json", "lightness": 0.1, "redness": 0.9 }
+  },
+  "clothing": {
+    "outfit": { "item": "outfits/male/Office/Suit_N_Tie.blend", "colors": { "Main Color_C0": "#1F3257" } },
+    "footwear": { "item": "footwear/male/Office/HG_Leather_Dress_Shoe.blend" }
+  },
+  "pose": "poses/Standing around/HG_standing_looking_up.blend",
+  "animation": { "source": "mixamo", "clip": "Walking" },
+  "export": { "format": "glb", "rig": "mixamo", "visemes": true, "bakeTextures": false, "previewFocus": "head_front" }
+}

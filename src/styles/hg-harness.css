@@ -1,0 +1,16 @@
+.hg-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 27rem);
+  min-height: 0;
+  height: calc(100dvh - 7rem);
+}
+#hg-stage { min-width: 0; min-height: 16rem; position: relative; }
+.hg-controls { padding: 1rem; overflow: auto; border-inline-start: 1px dashed currentColor; }
+.hg-controls label, .hg-controls output { display: block; margin-block: 0.6rem; }
+.hg-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+#hg-results { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
+#hg-results li { padding-block: .6rem; border-block-end: 1px dashed currentColor; }
+@media (max-width: 720px) {
+  .hg-workbench { grid-template-columns: 1fr; grid-template-rows: minmax(16rem, 1fr) minmax(0, 1fr); }
+  .hg-controls { border-inline-start: 0; border-block-start: 1px dashed currentColor; }
+}
