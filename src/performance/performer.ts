@@ -1,3 +1,4 @@
+import { vocalMarkers, type VocalTrack } from "./vocal-track";
 import {
   scheduleAction,
   buildMarkersFromPlan,
@@ -34,6 +35,7 @@ export interface PerformanceDeps {
   els: Pick<StageElements, "soloOnly" | "hudScene" | "hudCamera" | "hudLights" | "hudMode" | "heroLyrics">;
   effectsManager?: EffectsManager;
   useEngine?: boolean;
+  getVocals?: () => VocalTrack | null;
   getState: () => StageState;
   updateState: (partial: Partial<StageState>) => void;
   ensureAudioContext: (label: string) => Promise<boolean>;
@@ -203,6 +205,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
   let engine: EngineStateMachine | null = null;
 
   let playbackRevision = 0;
+  let resetMouth: (() => void) | undefined;
 
   const preparePerformance = async (revision: number) => {
     const state = getState();
@@ -255,7 +258,9 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     updateState({ plan: activePlan, planSource });
 
     const timings = els.soloOnly.checked ? filterWordsForSolo(baseTimings, activePlan.sections) : baseTimings;
-    const visemeTimings = buildVisemeTimings(activeHead, timings);
+    const visemeTimings = deps.getVocals
+      ? { visemes: [], vtimes: [], vdurations: [] }
+      : buildVisemeTimings(activeHead, timings);
 
     // Create context for scheduler (include duoManager if in Duo Mode)
     const schedulerContext: SchedulerContext = {
@@ -302,7 +307,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
       }
 
       engine = new EngineStateMachine({ timeline, head: activeHead, effectsManager });
-      engine.registerExecutor(new VisemeExecutor(activeHead));
+      if (!deps.getVocals) engine.registerExecutor(new VisemeExecutor(activeHead));
       engine.registerExecutor(new BlendshapeExecutor(activeHead));
       engine.registerExecutor(new EmojiExecutor(activeHead));
       engine.registerExecutor(new LightingExecutor(activeHead));
@@ -332,10 +337,23 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     }
 
     if (revision !== playbackRevision) return;
+    if (deps.getVocals) {
+      const setLevel = (level: number) => {
+        if (revision !== playbackRevision || !getState().performing) return;
+        activeHead.setValue("jawOpen", level);
+      };
+      resetMouth = () => activeHead.setValue("jawOpen", 0, 100);
+      resetMouth();
+      const vocal = vocalMarkers(deps.getVocals(), setLevel);
+      markers.mtimes.push(...vocal.mtimes);
+      markers.markers.push(...vocal.markers);
+    }
     // Schedule just inside the audio buffer so TalkingHead delivers the last marker.
     markers.mtimes.push(Math.max(0, durationMs - 25));
     markers.markers.push(() => {
       if (revision !== playbackRevision || !getState().performing) return;
+      resetMouth?.();
+      resetMouth = undefined;
       updateState({ performing: false, lyricActive: false });
       els.heroLyrics.textContent = "";
       applyLightPreset("spotlight");
@@ -389,7 +407,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
         words: timings.words,
         wtimes: timings.wtimes,
         wdurations: timings.wdurations,
-        visemes: hasVisemes ? visemeTimings.visemes : undefined,
+        visemes: deps.getVocals ? [] : hasVisemes ? visemeTimings.visemes : undefined,
         vtimes: hasVisemes ? visemeTimings.vtimes : undefined,
         vdurations: hasVisemes ? visemeTimings.vdurations : undefined,
         markers: markers.markers,
@@ -419,6 +437,8 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
 
   const stopPerformance = () => {
     playbackRevision += 1;
+    resetMouth?.();
+    resetMouth = undefined;
     const state = getState();
     const isDuoMode = state.duoMode && state.duoManager;
 

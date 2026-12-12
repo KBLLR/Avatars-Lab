@@ -1,3 +1,4 @@
+import { bindVocalTrack, type VocalTrack } from "./performance/vocal-track";
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import { initLipsync, speakWithLipsync } from "./modules/lipsync";
 import { effectsManager } from "./effects/manager";
@@ -329,7 +330,8 @@ const initHeadAudio = async () => {
   const headaudio = await initHeadAudioModule(
     head,
     getDefaultHeadAudioConfig(),
-    updateStageLighting
+    updateStageLighting,
+    () => !state.performing,
   );
   updateState({ headaudio });
 };
@@ -785,7 +787,12 @@ const renderPlan = (sections: PlanSection[]) => {
   updatePlanDetails(els, sections, state);
 };
 
+let vocals: VocalTrack | null = null;
+const setVocalScore = bindVocalTrack((track) => { vocals = track; });
+
 const handleFile = async (file: File) => {
+  stopPerformance();
+  setVocalScore();
   updateState({ audioFile: file, audioBuffer: null });
   els.transcript.value = "";
   applyTranscript("", null);
@@ -796,6 +803,7 @@ const handleFile = async (file: File) => {
     const audioBuffer = await decodeAudioFile(file, head.audioCtx);
     if (state.audioFile !== file || state.head !== head) return;
     updateState({ audioBuffer });
+    setVocalScore(audioBuffer.duration, file);
     setChip(els.audioChip, "Audio", file.name);
     updateHero(els, undefined, file.name, "Audio ready");
     els.heroLyrics.textContent = "";
@@ -858,6 +866,7 @@ const init = async () => {
     els,
     effectsManager,
     useEngine: engineLabEnabled,
+    getVocals: () => vocals,
     getState: () => state,
     updateState,
     ensureAudioContext: audioController.ensureAudioContext,
