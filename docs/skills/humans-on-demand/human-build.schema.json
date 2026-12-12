@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "spec", "rangesVersion", "report", "thumbnail", "warehouseId", "file", "sha256"],
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^avara-[0-9]{8}-[0-9]{6}$" },
+    "spec": { "type": "object", "required": ["name", "gender", "specVersion"] },
+    "rangesVersion": { "type": "integer", "minimum": 1 },
+    "report": { "type": "object", "required": ["export"], "properties": { "export": { "const": "pass" } } },
+    "thumbnail": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*[.]jpg$" },
+    "warehouseId": { "type": ["string", "null"], "pattern": "^avatar-labs-human-avara-[0-9]{8}-[0-9]{6}$" },
+    "file": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*[.]glb$" },
+    "sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" }
+  }
+}

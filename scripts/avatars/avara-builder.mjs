@@ -1,9 +1,10 @@
+import { validHumanBuild } from "./avara-warehouse-assets.mjs";
 // AVARA Humans on Demand: dev-only build endpoint (vite dev server, 127.0.0.1).
 // Runs Blender headless with hg_build_from_spec.py. User text never reaches a shell:
 // the spec is validated, written to a private temp file and passed as an argv entry.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -23,7 +24,7 @@ const run = (command, args, options, onLine) => new Promise((done) => {
   };
   child.stdout.on("data", feed);
   child.stderr.on("data", feed);
-  child.on("error", (error) => { onLine(`spawn error: ${error.message}`); done(-1); });
+  child.on("error", (error) => { if (error.name !== "AbortError") onLine(`spawn error: ${error.message}`); });
   child.on("close", (code) => { if (buffer.trim()) onLine(buffer); done(code ?? -1); });
 });
 
@@ -42,7 +43,9 @@ export function registerAvaraBuilder(middlewares, {
   const schemaPath = resolve(root, "docs/skills/humans-on-demand/human-spec.schema.json");
   const builder = resolve(root, "scripts/avatars/hg_build_from_spec.py");
   const validator = resolve(root, "scripts/avatars/hg_validate_spec.py");
+  const rangesVersion = JSON.parse(readFileSync(resolve(root, "docs/skills/humans-on-demand/ranges.json"), "utf8")).version;
   let job = null;
+  let lastSuccessfulBuildMs = null;
 
   const send = (res, status, body) => {
     res.statusCode = status;
@@ -64,18 +67,30 @@ export function registerAvaraBuilder(middlewares, {
     id: current.id, state: current.state, startedAt: current.startedAt, endedAt: current.endedAt ?? null,
     code: current.code ?? null, errors: current.errors ?? [], lines: current.lines.slice(-60), lineCount: current.lineCount,
     human: current.human ?? null,
+    stage: current.stage ?? current.state, progress: current.progress ?? 0,
+    etaSeconds: current.state === "running" && lastSuccessfulBuildMs !== null
+      ? Math.max(0, Math.ceil((lastSuccessfulBuildMs - (Date.now() - current.startedAt)) / 1000)) : null,
   });
   const describe = async (dir) => {
     const folder = join(outRoot, dir);
+    if (existsSync(join(folder, ".cancelled"))) return null;
     const batch = JSON.parse(await readFile(join(folder, "batch.json"), "utf8"));
     const avatar = batch.avatars?.find((row) => row.export === "pass" && row.file) ?? batch.avatars?.[0];
     if (!avatar?.file || !FILE_RE.test(avatar.file) || !existsSync(join(folder, avatar.file))) return null;
     const base = avatar.file.replace(/\.glb$/, "");
     const readJson = async (name) => { try { return JSON.parse(await readFile(join(folder, name), "utf8")); } catch { return null; } };
-    const spec = await readJson(`${base}.spec.json`);
+    const canonical = await readJson("human.json");
+    const spec = canonical?.spec ?? await readJson(`${base}.spec.json`);
     const sidecar = await readJson(`${base}.json`);
     const thumb = existsSync(join(folder, `${base}.preview.jpg`)) ? `/api/avara/humans/${dir}/${base}.preview.jpg` : null;
+    const metadata = canonical ?? {
+      version: 1, id: dir, spec, rangesVersion, report: avatar,
+      thumbnail: thumb ? `${base}.preview.jpg` : null, warehouseId: null,
+      file: avatar.file, sha256: sidecar?.sha256 ?? null,
+    };
+    if (!validHumanBuild(metadata)) return null;
     return {
+      metadata,
       id: dir, name: spec?.name ?? base, createdAt: statSync(join(folder, "batch.json")).mtime.toISOString(),
       file: avatar.file, glb: `/api/avara/humans/${dir}/${avatar.file}`, thumbnail: thumb,
       pass: avatar.export === "pass" && sidecar?.export === "pass", gender: spec?.gender ?? null, spec,
@@ -85,11 +100,11 @@ export function registerAvaraBuilder(middlewares, {
   };
 
   const startBuild = async (req, res) => {
-    if (job?.state === "validating" || job?.state === "running") return send(res, 409, { error: "A build is already running.", id: job.id });
+    if (["validating", "running", "cancelling"].includes(job?.state)) return send(res, 409, { error: "A build is already running.", id: job.id });
     const id = `avara-${stamp()}`;
     const outDir = join(outRoot, id);
     if (existsSync(outDir)) return send(res, 409, { error: "That output folder already exists; try again in a second." });
-    const current = { id, state: "validating", lines: [], lineCount: 0, startedAt: Date.now() };
+    const current = { id, state: "validating", stage: "Validating spec", progress: 5, lines: [], lineCount: 0, startedAt: Date.now(), controller: new AbortController() };
     job = current;
     const push = (line) => { current.lineCount += 1; current.lines.push(line.slice(0, 400)); if (current.lines.length > MAX_LINES) current.lines.shift(); };
     const temp = await mkdtemp(join(tmpdir(), "avara-spec-"));
@@ -109,16 +124,32 @@ export function registerAvaraBuilder(middlewares, {
         await cleanup();
         return send(res, 422, { error: "The spec does not match the human-spec schema.", errors });
       }
-      current.state = "running";
+      Object.assign(current, { state: "running", stage: "Preparing human", progress: 15 });
       push(`Validated spec "${spec.name}"; starting Blender.`);
       const userConfig = join(temp, "blender-config");
       run(blender, [
         "-b", "--factory-startup", "-noaudio", "--python-exit-code", "1",
         "--python", builder, "--", "--spec", specPath, "--output", outDir, "--thumbnail", "--bake-textures",
-      ], { cwd: root, env: { ...process.env, BLENDER_USER_CONFIG: userConfig } }, push).then(async (exit) => {
+      ], { cwd: root, signal: current.controller.signal, env: { ...process.env, BLENDER_USER_CONFIG: userConfig } }, (line) => {
+        push(line);
+        if (/AVARA_STAGE rendering/u.test(line)) Object.assign(current, { stage: "Rendering preview", progress: 45 });
+        else if (/AVARA_STAGE exporting/u.test(line)) Object.assign(current, { stage: "Baking and exporting GLB", progress: 55 });
+        else if (/AVARA_STAGE rigging/u.test(line)) Object.assign(current, { stage: "Adapting rig and visemes", progress: 35 });
+      }).then(async (exit) => {
         current.code = exit;
-        try { current.human = exit === 0 ? await describe(id) : null; } catch (error) { push(`describe failed: ${error.message}`); }
-        current.state = exit === 0 && current.human ? "done" : "failed";
+        try { current.human = exit === 0 && !current.controller.signal.aborted ? await describe(id) : null; } catch (error) { push(`describe failed: ${error.message}`); }
+        current.state = current.controller.signal.aborted ? "cancelled" : exit === 0 && current.human ? "done" : "failed";
+        if (current.state === "done") {
+          try {
+            await writeFile(join(outDir, "human.json"), JSON.stringify(current.human.metadata, null, 2), { flag: "wx" });
+            current.progress = 100;
+            lastSuccessfulBuildMs = Date.now() - current.startedAt;
+          } catch (error) {
+            push(`Could not save build metadata: ${error.message}`);
+            current.state = "failed";
+          }
+        }
+        current.stage = current.state;
         current.endedAt = Date.now();
         await cleanup();
       });
@@ -136,6 +167,16 @@ export function registerAvaraBuilder(middlewares, {
     if (!isLocal(req, method)) return send(res, 403, { error: "AVARA builds accept local same-origin requests only." });
     try {
       if (url.pathname === "/build" && method === "GET") return send(res, 200, job ? view(job) : { state: "idle" });
+      if (url.pathname === "/build/cancel" && method === "POST") {
+        const { id } = JSON.parse(await readBody(req, 4096));
+        if (job?.id !== id || job.state !== "running") return send(res, 409, { error: "That build is not running." });
+        job.state = "cancelling";
+        job.stage = "Stopping Blender";
+        job.controller.abort();
+        const folder = join(outRoot, id);
+        if (existsSync(folder)) await writeFile(join(folder, ".cancelled"), "", { flag: "wx" }).catch(() => undefined);
+        return send(res, 202, view(job));
+      }
       if (url.pathname === "/build" && method === "POST") return await startBuild(req, res);
       if (url.pathname === "/humans" && method === "GET") {
         const dirs = existsSync(outRoot) ? (await readdir(outRoot)).filter((name) => DIR_RE.test(name)).sort().reverse() : [];
@@ -148,8 +189,11 @@ export function registerAvaraBuilder(middlewares, {
       }
       const match = /^\/humans\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       if (match && method === "GET" && DIR_RE.test(match[1]) && FILE_RE.test(match[2])) {
-        const file = join(outRoot, match[1], match[2]);
-        if (!existsSync(file)) return send(res, 404, { error: "Not found" });
+        const folder = join(outRoot, match[1]);
+        const path = join(folder, match[2]);
+        if (existsSync(join(folder, ".cancelled")) || !existsSync(path)) return send(res, 404, { error: "Not found" });
+        const file = await realpath(path);
+        if (file !== path) return send(res, 404, { error: "Not found" });
         res.statusCode = 200;
         res.setHeader("Content-Type", TYPES[match[2].split(".").pop()]);
         res.setHeader("Content-Length", statSync(file).size);

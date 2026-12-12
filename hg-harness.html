@@ -33,6 +33,7 @@
           <label for="avara-text" class="avara-sr">Message AVARA</label>
           <input id="avara-text" type="text" autocomplete="off" placeholder="Describe the person, or pick an option" />
           <button id="avara-send" type="submit">Send</button>
+          <button id="avara-cancel-talk" type="button" hidden>Cancel recording</button>
           <button id="avara-talk" type="button" aria-pressed="false">Talk</button>
         </form>
       </section>
@@ -44,10 +45,13 @@
           <div class="avara-actions">
             <button id="avara-build" type="button" disabled>Build human</button>
             <button id="avara-save" type="button" disabled>Save to Warehouse</button>
+            <button id="avara-clone" type="button" disabled>Clone spec</button>
             <button id="avara-reset" type="button">Start over</button>
           </div>
           <div id="avara-progress" class="avara-progress" hidden>
             <progress id="avara-progress-bar" max="100" value="0" aria-label="Build progress"></progress>
+            <output id="avara-build-stage" aria-live="polite"></output>
+            <button id="avara-cancel-build" type="button" hidden>Cancel build</button>
             <pre id="avara-log"></pre>
           </div>
         </section>

@@ -25,6 +25,7 @@ const summaryEl = $<HTMLElement>("avara-spec-summary");
 const errorsEl = $<HTMLElement>("avara-spec-errors");
 const buildBtn = $<HTMLButtonElement>("avara-build");
 const saveBtn = $<HTMLButtonElement>("avara-save");
+const cloneBtn = $<HTMLButtonElement>("avara-clone");
 const resetBtn = $<HTMLButtonElement>("avara-reset");
 const progressEl = $<HTMLElement>("avara-progress");
 const progressBar = $<HTMLProgressElement>("avara-progress-bar");
@@ -143,7 +144,7 @@ function systemPrompt(): string {
   for (const entry of ENTRIES) if (entry.genders.includes(spec.gender)) ids.set(entry.category, [...(ids.get(entry.category) ?? []), entry.id]);
   return [
     "You are AVARA, the Avatar Labs orchestrator, running the humans-on-demand skill: turn a short dialogue into a human-spec for Human Generator 4.0.38.",
-    "Ask at most one short question per turn, only for what is missing (gender, age, height/build, skin tone, hair style and colour, facial hair, outfit, shoes). Never ask for key names. Confirm in plain words before building.",
+    "Use sensible defaults. Ask only one question when an important preference is ambiguous. For a refinement change only the requested attributes and preserve the rest of the current spec. Never ask for key names. Confirm in plain words before building.",
     "Bodies and faces are clamped to calibrated safe ranges so every human stays a plausible realistic adult: vocabulary entries already sit inside them and 'very'/'extremely' only push to the safe edge, never past it. Do not promise caricature (bodybuilder, obese, alien-thin, giant eyes); offer the strongest realistic version instead. If no outfit is chosen, a casual outfit and sneakers are used.",
     "Supported: realistic adults aged " + SAFE_LIMITS.age.safeMin + "-" + SAFE_LIMITS.age.safeMax + ", height " + SAFE_LIMITS.heightCm.safeMin + "-" + SAFE_LIMITS.heightCm.safeMax + " cm. Unsupported (say so and offer the closest option): " + UNSUPPORTED.join("; ") + ".",
     "Reply with ONE JSON object and nothing else: {\"message\": string, \"options\": [{\"label\": string, \"vocabularyId\"?: string}], \"specPatch\": object, \"ready\": boolean}.",
@@ -155,25 +156,40 @@ function systemPrompt(): string {
 }
 
 function parseTurn(text: string) {
-  const start = text.indexOf("{"), end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("AVARA's reply was not JSON.");
-  const turn = JSON.parse(text.slice(start, end + 1));
-  if (typeof turn?.message !== "string") throw new Error("AVARA's reply had no message.");
-  return turn as { message: string; options?: Array<{ label?: string; vocabularyId?: string }>; specPatch?: Record<string, unknown>; ready?: boolean };
+  const clean = text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
+  const turn = JSON.parse(clean);
+  if (!turn || typeof turn.message !== "string" || !turn.message.trim() || turn.message.length > 1500 ||
+      !Array.isArray(turn.options) || turn.options.length > 12 ||
+      !turn.options.every((option: any) => option && typeof option.label === "string" && option.label.length <= 100 &&
+        (option.vocabularyId === undefined || typeof option.vocabularyId === "string")) ||
+      (turn.ready !== undefined && typeof turn.ready !== "boolean") ||
+      (turn.specPatch !== undefined && (!turn.specPatch || typeof turn.specPatch !== "object" || Array.isArray(turn.specPatch)))) {
+    throw new Error("AVARA reply does not match the turn contract.");
+  }
+  if (turn.specPatch) {
+    const trial = deepMerge(structuredClone(spec), turn.specPatch);
+    clampSpec(trial);
+    if (validateSpec(trial).length) throw new Error("AVARA proposed an invalid change.");
+  }
+  return turn as { message: string; options: Array<{ label: string; vocabularyId?: string }>; specPatch?: Record<string, unknown>; ready?: boolean };
 }
 
 async function gatewayTurn(userText: string) {
   setMode("thinking");
   history.push({ role: "user", content: userText });
   try {
-    const reply = await requestResidentReply({
+    const request = (repair: boolean) => requestResidentReply({
       baseUrl: COREX_GATEWAY_URL, expectedModel: residentModel, input: history.slice(-16),
-      instructions: systemPrompt(), maxOutputTokens: 700,
+      instructions: systemPrompt() + (repair ? "\nYour previous answer was invalid. Return the required JSON object with valid fields only." : ""),
+      maxOutputTokens: 700, signal: AbortSignal.timeout(30_000),
     });
-    const turn = parseTurn(reply);
+    let turn;
+    try { turn = parseTurn(await request(false)); }
+    catch { turn = parseTurn(await request(true)); }
     history.pop(); // say() records the assistant message
     if (turn.specPatch && typeof turn.specPatch === "object") {
       const trial = deepMerge(structuredClone(spec), turn.specPatch);
+      clampSpec(trial);
       const errors = validateSpec(trial);
       if (errors.length) errorsEl.textContent = "Ignored an invalid change from AVARA: " + errors[0];
       else spec = trial as Spec;
@@ -210,10 +226,19 @@ async function choose(option: Option) {
 }
 
 async function handleText(text: string) {
+  interruptSpeech();
   const value = text.trim();
   if (!value) return;
   youEl.textContent = "You: " + value;
   if (mode === "gateway") return gatewayTurn(value);
+  if (current && /\b(older|younger)\b/i.test(value)) {
+    const age = Number((spec.age as { years?: number } | undefined)?.years ?? 35);
+    spec = deepMerge(spec, { age: { years: age + (/\bolder\b/i.test(value) ? 5 : -5) } });
+    clampSpec(spec);
+    ready = true;
+    say("I adjusted the age. Review the change and rebuild when ready.", [{ id: "action:build", label: "Rebuild human" }]);
+    return;
+  }
   const lower = value.toLowerCase();
   if (/\b(build|go ahead|yes|create)\b/u.test(lower) && ready) return build();
   if (/\b(glasses|tattoo|scar|piercing|hat|child|kid|teen|baby|elf|alien)\b/u.test(lower)) {
@@ -233,39 +258,67 @@ async function handleText(text: string) {
   guidedNext(names.length || gender ? `Got it${names.length ? ": " + names.join(", ") : ""}. ` : "I couldn't match that to Human Generator options, so pick one below. ");
 }
 
+let speechRequest: AbortController | undefined;
+let speechSource: AudioBufferSourceNode | undefined;
+function interruptSpeech() {
+  speechRequest?.abort();
+  speechRequest = undefined;
+  try { speechSource?.stop(); } catch { /* already stopped */ }
+  speechSource = undefined;
+}
+
 async function speak(text: string) {
   if (!speechReady || talkBtn.getAttribute("aria-pressed") === "true") return;
+  interruptSpeech();
+  const request = new AbortController();
+  speechRequest = request;
   try {
     const ctx = head?.audioCtx ?? audioCtx;
     if (ctx.state !== "running") await ctx.resume();
     const chunks: Float32Array[] = [];
     await streamSpeech({
       input: text, voice: config.ttsVoice || "default", model: config.ttsModel || "tts/qwen",
-      destinationSampleRate: ctx.sampleRate, onChunk: (samples) => chunks.push(samples),
+      destinationSampleRate: ctx.sampleRate, signal: request.signal, onChunk: (samples) => chunks.push(samples),
     });
     const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    if (!length) return;
+    if (!length || request.signal.aborted) return;
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     let offset = 0;
     for (const chunk of chunks) { buffer.copyToChannel(chunk as Float32Array<ArrayBuffer>, 0, offset); offset += chunk.length; }
     const source = ctx.createBufferSource();
+    speechSource = source;
     source.buffer = buffer;
-    if (head) source.connect(head.audioSpeechGainNode);
+    if (head) {
+      source.connect(head.audioSpeechGainNode);
+      startMeter(meter(head.audioAnalyzerNode));
+    }
     else { source.connect(analyser); startMeter(level); }
     setMode("speaking");
     await new Promise<void>((resolve) => { source.onended = () => resolve(); source.start(); });
   } catch (error) {
+    if (request.signal.aborted) return;
     modeEl.dataset.tts = "failed";
     console.warn("AVARA speech failed", error);
   } finally {
-    stopMeter();
-    if (!building) setMode("idle");
+    if (speechRequest === request) {
+      speechRequest = undefined; speechSource = undefined;
+      stopMeter();
+      if (!building) setMode("idle");
+    }
   }
 }
 
 let recorder: MediaRecorder | null = null;
+let discardRecording = false;
+let openingMic = false;
+let stopOnOpen = false;
 async function toggleTalk() {
-  if (recorder) { recorder.stop(); return; }
+  if (recorder?.state === "recording") { recorder.stop(); return; }
+  if (openingMic) return;
+  openingMic = true;
+  stopOnOpen = false;
+  interruptSpeech();
+  discardRecording = false;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (audioCtx.state !== "running") await audioCtx.resume();
@@ -286,6 +339,8 @@ async function toggleTalk() {
       talkBtn.setAttribute("aria-pressed", "false");
       talkBtn.textContent = "Talk";
       setMode("idle");
+      $<HTMLButtonElement>("avara-cancel-talk").hidden = true;
+      if (discardRecording) return;
       if (!speechReady) { messageEl.textContent = "Voice needs the Core-X Gateway speech service. Type your message instead."; return; }
       try {
         setMode("thinking");
@@ -299,15 +354,31 @@ async function toggleTalk() {
       }
     };
     active.start();
+    $<HTMLButtonElement>("avara-cancel-talk").hidden = false;
     talkBtn.setAttribute("aria-pressed", "true");
     talkBtn.textContent = "Stop";
     setMode("listening");
+    if (stopOnOpen) active.stop();
   } catch (error) {
     recorder = null;
     talkBtn.setAttribute("aria-pressed", "false");
     messageEl.textContent = "The microphone is unavailable: " + (error instanceof Error ? error.message : String(error));
-  }
+  } finally { openingMic = false; }
 }
+
+let activeBuildId: string | undefined;
+const cancelBuild = $<HTMLButtonElement>("avara-cancel-build");
+const buildStage = $<HTMLOutputElement>("avara-build-stage");
+cancelBuild.onclick = async () => {
+  if (!activeBuildId) return;
+  cancelBuild.disabled = true;
+  try {
+    const response = await fetch("/api/avara/build/cancel", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: activeBuildId }) });
+    if (!response.ok) throw new Error("The build could not be cancelled.");
+    buildStage.textContent = "Stopping Blender…";
+  } catch (error) { buildStage.textContent = String(error); cancelBuild.disabled = false; }
+};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -323,14 +394,22 @@ async function build() {
     if (!response.ok) throw new Error([started.error, ...(started.errors ?? [])].filter(Boolean).join(" "));
     say(`Building ${spec.name} in Blender with baked skin. I'll show them when they're ready.`, []);
     let job = started;
-    while (job.state === "running" || job.state === "validating") {
+    activeBuildId = started.id;
+    cancelBuild.hidden = false;
+    cancelBuild.disabled = false;
+    while (["running", "validating", "cancelling"].includes(job.state)) {
+      buildStage.textContent = (job.stage || job.state) + (job.etaSeconds == null ? "" : ` · about ${job.etaSeconds}s remaining`);
+      if (Number.isFinite(job.progress)) progressBar.value = job.progress;
       await sleep(1500);
       job = await (await fetch("/api/avara/build", { cache: "no-store" })).json();
       const lines: string[] = job.lines ?? [];
       logEl.textContent = lines.slice(-8).join("\n");
-      const text = lines.join("\n");
-      const stage = /Finished glTF/u.test(text) ? 95 : /glTF/u.test(text) ? 85 : /[Bb]ak/u.test(text) ? 60 : Math.min(50, (job.lineCount ?? 0) / 4);
-      progressBar.value = Math.max(progressBar.value, stage);
+      if (job.id !== activeBuildId) throw new Error("The active build changed.");
+    }
+    buildStage.textContent = job.stage || job.state;
+    if (job.state === "cancelled") {
+      say("Build cancelled. You can revise the spec or rebuild.", []);
+      return;
     }
     if (job.state !== "done" || !job.human) throw new Error("The build failed: " + ((job.errors ?? []).join(" ") || (job.lines ?? []).slice(-3).join(" ")));
     progressBar.value = 100;
@@ -343,6 +422,8 @@ async function build() {
   } catch (error) {
     say(error instanceof Error ? error.message : String(error), [{ id: "action:build", label: "Try again" }, { id: "action:restart", label: "Start over" }]);
   } finally {
+    activeBuildId = undefined;
+    cancelBuild.hidden = true;
     building = false;
     if (stageEl.dataset.view !== "avatar") setMode("idle");
     renderSpec();
@@ -351,6 +432,16 @@ async function build() {
 
 async function showHuman(human: Human) {
   current = human;
+  cloneBtn.disabled = !human.spec || validateSpec(human.spec).length > 0;
+  if (human.spec && !validateSpec(human.spec).length) {
+    spec = structuredClone(human.spec) as Spec;
+    builtSignature = JSON.stringify(spec);
+    ready = true;
+    chosen.clear();
+    history.length = 0;
+    renderSpec();
+    messageEl.textContent = "Describe what to change, then rebuild. This version stays in the gallery.";
+  }
   stageEl.dataset.view = "avatar";
   avatarHost.hidden = false;
   avatarHost.dataset.state = "loading";
@@ -401,7 +492,13 @@ async function refreshGallery() {
   } catch { notes.push("Local builds unavailable."); }
   try { saved = await warehouse.list(); } catch { notes.push("Warehouse offline."); }
   const savedIds = new Set(saved.map((item) => item.id));
-  humans = [...saved, ...local.filter((item) => !savedIds.has(item.id))];
+  humans = [
+    ...saved.map((item) => {
+      const match = local.find(({ id }) => id === item.id);
+      return match ? { ...item, thumbnail: match.thumbnail, spec: item.spec ?? match.spec } : item;
+    }),
+    ...local.filter((item) => !savedIds.has(item.id)),
+  ];
   galleryNote.textContent = notes.join(" ");
   galleryEl.replaceChildren(...humans.map((human) => {
     const card = document.createElement("button");
@@ -432,7 +529,10 @@ async function refreshGallery() {
 }
 
 function reset() {
+  interruptSpeech();
   builtSignature = "";
+  current = null;
+  cloneBtn.disabled = true;
   spec = newSpec(); chosen.clear(); done.clear(); ready = false; history.length = 0;
   youEl.textContent = ""; errorsEl.textContent = ""; progressEl.hidden = true;
   stageEl.dataset.view = "orb"; avatarHost.hidden = true;
@@ -455,10 +555,47 @@ form.addEventListener("submit", (event) => {
   textEl.value = "";
   void handleText(value);
 });
-talkBtn.addEventListener("click", () => void toggleTalk());
+let pressedAt = 0;
+let suppressTalkClick = false;
+talkBtn.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || recorder || openingMic) return;
+  pressedAt = performance.now();
+  talkBtn.setPointerCapture(event.pointerId);
+  suppressTalkClick = true;
+  void toggleTalk();
+});
+const releaseTalk = (cancel = false) => {
+  if (!pressedAt) return;
+  const held = performance.now() - pressedAt >= 220;
+  pressedAt = 0;
+  if (!held && !cancel) return; // A tap keeps the accessible start/stop behavior.
+  discardRecording = cancel;
+  if (recorder?.state === "recording") recorder.stop();
+  else if (openingMic) stopOnOpen = true;
+};
+talkBtn.addEventListener("pointerup", () => releaseTalk());
+talkBtn.addEventListener("pointercancel", () => { releaseTalk(true); suppressTalkClick = false; });
+talkBtn.addEventListener("click", () => {
+  if (suppressTalkClick) { suppressTalkClick = false; return; }
+  void toggleTalk();
+});
+$<HTMLButtonElement>("avara-cancel-talk").onclick = () => {
+  discardRecording = true;
+  if (recorder?.state === "recording") recorder.stop();
+};
 buildBtn.addEventListener("click", () => void build());
 saveBtn.addEventListener("click", () => void save());
 resetBtn.addEventListener("click", reset);
+cloneBtn.addEventListener("click", () => {
+  if (!current?.spec || validateSpec(current.spec).length || building) return;
+  spec = structuredClone(current.spec) as Spec;
+  current = null;
+  builtSignature = "";
+  cloneBtn.disabled = true;
+  saveBtn.disabled = true;
+  ready = true;
+  say("I copied this spec into a new draft. Tell me what to change or build a new version.", []);
+});
 document.addEventListener("pointerdown", () => { if (audioCtx.state !== "running") void audioCtx.resume(); }, { once: true });
 
 async function start() {

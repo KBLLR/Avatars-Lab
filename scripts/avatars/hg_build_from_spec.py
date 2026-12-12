@@ -380,6 +380,7 @@ def main():
                 raise ValueError(f"basePreset not installed: {base}")
             clean_scene()
             human = Human.from_preset(base, prettify_eevee=False)
+            print("AVARA_STAGE rigging", flush=True)
             applier = Applier(human, spec, result["warnings"]).run(args.preview)
             actual, checks = readback(human, spec)
             checks = safety + checks
@@ -390,6 +391,7 @@ def main():
                 raise RuntimeError("Spec was not applied cleanly; see applyErrors and specChecks")
             if args.preview or args.thumbnail:
                 preview = args.output / f"{avatar_id}.preview.jpg"
+                print("AVARA_STAGE rendering", flush=True)
                 render_preview(human, preview, spec.get("export", {}).get("previewFocus", "full_body_front"))
                 result["preview"] = preview.name
             if args.preview:
@@ -405,6 +407,7 @@ def main():
                     if hair.modifiers:
                         hair.convert_to_haircards(quality=quality)
                         result["hairCards"].append(category)
+                print("AVARA_STAGE exporting", flush=True)
                 generator["export_human"](human, stage, args.bake_textures or spec.get("export", {}).get("bakeTextures", False), build_extras)
                 result.update(generator["inspect_glb"](stage, visemes))
                 stage.rename(glb)
