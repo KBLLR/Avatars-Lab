@@ -276,7 +276,6 @@ export class PerformanceController {
           clipId: event.clipId,
           blendSeconds: typeof event.data.blendSeconds === "number" ? event.data.blendSeconds : undefined,
         });
-        if (generation !== this.syncGeneration) this.room.stopAnimation(event.actorId);
       } else if (event.action === "animation:stop" && event.actorId) {
         this.room.stopAnimation(event.actorId, event.clipId);
       } else if (event.action === "shader:set" && event.actorId) {

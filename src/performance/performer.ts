@@ -1,3 +1,4 @@
+import { protectStageHead } from "../scene/camera";
 import { vocalLevelAt, type VocalTrack } from "./vocal-track";
 import {
   scheduleAction,
@@ -205,6 +206,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
   let engine: EngineStateMachine | null = null;
 
   let playbackRevision = 0;
+  let restoreFraming: (() => void) | undefined;
   let resetMouth: (() => void) | undefined;
 
   const preparePerformance = async (revision: number) => {
@@ -341,6 +343,8 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
       if (revision !== playbackRevision || !getState().performing) return;
       resetMouth?.();
       resetMouth = undefined;
+      restoreFraming?.();
+      restoreFraming = undefined;
       updateState({ performing: false, lyricActive: false });
       els.heroLyrics.textContent = "";
       applyLightPreset("spotlight");
@@ -388,6 +392,16 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
       startLyricsOverlay();
     }
     updateHero(undefined, state.audioFile ? state.audioFile.name : undefined, activePlan.title || "Performance");
+
+    if (deps.getVocals) {
+      const restoreLead = protectStageHead(activeHead);
+      const partner = state.duoMode ? state.duoManager?.getHead("avatar_b") : null;
+      const restorePartner = partner ? protectStageHead(partner) : undefined;
+      restoreFraming = () => {
+        restoreLead();
+        restorePartner?.();
+      };
+    }
 
     // In Duo Mode, use duoManager.speak; otherwise use head.speakAudio
     if (isDuoMode && state.duoManager) {
@@ -453,6 +467,8 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     playbackRevision += 1;
     resetMouth?.();
     resetMouth = undefined;
+    restoreFraming?.();
+    restoreFraming = undefined;
     const state = getState();
     const isDuoMode = state.duoMode && state.duoManager;
 

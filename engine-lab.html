@@ -138,7 +138,8 @@
             <details open class="director-panel">
               <summary>Performance Director <span id="directorState" data-state="idle">Ready</span></summary>
               <div class="inspector-section">
-                <label><span>Show brief</span><textarea id="directorBrief" rows="4" maxlength="2400" placeholder="A precise performance brief..."></textarea></label>
+                <label><span>Show brief</span><textarea id="directorBrief" rows="4" maxlength="2400" placeholder="Describe the audience experience, opening, high point, and ending…"></textarea></label>
+                <button id="draftDirectorBrief" class="wide-command secondary-command" type="button" disabled><i data-lucide="Sparkles"></i>Draft with AVARA</button>
                 <div class="field-grid two-columns">
                   <label><span>Resident director model</span><select id="directorModel" disabled><option value="">Checking residency</option></select></label>
                   <label><span>Style</span><select id="directorStyle"><option value="cinematic">Cinematic</option><option value="intimate">Intimate</option><option value="hype">Hype</option><option value="minimal">Minimal</option><option value="experimental">Experimental</option></select></label>
@@ -147,12 +148,13 @@
                   <label><span>Briefing voice</span><select id="directorVoiceModel"><option value="">Discovering local voices</option></select></label>
                   <label class="checkbox-field"><span>Planning audio</span><span><input id="directorVoiceEnabled" type="checkbox" /> Hear briefings</span></label>
                 </div>
+                <output id="briefingAudioStatus" class="director-status" aria-live="polite">Enable Hear briefings for spoken planning updates.</output>
                 <fieldset class="director-specialists">
                   <legend>Director council</legend>
-                  <label><input type="checkbox" checked disabled />Performance</label>
-                  <label><input id="directorStageEnabled" type="checkbox" checked />Stage</label>
-                  <label><input id="directorCameraEnabled" type="checkbox" checked />Camera</label>
-                  <label><input id="directorPostFxEnabled" type="checkbox" checked />PostFX</label>
+                  <label><input type="checkbox" checked disabled />Performance · beats and choreography</label>
+                  <label><input id="directorStageEnabled" type="checkbox" checked />Stage · blocking and lighting</label>
+                  <label><input id="directorCameraEnabled" type="checkbox" checked />Camera · shots and transitions</label>
+                  <label><input id="directorPostFxEnabled" type="checkbox" checked />PostFX · visual finish</label>
                 </fieldset>
                 <button id="createShowButton" class="wide-command director-command" type="button"><i data-lucide="Clapperboard"></i>Create show</button>
                 <output id="directorStatus" class="director-status" aria-live="polite">Performance Director ready</output>

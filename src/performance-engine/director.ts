@@ -185,23 +185,31 @@ const chooseVerifiedAnimation = (
   catalog: PerformanceCatalog,
   brief: string,
   sectionIndex: number,
+  previousId: string | undefined,
+  analysis: MusicAnalysis | undefined,
 ): PerformanceCatalog["animations"][number] => {
   const compatible = catalog.animations.filter((animation) =>
     isAnimationCompatible(animation, project, actorId),
   );
   if (!compatible.length) throw new Error(`No verified animations are compatible with actor ${actorId}.`);
-  const energetic = /dance|music|concert|energy|celebr|party|rhythm|song|perform/i.test(
-    `${brief} ${section.label} ${section.notes || ""}`,
-  );
-  const categoryOrder = energetic
-    ? ["dance", "gesture", "locomotion", "idle", "action"]
-    : section.mood === "angry" || section.mood === "fear"
-      ? ["action", "gesture", "locomotion", "dance", "idle"]
-      : ["gesture", "idle", "dance", "locomotion", "action"];
-  const category = categoryOrder[sectionIndex % Math.min(3, categoryOrder.length)];
-  const matches = compatible.filter((animation) => animation.category === category);
-  const pool = matches.length ? matches : compatible;
-  return pool[sectionIndex % pool.length];
+  const evidence = analysisForSection(analysis, section);
+  const danceBrief = /dance|concert|party|rhythm/i.test(brief);
+  const activeSinger = analysis?.speakers.find((speaker) => speaker.id === evidence.speakerId)?.actorId;
+  const isListener = Boolean(activeSinger && activeSinger !== actorId);
+  const categories = isListener
+    ? ["idle", "gesture", "action", "dance"]
+    : evidence.arousal > 0.62 || danceBrief
+      ? ["dance", "gesture", "action", "idle"]
+      : section.mood === "angry" || section.mood === "fear"
+        ? ["action", "gesture", "idle", "dance"]
+        : ["gesture", "idle", "action", "dance"];
+  const alternatives = compatible.filter(({ id }) => id !== previousId);
+  const available = alternatives.length ? alternatives : compatible;
+  for (const category of categories) {
+    const pool = available.filter((animation) => animation.category === category);
+    if (pool.length) return pool[sectionIndex % pool.length];
+  }
+  return available[sectionIndex % available.length];
 };
 
 const cameraPreset = (section: PlanSection, actorCount: number): "wide" | "two-shot" | "portrait" | "orbit" => {
@@ -217,24 +225,32 @@ const cameraCue = (
   analysis: MusicAnalysis | undefined,
   action?: PlanAction,
   shotIndex = 0,
+  sectionIndex = 0,
 ): Record<string, unknown> => {
   const evidence = analysisForSection(analysis, section);
   const speakerActorId = analysis?.speakers.find((speaker) => speaker.id === evidence.speakerId)?.actorId;
   const view = action?.action === "set_view" ? String(action.args?.view || "") : "";
+  const coverage = [
+    { preset: actorCount > 1 ? "two-shot" : "wide", movement: "cut", amount: 0 },
+    { preset: "portrait", movement: "dolly", amount: -0.22 },
+    { preset: "profile", movement: "sweep", amount: 12 },
+    { preset: "orbit", movement: "orbit", amount: -16 },
+  ][sectionIndex % 4];
   const preset = view === "full"
     ? actorCount > 1 ? "two-shot" : "wide"
     : view === "head" || view === "upper" || action?.action === "camera_punch"
       ? "portrait"
       : action?.action === "camera_orbit" ? "orbit"
         : action?.action === "camera_sweep" ? "profile"
-          : cameraPreset(section, actorCount);
+          : !action && !section.camera ? coverage.preset : cameraPreset(section, actorCount);
   return {
     preset,
     movement: action?.action === "set_view"
       ? "cut"
-      : action?.action.replace("camera_", "") || (evidence.arousal > 0.72 ? "orbit" : "dolly"),
-    amount: Number(action?.args?.angle ?? action?.args?.distance ?? action?.args?.endAngle ?? (evidence.arousal > 0.72 ? 28 : -0.45)),
-    transitionMs: Math.max(360, Math.min(2_800, Number(action?.args?.duration_ms) || (1_800 - evidence.arousal * 1_100))),
+      : action?.action.replace("camera_", "") || coverage.movement,
+    amount: Number(action?.args?.angle ?? action?.args?.distance ?? action?.args?.endAngle ?? coverage.amount),
+    transitionMs: action?.action === "set_view" || (!action && coverage.movement === "cut") ? 0
+      : Math.max(360, Math.min(2_800, Number(action?.args?.duration_ms) || (1_800 - evidence.arousal * 1_100))),
     targetActorId: speakerActorId,
     handheld: action?.action === "camera_shake" ? Number(action.args?.intensity) || 0.2 : evidence.arousal > 0.86 ? 0.08 : 0,
     lensMm: section.camera === "head" ? 85 : section.camera === "upper" ? 65 : section.camera === "mid" ? 50 : 35,
@@ -248,10 +264,11 @@ const cameraClipsForSection = (
   section: PlanSection,
   actorCount: number,
   analysis: MusicAnalysis | undefined,
+  sectionIndex: number,
 ): PerformanceClip[] => {
   const cameraActions = (section.actions || []).filter((action) =>
     action.action.startsWith("camera_") || action.action === "set_view",
-  ).slice(0, 3);
+  ).sort((a, b) => (a.time_ms ?? section.start_ms) - (b.time_ms ?? section.start_ms)).slice(0, 3);
   const actions: Array<PlanAction | undefined> = cameraActions.length ? cameraActions : [undefined];
   const requestedStarts = actions.map((action) => Math.max(section.start_ms, Math.min(section.end_ms - 1, action?.time_ms ?? section.start_ms)));
   const distinctStarts = new Set(requestedStarts).size === requestedStarts.length;
@@ -265,7 +282,7 @@ const cameraClipsForSection = (
       actions.length > 1 ? `${section.label} / Shot ${index + 1}` : section.label,
       startMs,
       Math.max(1, endMs - startMs),
-      cameraCue(section, actorCount, analysis, action, index),
+      cameraCue(section, actorCount, analysis, action, index, sectionIndex),
     );
   });
 };
@@ -335,8 +352,8 @@ const buildDirectedProject = (
   next.tracks.push(createTrack("environment", "Stage / Environment", undefined, sections.map((section) =>
     createClip(project.environment.label, section.start_ms, section.end_ms - section.start_ms, { environmentId: project.environment.id }),
   )));
-  next.tracks.push(createTrack("camera", "Camera Director", undefined, sections.flatMap((section) =>
-    cameraClipsForSection(section, project.actors.length, input.musicAnalysis),
+  next.tracks.push(createTrack("camera", "Camera Director", undefined, sections.flatMap((section, index) =>
+    cameraClipsForSection(section, project.actors.length, input.musicAnalysis, index),
   )));
   next.tracks.push(createTrack("lighting", "Stage Director / Lighting", undefined, sections.map((section) =>
     createClip(section.label, section.start_ms, section.end_ms - section.start_ms, {
@@ -350,7 +367,7 @@ const buildDirectedProject = (
     createClip(section.label, section.start_ms, section.end_ms - section.start_ms, stageEffectCue(section, input.musicAnalysis)),
   )));
 
-  for (const actor of next.actors) {
+  for (const [actorIndex, actor] of next.actors.entries()) {
     actor.shader = "realismus";
     next.tracks.push(createTrack("shader", `${actor.label} / Material`, actor.id, [
       createClip("Realismus", 0, project.durationMs, { preset: "realismus" satisfies ShaderPresetId }),
@@ -360,6 +377,7 @@ const buildDirectedProject = (
     )));
 
     if (!capabilities.get(actor.id)?.animationCompatible) continue;
+    let previousAnimation: string | undefined;
     const motionClips = sections.map((section, sectionIndex) => {
       const explicit = explicitAnimationFor(section, actor.id, project, catalog, warnings);
       const animation = explicit?.animation || chooseVerifiedAnimation(
@@ -368,8 +386,11 @@ const buildDirectedProject = (
         project,
         catalog,
         brief,
-        sectionIndex,
+        sectionIndex + actorIndex,
+        previousAnimation,
+        input.musicAnalysis,
       );
+      previousAnimation = animation.id;
       const sectionDuration = section.end_ms - section.start_ms;
       const requestedDuration = Number(explicit?.args.duration_ms);
       const durationMs = Number.isFinite(requestedDuration) && requestedDuration > 0
@@ -480,10 +501,12 @@ export class PerformanceShowDirector {
         },
       }, {
         onProgress: (event) => callbacks.onProgress?.(event.stage, event.status, event.message || ""),
-        onThoughts: (stage, summary) => {
-          const existing = briefings.find((briefing) => briefing.stage === stage);
-          if (existing) existing.summary = summary;
-          else briefings.push({ stage, summary, status: "complete", generatedAt: new Date().toISOString() });
+        onStageComplete: (stage, result) => {
+          const sections = result.plan?.sections ?? [];
+          const labels = sections.slice(0, 3).map((section) => section.label).filter(Boolean);
+          const coverage = labels.length ? labels.join(", ") : `${sections.length} sections`;
+          const summary = result.thoughts?.trim() || `Plan ready for ${coverage}.`;
+          briefings.push({ stage, summary, status: "complete", generatedAt: new Date().toISOString() });
           callbacks.onThoughts?.(stage, summary);
         },
       });
