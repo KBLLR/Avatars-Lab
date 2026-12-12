@@ -1,3 +1,4 @@
+import { bindVocalTrack } from "./performance/vocal-track";
 import {
   AudioLines,
   AudioWaveform,
@@ -634,7 +635,10 @@ const loadActor = async (actor: PerformanceActor): Promise<boolean> => {
   }
 };
 
+const setVocalScore = bindVocalTrack((track) => controller.setVocals(track));
+
 const attachAudio = async (file: File, publishSource = true): Promise<void> => {
+  setVocalScore();
   if (audioElement?.src.startsWith("blob:")) URL.revokeObjectURL(audioElement.src);
   audioElement?.pause();
   audioFile = publishSource ? file : null;
@@ -666,6 +670,7 @@ const attachAudio = async (file: File, publishSource = true): Promise<void> => {
     }
   }
   controller.setAudio(audioElement);
+  setVocalScore((durationMs ?? 0) / 1000, file);
   setScoreState("ready");
   markDirty();
   refreshProjectControls();
@@ -723,6 +728,7 @@ const applyProject = async (
   controller.pause();
   const preserveAttachedAudio = options.preserveAttachedAudio === true &&
     Boolean(nextProject.audio && attachedAudioFile && audioElement?.src);
+  if (!preserveAttachedAudio) setVocalScore();
   const previousActorIds = project.actors.map((actor) => actor.id);
   project = nextProject;
   selectedActorId = project.actors[0]?.id || "";

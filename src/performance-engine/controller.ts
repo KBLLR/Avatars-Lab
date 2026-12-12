@@ -1,3 +1,4 @@
+import { vocalLevelAt, type VocalTrack } from "../performance/vocal-track";
 import type { PerformanceRoom } from "./room";
 import { PerformanceScheduler } from "./scheduler";
 import type {
@@ -33,6 +34,7 @@ export class PerformanceController {
   private syncGeneration = 0;
   private audio: HTMLAudioElement | null = null;
   private compileGeneration = 0;
+  private vocals: VocalTrack | null = null;
   private activeLipSyncActors = new Set<string>();
   private cameraAuthority: CameraAuthority = "director";
 
@@ -59,6 +61,11 @@ export class PerformanceController {
 
   get currentCameraAuthority(): CameraAuthority {
     return this.cameraAuthority;
+  }
+
+  setVocals(track: VocalTrack | null): void {
+    this.resetLipSync();
+    this.vocals = track;
   }
 
   setAudio(audio: HTMLAudioElement | null): void {
@@ -345,14 +352,18 @@ export class PerformanceController {
   private applyMusicDrivenPerformance(): void {
     const energy = this.energyAt(this.currentTimeMs);
     this.room.setMusicEnergy(energy);
-    for (const actor of this.project.actors) {
-      if (this.activeLipSyncActors.has(actor.id)) this.room.setLipSync(actor.id, 0.08 + energy * 0.74);
+    const vocal = vocalLevelAt(this.vocals, this.currentTimeMs);
+    const hasVocalCues = this.project.tracks.some((track) => track.kind === "lipsync" && track.clips.length > 0);
+    for (const [index, actor] of this.project.actors.entries()) {
+      if (vocal > 0 && (hasVocalCues ? this.activeLipSyncActors.has(actor.id) : index === 0)) {
+        this.room.setLipSync(actor.id, vocal);
+      }
       else this.room.resetLipSync(actor.id);
     }
   }
 
   private resetLipSync(): void {
-    for (const actorId of this.activeLipSyncActors) this.room.resetLipSync(actorId);
+    for (const actor of this.project.actors) this.room.resetLipSync(actor.id);
   }
 
   private reportError(message: string): void {

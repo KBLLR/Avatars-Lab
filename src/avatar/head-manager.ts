@@ -89,7 +89,8 @@ export interface InitHeadAudioResult {
 export const initHeadAudio = async (
   head: TalkingHead,
   audioConfig: HeadAudioConfig,
-  updateStageLighting: UpdateStageLightingFn
+  updateStageLighting: UpdateStageLightingFn,
+  allowVisemes: () => boolean = () => true,
 ): Promise<HeadAudio> => {
   await head.audioCtx.audioWorklet.addModule(audioConfig.workletUrl);
 
@@ -104,7 +105,7 @@ export const initHeadAudio = async (
 
   headaudio.onvalue = (key: string, value: number) => {
     if (head.mtAvatar?.[key]) {
-      Object.assign(head.mtAvatar[key], { newvalue: value, needsUpdate: true });
+      Object.assign(head.mtAvatar[key], { newvalue: allowVisemes() ? value : 0, needsUpdate: true });
     }
   };
 

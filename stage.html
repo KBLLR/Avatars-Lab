@@ -118,6 +118,13 @@
                   accept=".m4a,.mp3,.webm,.mp4,.mpga,.wav,.mpeg"
                 />
               </div>
+              <label for="vocalInput">Vocal WAV</label>
+              <input id="vocalInput" type="file" accept=".wav,audio/wav" disabled />
+              <button id="separateVocals" type="button" disabled>Separate vocals</button>
+              <label for="vocalSession">Audio Lab session ID</label>
+              <input id="vocalSession" type="text" autocomplete="off" disabled />
+              <button id="openVocalSession" type="button" disabled>Use Audio Lab session</button>
+              <output id="vocalStatus" aria-live="polite">Attach a score first.</output>
               <button id="transcribeBtn" type="button" disabled>Transcribe</button>
               <label for="transcript">Transcript</label>
               <textarea id="transcript" placeholder="Enter lyrics or dialogue" disabled></textarea>
