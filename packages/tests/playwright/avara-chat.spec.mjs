@@ -109,6 +109,7 @@ test("AVARA talks a human into existence, builds it, shows it idle, and saves it
   await expect(page.locator("#avara-stage")).toHaveAttribute("data-mode", "building");
   await expect(page.locator("#avara-progress")).toBeVisible();
   await expect(page.locator("#avara-avatar")).toHaveAttribute("data-state", "idle", { timeout: 360_000 });
+  await expect(page.locator("#avara-avatar")).toHaveAttribute("data-idle", "mixamo");
   await expect(page.locator("#avara-message")).toContainText("AVARA test man");
   const card = page.locator(".avara-card").filter({ hasText: "AVARA test man" }).first();
   await expect(card).toBeVisible();
