@@ -565,6 +565,9 @@ export default defineConfig({
     host: "127.0.0.1",
     port: avatarLabsPort,
     strictPort: true,
+    fs: {
+      deny: [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**", "**/var/hg-out/**"],
+    },
     proxy: createApiProxy(),
   },
   plugins: [ecosystemAssetsPlugin()],
@@ -616,6 +619,7 @@ export default defineConfig({
         e2e: resolve(root, "e2e.html"),
         conversation: resolve(root, "mlx-conversation.html"),
         stage: resolve(root, "stage.html"),
+        "hg-harness": resolve(root, "hg-harness.html"),
         "engine-lab": resolve(root, "engine-lab.html"),
         "character-gallery": resolve(root, "gallery.html"),
         "multi-modal": resolve(root, "multi-modal.html"),

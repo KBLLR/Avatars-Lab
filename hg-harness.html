@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="kbllr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Human Generator / Avatar Labs</title>
+    <link rel="stylesheet" href="/src/styles/case-workbench.css" />
+    <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
+    <link rel="stylesheet" href="/src/styles/hg-harness.css" />
+  </head>
+  <body data-corex-shell data-avatar-labs-case-frame="hg-harness">
+    <a class="lab-skip" href="#app">Skip to Human Generator</a>
+    <header class="lab-header">
+      <div class="lab-identity"><a href="/">Avatar Labs</a><h1>Human Generator</h1></div>
+      <div id="lab-header-actions" class="lab-header__actions"></div>
+    </header>
+    <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
+    <main id="app" class="hg-workbench" tabindex="-1">
+      <section id="hg-stage" aria-label="TalkingHead preview"></section>
+      <section class="hg-controls" aria-label="Batch validation">
+        <label for="hg-files">Private HG batch files</label>
+        <input id="hg-files" type="file" accept=".glb,.json" multiple />
+        <p>Select the GLBs and <code>batch.json</code> from one local export.</p>
+        <div class="hg-actions">
+          <button id="hg-run" type="button" disabled>Validate and play batch</button>
+          <button id="hg-report" type="button" disabled>Save report</button>
+        </div>
+        <output id="hg-status" role="status">Waiting for batch files</output>
+        <ol id="hg-results" aria-label="Avatar results"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/hg-harness.ts"></script>
+    <script type="module" src="/src/cases/workbench-shell.ts"></script>
+    <script type="module" src="/src/cases/lab-shell.ts"></script>
+  </body>
+</html>

@@ -6,17 +6,17 @@ test("launcher exposes the canonical harness roster and runtime state", async ({
 
   await page.goto("/");
   await expect(page.locator(".wordmark")).toContainText("Avatar Labs");
-  await expect(page.locator(".case-tile")).toHaveCount(14);
+  await expect(page.locator(".case-tile")).toHaveCount(15);
   await expect(page.getByRole("navigation", { name: "Avatar Labs navigation" })
     .getByRole("link", { name: "All Avatar Labs cases" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator('[data-case-id="gemma-avatar"]')).toBeVisible();
   await expect(page.locator('[data-case-id="corex-head"]')).toBeVisible();
   await expect(page.locator('[data-case-id="musetalk-chat"]')).toHaveAttribute("href", "/musetalk-chat.html");
-  await expect(page.locator("#case-count")).toHaveText("14 harnesses");
+  await expect(page.locator("#case-count")).toHaveText("15 harnesses");
   await page.waitForFunction(() => window.__avatarLabsLauncherResult?.ready === true);
 
   const result = await page.evaluate(() => window.__avatarLabsLauncherResult);
-  expect(result.cases).toBe(14);
+  expect(result.cases).toBe(15);
   expect(["webgpu", "webgl-fallback"]).toContain(result.renderer);
   expect(errors).toEqual([]);
 });

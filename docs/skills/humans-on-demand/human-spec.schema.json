@@ -1,0 +1,1884 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://core-x.local/avatar-labs/humans-on-demand/human-spec.schema.json",
+  "title": "Humans on Demand: human spec",
+  "description": "Dialogue-built description of a Human Generator character. Mirrors Human.as_dict() (age, keys, skin, eyes, height, hair, clothing) with friendlier names plus expression, pose, animation and export. Option lists and ranges are generated from HG 4.0.38 introspection.",
+  "x-generatedFrom": {
+    "humgen": "4.0.38",
+    "blender": "5.0.1",
+    "bodyKeys": 38,
+    "faceKeys": 64,
+    "presets": {
+      "female": 41,
+      "male": 42
+    },
+    "hairHead": {
+      "female": 36,
+      "male": 34
+    },
+    "outfits": {
+      "female": 24,
+      "male": 23
+    },
+    "footwear": {
+      "female": 8,
+      "male": 8
+    }
+  },
+  "type": "object",
+  "required": [
+    "specVersion",
+    "name",
+    "gender"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "specVersion": {
+      "const": "1.0"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "gender": {
+      "enum": [
+        "female",
+        "male"
+      ]
+    },
+    "basePreset": {
+      "type": "string",
+      "description": "optional HG preset path (models/<gender>/<set>/<name>.json). Default: Caucasian 1."
+    },
+    "age": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "years": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 70,
+          "description": "HG's tested range; keys aged_* are driven by this, do not set them"
+        },
+        "wrinkles": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 6.0,
+          "description": "0..6"
+        },
+        "color": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "age skin tint 0..1"
+        }
+      }
+    },
+    "height": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cm": {
+          "type": "number",
+          "minimum": 150,
+          "maximum": 200,
+          "description": "HG height range; the builder closes the loop on the measured height"
+        }
+      }
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Back Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Belly Size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Biceps": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Breast Size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Calves Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Chest Height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Chest Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Chest Width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Foot Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Legs"
+        },
+        "Forearm Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Forearm Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Forearm Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Hamstring Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Hand Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Hand Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Hand Width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Hips Height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Hips Size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Lower Butt Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Neck Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Head"
+        },
+        "Neck Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Head"
+        },
+        "Quad Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Shin Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Legs"
+        },
+        "Shin Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Legs"
+        },
+        "Shoulder Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Shoulder Width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "Stylized": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Special"
+        },
+        "Thigh Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Legs"
+        },
+        "Thigh Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Legs"
+        },
+        "Traps Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Triceps": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Upper Arm Length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Upper Arm Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Arms"
+        },
+        "Upper Butt Muscles": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Muscles"
+        },
+        "Waist Thickness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/Torso"
+        },
+        "muscular": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/main"
+        },
+        "overweight": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/main"
+        },
+        "skinny": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "body_proportions/main"
+        }
+      },
+      "description": "HG body keys, -2..2 (0 = base, +-1 = typical slider extreme). Unlisted keys keep the base preset's values."
+    },
+    "face": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Eye Depth": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "special/eyes"
+        },
+        "Eye Distance": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "special/eyes"
+        },
+        "Eye Height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "special/eyes"
+        },
+        "Eye Scale": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "special/eyes"
+        },
+        "asian": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "black": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "browridge_center_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/u_skull"
+        },
+        "browridge_loc_horizontal": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/u_skull"
+        },
+        "browridge_loc_vertical": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/u_skull"
+        },
+        "caucasian": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "cheek_fullness": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/cheeks"
+        },
+        "cheek_zygomatic_bone": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/cheeks"
+        },
+        "cheek_zygomatic_proc": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/cheeks"
+        },
+        "chin_dimple": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/chin"
+        },
+        "chin_height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/chin"
+        },
+        "chin_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/chin"
+        },
+        "chin_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/chin"
+        },
+        "ear_antihelix_shape": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/ears"
+        },
+        "ear_height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/ears"
+        },
+        "ear_lobe_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/ears"
+        },
+        "ear_turn": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/ears"
+        },
+        "ear_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/ears"
+        },
+        "eye_height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eye_orbit_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eye_tilt": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eye_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eyelid_fat_pad": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eyelid_rotation": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eyelid_shift_horizontal": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "eyelid_shift_vertical": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/eyes"
+        },
+        "forehead_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/u_skull"
+        },
+        "jaw_location_horizontal": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/jaw"
+        },
+        "jaw_location_vertical": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/jaw"
+        },
+        "jaw_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/jaw"
+        },
+        "lip_cupid_bow": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/mouth"
+        },
+        "lip_height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/mouth"
+        },
+        "lip_location": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/mouth"
+        },
+        "lip_offset": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/mouth"
+        },
+        "lip_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/mouth"
+        },
+        "muzzle_location_horizontal": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/l_skull"
+        },
+        "muzzle_location_vertical": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/l_skull"
+        },
+        "nose_angle": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_bridge_height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_bridge_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_height": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_location": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_nostril_flare": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_nostril_turn": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_tip_angle": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_tip_length": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_tip_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "nose_tip_width": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/nose"
+        },
+        "temple_size": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_proportions/u_skull"
+        },
+        "variation_1": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_10": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_11": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_2": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_3": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_4": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_5": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_6": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_7": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_8": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        },
+        "variation_9": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "face_presets/-"
+        }
+      },
+      "description": "HG face keys incl. face_presets (asian/black/caucasian/variation_*) and eye specials."
+    },
+    "skin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "texture": {
+          "type": "string",
+          "description": "Female 01 (lightest) .. Female 10 (darkest); Male likewise"
+        },
+        "textureResolution": {
+          "enum": [
+            "Default 1K",
+            "Default 4K",
+            "Default 512px",
+            "Default 8K"
+          ],
+          "default": "Default 4K"
+        },
+        "tone": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 3.0,
+          "description": "multiplier on the texture colour; 1 = as photographed"
+        },
+        "redness": {
+          "type": "number",
+          "minimum": -1.0,
+          "maximum": 1.0
+        },
+        "saturation": {
+          "type": "number",
+          "minimum": 0.7572,
+          "maximum": 1.5943
+        },
+        "freckles": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.5,
+          "description": "observed 0..0.5"
+        },
+        "splotches": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.3,
+          "description": "observed 0..0.3"
+        },
+        "roughnessMultiplier": {
+          "type": "number",
+          "minimum": 1.3,
+          "maximum": 2.0
+        },
+        "normalStrength": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 4.0
+        },
+        "cavityStrength": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.3333
+        },
+        "makeup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "foundationAmount": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "foundationColor": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "description": "sRGB hex; the builder converts to HG linear RGBA"
+            },
+            "blushOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "blushColor": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "description": "sRGB hex; the builder converts to HG linear RGBA"
+            },
+            "lipstickOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "lipstickColor": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "description": "sRGB hex; the builder converts to HG linear RGBA"
+            },
+            "eyelinerOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "eyelinerColor": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "description": "sRGB hex; the builder converts to HG linear RGBA"
+            },
+            "eyebrowsOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "eyebrowsColor": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "description": "sRGB hex; the builder converts to HG linear RGBA"
+            },
+            "beardShadow": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "male only"
+            },
+            "mustacheShadow": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "male only"
+            }
+          }
+        }
+      }
+    },
+    "eyes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "irisColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "sRGB hex; the builder converts to HG linear RGBA"
+        },
+        "scleraColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "sRGB hex; the builder converts to HG linear RGBA"
+        }
+      }
+    },
+    "hair": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "head": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "style": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "hair/head/<gender>/<set>/<name>.json; null = bald"
+            },
+            "lightness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 3.4165,
+              "description": "0 black .. ~3.4 very light; grey/white = high lightness + saltAndPepper"
+            },
+            "redness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "0 neutral .. 1 red/auburn"
+            },
+            "saltAndPepper": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "0 none .. 1 fully grey/white mix"
+            },
+            "roots": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.2785,
+              "description": "regrowth at roots, observed 0..0.28"
+            },
+            "rootLightness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 5.0
+            },
+            "rootRedness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.9
+            }
+          }
+        },
+        "eyebrows": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "style": {
+              "enum": [
+                "Eyebrows_001",
+                "Eyebrows_002",
+                "Eyebrows_003",
+                "Eyebrows_004",
+                "Eyebrows_005",
+                "Eyebrows_006",
+                "Eyebrows_008",
+                "Eyebrows_009",
+                "Eyebrows_Female"
+              ],
+              "description": "HG eyebrow set found in the installed presets"
+            },
+            "lightness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 4.0
+            },
+            "redness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0
+            }
+          }
+        },
+        "faceHair": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "male only",
+          "properties": {
+            "style": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lightness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 3.0
+            },
+            "redness": {
+              "type": "number",
+              "minimum": 0.6595,
+              "maximum": 1.0
+            },
+            "saltAndPepper": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.443
+            }
+          }
+        }
+      }
+    },
+    "clothing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outfit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "relative HG path; null removes it"
+            },
+            "pattern": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "patterns/Abstract/abstract_1.png",
+                "patterns/Camouflage/camouflage_1.png",
+                "patterns/Camouflage/camouflage_2.png",
+                "patterns/Camouflage/camouflage_3.png",
+                "patterns/Camouflage/camouflage_4.png",
+                "patterns/Geometric/geometric_1.png",
+                "patterns/Geometric/geometric_2.png",
+                "patterns/Geometric/geometric_3.png",
+                "patterns/Lines/stripes_1.png",
+                "patterns/Lines/stripes_2.png",
+                "patterns/Lines/stripes_3.png",
+                "patterns/Lines/stripes_4.png",
+                "patterns/Lines/stripes_5.png",
+                "patterns/Lines/stripes_6.png",
+                "patterns/Plaid/plaid_1.png",
+                "patterns/Plaid/plaid_2.png",
+                "patterns/Plaid/plaid_3.png",
+                null
+              ]
+            },
+            "patternOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "colors": {
+              "type": "object",
+              "description": "HG_Control socket name -> colour, e.g. 'Main Color_C0', Stitches, Buttons (outfit); Main Color_C0, Sole, Laces (footwear); PC1..PC3 for pattern colours",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "description": "sRGB hex; the builder converts to HG linear RGBA"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "footwear": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "relative HG path; null removes it"
+            },
+            "pattern": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "patterns/Abstract/abstract_1.png",
+                "patterns/Camouflage/camouflage_1.png",
+                "patterns/Camouflage/camouflage_2.png",
+                "patterns/Camouflage/camouflage_3.png",
+                "patterns/Camouflage/camouflage_4.png",
+                "patterns/Geometric/geometric_1.png",
+                "patterns/Geometric/geometric_2.png",
+                "patterns/Geometric/geometric_3.png",
+                "patterns/Lines/stripes_1.png",
+                "patterns/Lines/stripes_2.png",
+                "patterns/Lines/stripes_3.png",
+                "patterns/Lines/stripes_4.png",
+                "patterns/Lines/stripes_5.png",
+                "patterns/Lines/stripes_6.png",
+                "patterns/Plaid/plaid_1.png",
+                "patterns/Plaid/plaid_2.png",
+                "patterns/Plaid/plaid_3.png",
+                null
+              ]
+            },
+            "patternOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "colors": {
+              "type": "object",
+              "description": "HG_Control socket name -> colour, e.g. 'Main Color_C0', Stitches, Buttons (outfit); Main Color_C0, Sole, Laces (footwear); PC1..PC3 for pattern colours",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "description": "sRGB hex; the builder converts to HG linear RGBA"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "expression": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "shapekeys/expressions/Base Shapekeys/Angry.npz",
+        "shapekeys/expressions/Base Shapekeys/Blink Left.npz",
+        "shapekeys/expressions/Base Shapekeys/Blink Right.npz",
+        "shapekeys/expressions/Base Shapekeys/Brow Raise Left.npz",
+        "shapekeys/expressions/Base Shapekeys/Brow Raise Right.npz",
+        "shapekeys/expressions/Base Shapekeys/Cheeck Suck.npz",
+        "shapekeys/expressions/Base Shapekeys/Disgust.npz",
+        "shapekeys/expressions/Base Shapekeys/Frown.npz",
+        "shapekeys/expressions/Base Shapekeys/Happy.npz",
+        "shapekeys/expressions/Base Shapekeys/Lip Funnel.npz",
+        "shapekeys/expressions/Base Shapekeys/Lip Press.npz",
+        "shapekeys/expressions/Base Shapekeys/Mouth Turn Left.npz",
+        "shapekeys/expressions/Base Shapekeys/Mouth Turn Right.npz",
+        "shapekeys/expressions/Base Shapekeys/Pucker.npz",
+        "shapekeys/expressions/Base Shapekeys/Sad.npz",
+        "shapekeys/expressions/Base Shapekeys/Smile.npz",
+        "shapekeys/expressions/Base Shapekeys/Surprise.npz",
+        "shapekeys/expressions/Expressive/angry_yell.npz",
+        "shapekeys/expressions/Expressive/constipated.npz",
+        "shapekeys/expressions/Expressive/flabbergasted.npz",
+        "shapekeys/expressions/Expressive/slightly_disgusted.npz",
+        "shapekeys/expressions/Expressive/unpleasant_surprise.npz",
+        "shapekeys/expressions/Happy/big_surprise.npz",
+        "shapekeys/expressions/Happy/cheeky_smile.npz",
+        "shapekeys/expressions/Happy/happy_smile.npz",
+        "shapekeys/expressions/Happy/surprised_smile.npz",
+        "shapekeys/expressions/Neutral/concentrated.npz",
+        "shapekeys/expressions/Neutral/intrigued.npz",
+        "shapekeys/expressions/Neutral/kiss.npz",
+        "shapekeys/expressions/Neutral/kiss_closed_eyes.npz",
+        "shapekeys/expressions/Neutral/slight_surprise.npz",
+        "shapekeys/expressions/Neutral/talking.npz",
+        "shapekeys/expressions/Sad/sad_smile.npz",
+        null
+      ],
+      "description": "preview only by default: 1-click expression shape key; the exported GLB keeps a neutral face for TalkingHead to drive"
+    },
+    "pose": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "poses/Base Poses/HG_A_Pose.blend",
+        "poses/Base Poses/HG_T_Pose.blend",
+        "poses/DPL Base Retargeting/Base A Pose.blend",
+        "poses/DPL Base Retargeting/Base AI Pose.blend",
+        "poses/DPL Base Retargeting/Base I Pose.blend",
+        "poses/DPL Base Retargeting/Base IA Pose.blend",
+        "poses/DPL Base Retargeting/Base T Pose.blend",
+        "poses/DPL Base Retargeting/Base TA Pose.blend",
+        "poses/DPL Base Retargeting/High Heels (Base A Pose).blend",
+        "poses/DPL Base Retargeting/High Heels (Base AI Pose).blend",
+        "poses/DPL Base Retargeting/High Heels (Base I Pose).blend",
+        "poses/DPL Base Retargeting/High Heels (Base IA Pose).blend",
+        "poses/DPL Base Retargeting/High Heels (Base T Pose).blend",
+        "poses/DPL Base Retargeting/High Heels (Base TA Pose).blend",
+        "poses/DPL Celebration/celebrate 100 (anime hug-m).blend",
+        "poses/DPL Celebration/celebrate 100 (dab pose-f).blend",
+        "poses/DPL Celebration/celebrate 100 (dab pose-m).blend",
+        "poses/DPL Celebration/celebrate 100 (hug-f).blend",
+        "poses/DPL Celebration/celebrate 100 (speed-f).blend",
+        "poses/DPL Celebration/celebrate 100 (speed-m).blend",
+        "poses/DPL Celebration/celebrate 100 (victory pose-f).blend",
+        "poses/DPL Celebration/celebrate 100 (victory pose-m).blend",
+        "poses/DPL Celebration/celebrate 100 (yes  pose-f).blend",
+        "poses/DPL Celebration/celebrate 100 (yes  pose-m).blend",
+        "poses/DPL Combat/Set1-GP1 (Automatic).blend",
+        "poses/DPL Combat/Set1-GP1 (Hand Gun).blend",
+        "poses/DPL Couples/ILB (Blender Logo-F).blend",
+        "poses/DPL Couples/ILB (Blender Logo-M).blend",
+        "poses/DPL Dancing/Dancing Ballet (001-F).blend",
+        "poses/DPL Dancing/Dancing Ballet (004-F).blend",
+        "poses/DPL Exercise/SitUps F (Stomach Curls 001).blend",
+        "poses/DPL Exercise/Streach (Standing 001).blend",
+        "poses/DPL Falling/Falling 002.blend",
+        "poses/DPL Falling/Falling 003.blend",
+        "poses/DPL Monsters/Zombie F (Walk 001).blend",
+        "poses/DPL PinUps/PinUp (Kneeling 004).blend",
+        "poses/DPL PinUps/PinUp (Standing 004).blend",
+        "poses/DPL Pool/Pool (Floating 002-F).blend",
+        "poses/DPL Pool/Pool Chair (Frame 05 - ArmsUp).blend",
+        "poses/DPL Sitting/Sitting 001 (Legs Crossed F).blend",
+        "poses/DPL Sitting/Sitting 003 (SH M).blend",
+        "poses/DPL Sitting/Sitting 004 (Foot Up F).blend",
+        "poses/DPL Sitting/Sitting 005 (Foot Up M).blend",
+        "poses/DPL Sitting/Sitting 006 (Indian F).blend",
+        "poses/DPL Standing/Standing F (Legs Cross 001).blend",
+        "poses/DPL Standing/Standing M (Bend Over).blend",
+        "poses/DPL Super Heroes/A Pose (Fist F).blend",
+        "poses/DPL Super Heroes/A Pose (Fist M).blend",
+        "poses/DPL Super Heroes/A Pose (Hips F).blend",
+        "poses/DPL Super Heroes/A Pose (Hips M).blend",
+        "poses/DPL Super Heroes/Flip Kick (1 Flip).blend",
+        "poses/DPL Super Heroes/Flip Kick (2 Run).blend",
+        "poses/DPL Super Heroes/Flip Kick (3 Kick).blend",
+        "poses/DPL Super Heroes/Flip Kick (4 Hit).blend",
+        "poses/DPL Urban/Set1-Photo2 (1 FG).blend",
+        "poses/DPL Urban/Set1-Photo2 (2 BG).blend",
+        "poses/DPL Urban/Urban Driving (001).blend",
+        "poses/DPL Wip/ILB (Heart Hands1-F).blend",
+        "poses/DPL Wip/ILB (Heart Hands1-M).blend",
+        "poses/Running/HG_Running_1.blend",
+        "poses/Running/HG_Running_2.blend",
+        "poses/Running/HG_Running_3.blend",
+        "poses/Running/HG_Running_4.blend",
+        "poses/Running/HG_Running_5.blend",
+        "poses/Running/HG_Running_6.blend",
+        "poses/Running/HG_Running_7.blend",
+        "poses/Running/HG_Running_8.blend",
+        "poses/Sitting/HG_sitting_body_forward.blend",
+        "poses/Sitting/HG_sitting_explaining.blend",
+        "poses/Sitting/HG_sitting_hands_together.blend",
+        "poses/Sitting/HG_sitting_lean_forward.blend",
+        "poses/Sitting/HG_sitting_legs_together.blend",
+        "poses/Sitting/HG_sitting_legs_together_2.blend",
+        "poses/Sitting/HG_sitting_straight.blend",
+        "poses/Sitting/HG_sitting_straight_looking_at_phone.blend",
+        "poses/Socializing/HG_Standing_arm_out_direction.blend",
+        "poses/Socializing/HG_Standing_arms_out.blend",
+        "poses/Socializing/HG_Standing_handshake.blend",
+        "poses/Socializing/HG_Standing_waving.blend",
+        "poses/Socializing/HG_ecstatic.blend",
+        "poses/Socializing/HG_gesturing.blend",
+        "poses/Socializing/HG_raised_double_fist.blend",
+        "poses/Socializing/HG_standing_arms_out_front.blend",
+        "poses/Socializing/HG_standing_talking_on_phone.blend",
+        "poses/Socializing/HG_thumbs_up.blend",
+        "poses/Socializing/HG_waveing.blend",
+        "poses/Sporting/HG_Stretch_hamstring.blend",
+        "poses/Sporting/HG_Stretch_quad.blend",
+        "poses/Sporting/HG_Yoga_pose.blend",
+        "poses/Sporting/HG_basketball_jump.blend",
+        "poses/Sporting/HG_dumbbell_shoulder_press.blend",
+        "poses/Sporting/HG_football_kick.blend",
+        "poses/Sporting/HG_plank.blend",
+        "poses/Sporting/HG_squat.blend",
+        "poses/Sporting/Stretched limbs.blend",
+        "poses/Standing around/HG_Standing_looking_at_watch.blend",
+        "poses/Standing around/HG_Standing_looking_back.blend",
+        "poses/Standing around/HG_Standing_waving.blend",
+        "poses/Standing around/HG_standing_blocking_sun.blend",
+        "poses/Standing around/HG_standing_looking_up.blend",
+        "poses/Standing around/HG_standing_pick_up_from_floor.blend",
+        "poses/Standing around/HG_standing_talking_on_phone.blend",
+        "poses/Walking/HG_Walking.blend",
+        "poses/Walking/HG_standing_step_down.blend",
+        "poses/Walking/HG_standing_step_up.blend",
+        "poses/Walking/HG_walking_2.blend",
+        "poses/Walking/HG_walking_3.blend",
+        "poses/Walking/HG_walking_4.blend",
+        "poses/Walking/HG_walking_5.blend",
+        "poses/Walking/HG_walking_6.blend",
+        null
+      ],
+      "description": "preview only; final export uses the rest pose"
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "clip"
+      ],
+      "properties": {
+        "source": {
+          "const": "mixamo"
+        },
+        "clip": {
+          "type": "string",
+          "description": "Mixamo clip name, resolved at runtime by TalkingHead; never imported into the HG library"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "glb"
+        },
+        "rig": {
+          "const": "mixamo"
+        },
+        "visemes": {
+          "const": true
+        },
+        "arkit": {
+          "const": true
+        },
+        "bakeTextures": {
+          "type": "boolean",
+          "default": false,
+          "description": "false = GLB has empty skin textures (fast, structure only); true = bake for visible skin/hair colour"
+        },
+        "hairQuality": {
+          "enum": [
+            "ultra",
+            "high",
+            "medium",
+            "low",
+            "haircap_only"
+          ],
+          "default": "medium",
+          "description": "HG haircard quality used for the GLB; particle hair cannot be exported to glTF"
+        },
+        "previewFocus": {
+          "enum": [
+            "full_body_front",
+            "full_body_side",
+            "head_front",
+            "head_side"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "female"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "hair": {
+            "properties": {
+              "head": {
+                "properties": {
+                  "style": {
+                    "enum": [
+                      "hair/head/female/Aged/Bald Top Combover.json",
+                      "hair/head/female/Aged/Short Side Combed.json",
+                      "hair/head/female/Aged/Thin Curly Combed.json",
+                      "hair/head/female/Aged/Thin Messy.json",
+                      "hair/head/female/Aged/Thin Side Comb.json",
+                      "hair/head/female/Aged/Thin Slicked Back.json",
+                      "hair/head/female/Curls/Afro Dreads.json",
+                      "hair/head/female/Curls/Afro.json",
+                      "hair/head/female/Curls/Curls High Top Fade.json",
+                      "hair/head/female/Curls/Curly Afro.json",
+                      "hair/head/female/Curls/Dreadlocks.json",
+                      "hair/head/female/Long/Bob Bangs.json",
+                      "hair/head/female/Long/Bob Long.json",
+                      "hair/head/female/Long/Bob Short.json",
+                      "hair/head/female/Long/Bun Bangs.json",
+                      "hair/head/female/Long/Bun.json",
+                      "hair/head/female/Long/Medium Center Part.json",
+                      "hair/head/female/Long/Medium Side Part.json",
+                      "hair/head/female/Long/Ponytail Short.json",
+                      "hair/head/female/Long/Ponytail.json",
+                      "hair/head/female/Long/Undercut.json",
+                      "hair/head/female/Long/Wavy Bob Bangs.json",
+                      "hair/head/female/Regular/Bowl.json",
+                      "hair/head/female/Regular/Combed Stylized.json",
+                      "hair/head/female/Regular/Flat top.json",
+                      "hair/head/female/Regular/Mohawk.json",
+                      "hair/head/female/Regular/Pixie Messy.json",
+                      "hair/head/female/Regular/Pixie.json",
+                      "hair/head/female/Regular/Slicked Back Side Part.json",
+                      "hair/head/female/Regular/Slicked Back.json",
+                      "hair/head/female/Regular/Spiked Up.json",
+                      "hair/head/female/Short/Buzzcut Curly Fade.json",
+                      "hair/head/female/Short/Buzzcut Fade.json",
+                      "hair/head/female/Short/Short Combed.json",
+                      "hair/head/female/Short/Short Curly Fade.json",
+                      "hair/head/female/Short/Short Side Part.json",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "male"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "hair": {
+            "properties": {
+              "head": {
+                "properties": {
+                  "style": {
+                    "enum": [
+                      "hair/head/male/Aged/Bald Top Combover.json",
+                      "hair/head/male/Aged/Bald Top.json",
+                      "hair/head/male/Aged/Short Side Combed.json",
+                      "hair/head/male/Aged/Thin Curly Combed.json",
+                      "hair/head/male/Aged/Thin Messy.json",
+                      "hair/head/male/Aged/Thin Side Comb.json",
+                      "hair/head/male/Aged/Thin Slicked Back.json",
+                      "hair/head/male/Curls/Afro Dreads.json",
+                      "hair/head/male/Curls/Afro.json",
+                      "hair/head/male/Curls/Curls High Top Fade.json",
+                      "hair/head/male/Curls/Curly Afro.json",
+                      "hair/head/male/Curls/Dreadlocks.json",
+                      "hair/head/male/Long/Bob Long.json",
+                      "hair/head/male/Long/Bun.json",
+                      "hair/head/male/Long/Medium Center Part.json",
+                      "hair/head/male/Long/Medium Side Part.json",
+                      "hair/head/male/Long/Ponytail Short.json",
+                      "hair/head/male/Long/Ponytail.json",
+                      "hair/head/male/Long/Undercut.json",
+                      "hair/head/male/Long/Wavy Bob Bangs.json",
+                      "hair/head/male/Regular/Bowl.json",
+                      "hair/head/male/Regular/Combed Stylized.json",
+                      "hair/head/male/Regular/Flat top.json",
+                      "hair/head/male/Regular/Mohawk.json",
+                      "hair/head/male/Regular/Pixie Messy.json",
+                      "hair/head/male/Regular/Pixie.json",
+                      "hair/head/male/Regular/Slicked Back Side Part.json",
+                      "hair/head/male/Regular/Slicked Back.json",
+                      "hair/head/male/Regular/Spiked Up.json",
+                      "hair/head/male/Short/Buzzcut Curly Fade.json",
+                      "hair/head/male/Short/Buzzcut Fade.json",
+                      "hair/head/male/Short/Short Combed.json",
+                      "hair/head/male/Short/Short Curly Fade.json",
+                      "hair/head/male/Short/Short Side Part.json",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "female"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "clothing": {
+            "properties": {
+              "outfit": {
+                "properties": {
+                  "item": {
+                    "enum": [
+                      "outfits/female/Casual/Relaxed_Weekday.blend",
+                      "outfits/female/Casual/Skinny_Look.blend",
+                      "outfits/female/Casual/Smart_Casual.blend",
+                      "outfits/female/Casual/Stylish_Casual.blend",
+                      "outfits/female/Casual/Weekend_Warrior.blend",
+                      "outfits/female/Extra Outfits Pack/CEO.blend",
+                      "outfits/female/Extra Outfits Pack/Dress.blend",
+                      "outfits/female/Extra Outfits Pack/Flight Suit.blend",
+                      "outfits/female/Extra Outfits Pack/Kimono.blend",
+                      "outfits/female/Extra Outfits Pack/Lab Tech.blend",
+                      "outfits/female/Extra Outfits Pack/Pirate.blend",
+                      "outfits/female/Extra Outfits Pack/Presentation.blend",
+                      "outfits/female/Extra Outfits Pack/Springtime.blend",
+                      "outfits/female/Extra Outfits Pack/Tip Top.blend",
+                      "outfits/female/Office/New_Intern.blend",
+                      "outfits/female/Office/Open_Suit.blend",
+                      "outfits/female/Office/Pantsuit.blend",
+                      "outfits/female/Office/Relaxed_Dresscode.blend",
+                      "outfits/female/Office/Stock_Exchange.blend",
+                      "outfits/female/Office/Summer_Lawyer.blend",
+                      "outfits/female/Summer/BBQ_Barbara.blend",
+                      "outfits/female/Summer/Beach_Day.blend",
+                      "outfits/female/Summer/Office_Excursion.blend",
+                      "outfits/female/Winter/Frosty_Evening.blend",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "male"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "clothing": {
+            "properties": {
+              "outfit": {
+                "properties": {
+                  "item": {
+                    "enum": [
+                      "outfits/male/Casual/Casual_Weekday.blend",
+                      "outfits/male/Casual/Relaxed_Office.blend",
+                      "outfits/male/Casual/Skinny_Look.blend",
+                      "outfits/male/Casual/Smart_Casual.blend",
+                      "outfits/male/Casual/Stylish_Casual.blend",
+                      "outfits/male/Casual/Weekend_Warrior.blend",
+                      "outfits/male/Extra Outfits Pack/Bomber look.blend",
+                      "outfits/male/Extra Outfits Pack/Flight Suit.blend",
+                      "outfits/male/Extra Outfits Pack/Golf Day.blend",
+                      "outfits/male/Extra Outfits Pack/Lab Tech.blend",
+                      "outfits/male/Extra Outfits Pack/On the road.blend",
+                      "outfits/male/Extra Outfits Pack/Pirate.blend",
+                      "outfits/male/Extra Outfits Pack/Relaxed Fit.blend",
+                      "outfits/male/Office/New_Intern.blend",
+                      "outfits/male/Office/Open_Suit.blend",
+                      "outfits/male/Office/Relaxed_Dresscode.blend",
+                      "outfits/male/Office/Stock_Exchange.blend",
+                      "outfits/male/Office/Suit_N_Tie.blend",
+                      "outfits/male/Office/Summer_Lawyer.blend",
+                      "outfits/male/Summer/BBQ_Barry.blend",
+                      "outfits/male/Summer/Beach_Day.blend",
+                      "outfits/male/Summer/Office_Excursion.blend",
+                      "outfits/male/Winter/Frosty_Evening.blend",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "female"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "clothing": {
+            "properties": {
+              "footwear": {
+                "properties": {
+                  "item": {
+                    "enum": [
+                      "footwear/female/Extra Outfits Pack/Pirate Boots.blend",
+                      "footwear/female/Office/HG_Leather_Dress_Shoe.blend",
+                      "footwear/female/Office/HG_Suede_Dress_Shoe.blend",
+                      "footwear/female/Outdoor/HG_Garden_Boot_Female.blend",
+                      "footwear/female/Sneakers/HG_Leather_Sneakers_Female.blend",
+                      "footwear/female/Sneakers/HG_Suede_Sneakers_Female.blend",
+                      "footwear/female/Sports/HG_Running_Shoe_1.blend",
+                      "footwear/female/Sports/HG_Running_Shoe_2.blend",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "male"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "clothing": {
+            "properties": {
+              "footwear": {
+                "properties": {
+                  "item": {
+                    "enum": [
+                      "footwear/male/Extra Outfits Pack/Pirate Boots.blend",
+                      "footwear/male/Office/HG_Leather_Dress_Shoe.blend",
+                      "footwear/male/Office/HG_Suede_Dress_Shoe.blend",
+                      "footwear/male/Outdoor/HG_Garden_Boot_Male.blend",
+                      "footwear/male/Sneakers/HG_Leather_Sneakers_Male.blend",
+                      "footwear/male/Sneakers/HG_Suede_Sneakers_Male.blend",
+                      "footwear/male/Sports/HG_Running_Shoe_1.blend",
+                      "footwear/male/Sports/HG_Running_Shoe_2.blend",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "male"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "hair": {
+            "properties": {
+              "faceHair": {
+                "properties": {
+                  "style": {
+                    "enum": [
+                      "hair/face_hair/Beard/Full_Beard_1.json",
+                      "hair/face_hair/Beard/Goatee.json",
+                      "hair/face_hair/Beard/Groomed_Beard_1.json",
+                      "hair/face_hair/Mustache/Handlebar_Mustache.json",
+                      "hair/face_hair/Mustache/Large_Mustache_[Full].json",
+                      "hair/face_hair/Mustache/Large_Mustache_[Short].json",
+                      "hair/face_hair/Mustache/Stubble_Mustache_1.json",
+                      "hair/face_hair/Other/Stubble_Long.json",
+                      "hair/face_hair/Other/Stubble_Short.json",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "female"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "hair": {
+            "properties": {
+              "faceHair": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "female"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "skin": {
+            "properties": {
+              "texture": {
+                "enum": [
+                  "Female 01",
+                  "Female 02",
+                  "Female 03",
+                  "Female 04",
+                  "Female 05",
+                  "Female 06",
+                  "Female 07",
+                  "Female 08",
+                  "Female 09",
+                  "Female 10"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "female"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "basePreset": {
+            "enum": [
+              "models/female/Asian presets/Asian 1.json",
+              "models/female/Asian presets/Asian 2.json",
+              "models/female/Asian presets/Asian 3.json",
+              "models/female/Asian presets/Asian 4.json",
+              "models/female/Asian presets/Asian 5.json",
+              "models/female/Asian presets/Asian 6.json",
+              "models/female/Asian presets/Asian 7.json",
+              "models/female/Asian/Abby.json",
+              "models/female/Asian/Jane.json",
+              "models/female/Asian/Luna.json",
+              "models/female/Asian/Macy.json",
+              "models/female/Black presets/Asian 5.json",
+              "models/female/Black presets/Black 1.json",
+              "models/female/Black presets/Black 2.json",
+              "models/female/Black presets/Black 3.json",
+              "models/female/Black presets/Black 4.json",
+              "models/female/Black presets/Black 5.json",
+              "models/female/Black/Lisa.json",
+              "models/female/Black/Maya.json",
+              "models/female/Black/Mila.json",
+              "models/female/Black/Nora.json",
+              "models/female/Black/Nova.json",
+              "models/female/Black/Tina.json",
+              "models/female/Caucasian presets/Caucasian 1.json",
+              "models/female/Caucasian presets/Caucasian 2.json",
+              "models/female/Caucasian presets/Caucasian 3.json",
+              "models/female/Caucasian presets/Caucasian 4.json",
+              "models/female/Caucasian presets/Caucasian 5.json",
+              "models/female/Caucasian/Anna.json",
+              "models/female/Caucasian/Clara.json",
+              "models/female/Caucasian/Debra.json",
+              "models/female/Caucasian/Emma.json",
+              "models/female/Caucasian/Gwen.json",
+              "models/female/Caucasian/Jessica.json",
+              "models/female/Caucasian/Johanna.json",
+              "models/female/Caucasian/Lizzy.json",
+              "models/female/Caucasian/Zoey.json",
+              "models/female/Hispanic/Aria.json",
+              "models/female/Hispanic/Rose.json",
+              "models/female/Hispanic/Tara.json",
+              "models/female/Middle Eastern/Lilly.json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "male"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "skin": {
+            "properties": {
+              "texture": {
+                "enum": [
+                  "Male 01",
+                  "Male 02",
+                  "Male 03",
+                  "Male 04",
+                  "Male 05",
+                  "Male 06",
+                  "Male 07",
+                  "Male 08",
+                  "Male 09",
+                  "Male 10"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gender": {
+            "const": "male"
+          }
+        },
+        "required": [
+          "gender"
+        ]
+      },
+      "then": {
+        "properties": {
+          "basePreset": {
+            "enum": [
+              "models/male/Asian presets/Asian 1.json",
+              "models/male/Asian presets/Asian 2.json",
+              "models/male/Asian presets/Asian 3.json",
+              "models/male/Asian presets/Asian 4.json",
+              "models/male/Asian presets/Asian 5.json",
+              "models/male/Asian presets/Asian 6.json",
+              "models/male/Asian presets/Asian 7.json",
+              "models/male/Asian/Ben.json",
+              "models/male/Asian/Liam.json",
+              "models/male/Asian/Max.json",
+              "models/male/Asian/Michael.json",
+              "models/male/Asian/Terrence.json",
+              "models/male/Black presets/Black 1.json",
+              "models/male/Black presets/Black 2.json",
+              "models/male/Black presets/Black 3.json",
+              "models/male/Black presets/Black 4.json",
+              "models/male/Black/Dan.json",
+              "models/male/Black/Hugo.json",
+              "models/male/Black/Kent.json",
+              "models/male/Black/Mortimer.json",
+              "models/male/Black/Noah.json",
+              "models/male/Black/Remy.json",
+              "models/male/Caucasian Presets/Caucasian 1.json",
+              "models/male/Caucasian Presets/Caucasian 2.json",
+              "models/male/Caucasian Presets/Caucasian 3.json",
+              "models/male/Caucasian Presets/Caucasian 4.json",
+              "models/male/Caucasian/David.json",
+              "models/male/Caucasian/Jack.json",
+              "models/male/Caucasian/Jude.json",
+              "models/male/Caucasian/Julius.json",
+              "models/male/Caucasian/Nico.json",
+              "models/male/Caucasian/Otto.json",
+              "models/male/Caucasian/Owen.json",
+              "models/male/Caucasian/Peter.json",
+              "models/male/Caucasian/Rory.json",
+              "models/male/Caucasian/Theo.json",
+              "models/male/Hispanic/Enzo.json",
+              "models/male/Hispanic/John.json",
+              "models/male/Hispanic/Luke.json",
+              "models/male/Middle Eastern/Cole.json",
+              "models/male/Middle Eastern/George.json",
+              "models/male/Middle Eastern/Theodore.json"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

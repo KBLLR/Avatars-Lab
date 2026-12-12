@@ -38,7 +38,8 @@
           "avatar-validation",
           "animation",
           "audio-response",
-          "rendering"
+          "rendering",
+          "human-creation"
         ]
       },
       {
@@ -107,7 +108,8 @@
   },
   "skills": {
     "house_skills": [
-      "mixamo-armature-adaptation"
+      "mixamo-armature-adaptation",
+      "humans-on-demand"
     ],
     "shared_skills": [
       "core-ops",
@@ -128,6 +130,7 @@
     "cases": [
       { "id": "launcher", "label": "Avatar Labs", "path": "/" },
       { "id": "engine-lab", "label": "Performance Engine", "path": "/engine-lab.html" },
+      { "id": "hg-harness", "label": "Human Generator", "path": "/hg-harness.html" },
       { "id": "mocap-lab", "label": "Mocap Lab", "path": "/mocap-lab.html" },
       { "id": "gemma-avatar", "label": "Gemma Speech", "path": "/gemma-avatar.html" },
       { "id": "speech-stage", "label": "Speech Stage", "path": "/speech-stage.html" },
