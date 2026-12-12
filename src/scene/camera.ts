@@ -1,3 +1,5 @@
+import { Vector3 } from "three";
+import { fitCameraToPoints } from "../camera/framing";
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import type { CameraSettings, SetHudFn } from "./types";
 
@@ -64,3 +66,40 @@ export const getCameraSettingsFromInputs = (els: {
   autoRotate: els.autoRotate ? els.autoRotate.checked : false,
   autoRotateSpeed: els.autoRotateSpeed ? parseFloat(els.autoRotateSpeed.value) : 1.0
 });
+
+// Fit the rendered view without feeding the correction back into TalkingHead's camera tween.
+export function protectStageHead(head: TalkingHead): () => void {
+  const { scene, camera, objectHead } = head;
+  if (!scene?.isScene || !camera?.isPerspectiveCamera || !objectHead || !Number.isFinite(head.avatarHeight)) {
+    return () => {};
+  }
+  const before = scene.onBeforeRender;
+  const after = scene.onAfterRender;
+  const originalPosition = new Vector3();
+  const headCenter = new Vector3();
+  const points = Array.from({ length: 8 }, () => new Vector3());
+  const size = head.avatarHeight;
+  scene.onBeforeRender = (...args: unknown[]) => {
+    before.apply(scene, args);
+    if (args[2] !== camera) return;
+    originalPosition.copy(camera.position);
+    objectHead.getWorldPosition(headCenter);
+    points.forEach((point, index) => {
+      point.set(index & 1 ? size * 0.13 : -size * 0.13,
+        index & 2 ? size * 0.20 : -size * 0.06,
+        index & 4 ? size * 0.11 : -size * 0.11).add(headCenter);
+    });
+    fitCameraToPoints(camera, points);
+  };
+  scene.onAfterRender = (...args: unknown[]) => {
+    if (args[2] === camera) {
+      camera.position.copy(originalPosition);
+      camera.updateMatrixWorld();
+    }
+    after.apply(scene, args);
+  };
+  return () => {
+    scene.onBeforeRender = before;
+    scene.onAfterRender = after;
+  };
+}

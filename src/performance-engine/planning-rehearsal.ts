@@ -26,16 +26,21 @@ class DirectorVoiceQueue {
 
   constructor(private config: PlanningVoiceConfig, private callbacks: PlanningRehearsalCallbacks) {}
 
-  async start(): Promise<void> {
-    this.generation += 1;
+  unlock(): void {
     if (!this.config.enabled || !this.config.model) {
-      this.callbacks.onVoiceState?.("Director voice is off or no local TTS model is available");
+      this.callbacks.onVoiceState?.(this.config.enabled ? "No loaded local TTS model" : "Briefings muted");
       return;
     }
+    const generation = ++this.generation;
     this.request = new AbortController();
-    this.context ||= new AudioContext();
-    await this.context.resume();
-    this.callbacks.onVoiceState?.(`Director briefings audible / ${this.config.model}`);
+    try {
+      this.context = new AudioContext();
+      void this.context.resume().catch(() => {
+        if (generation === this.generation) this.callbacks.onVoiceState?.("Browser blocked briefing audio");
+      });
+    } catch {
+      this.callbacks.onVoiceState?.("Could not initialize briefing audio");
+    }
   }
 
   enqueue(stage: DirectorStage, summary: string): void {
@@ -43,10 +48,11 @@ class DirectorVoiceQueue {
     const generation = this.generation;
     this.queue = this.queue.then(async () => {
       if (generation !== this.generation || !this.context) return;
-      this.callbacks.onVoiceState?.(`${stageLabel(stage)} speaking`);
+      if (this.context.state !== "running") throw new Error("Briefing audio is locked. Start a show from the browser controls.");
+      this.callbacks.onVoiceState?.(`Preparing ${stageLabel(stage)} briefing`);
       const response = await fetch(`${this.config.baseUrl}/v1/audio/speech`, {
         method: "POST",
-        signal: this.request?.signal ?? undefined,
+        signal: AbortSignal.any([this.request!.signal, AbortSignal.timeout(45_000)]),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: this.config.model,
@@ -64,11 +70,14 @@ class DirectorVoiceQueue {
       source.buffer = buffer;
       source.connect(this.context.destination);
       this.source = source;
+      this.callbacks.onVoiceState?.(`${stageLabel(stage)} speaking`);
       await new Promise<void>((resolve) => {
         source.onended = () => resolve();
         source.start();
       });
+      source.disconnect();
       if (this.source === source) this.source = null;
+      if (generation === this.generation) this.callbacks.onVoiceState?.(`${stageLabel(stage)} briefing played`);
     }).catch((error) => {
       if (generation === this.generation) {
         this.callbacks.onVoiceState?.(error instanceof Error ? error.message : String(error));
@@ -113,6 +122,8 @@ export class DirectorPlanningRehearsal {
     this.voice = new DirectorVoiceQueue(voiceConfig, callbacks);
   }
 
+  unlockVoice(): void { this.voice.unlock(); }
+
   async start(
     project: PerformanceProject,
     catalog: PerformanceCatalog,
@@ -124,7 +135,6 @@ export class DirectorPlanningRehearsal {
     this.activeStage = "performance";
     this.shotIndex = 0;
     this.actorIndex = 0;
-    await this.voice.start();
     signal.throwIfAborted();
     const rehearsalClips = catalog.animations.filter((animation) => animation.loop &&
       (animation.category === "idle" || animation.category === "gesture"));

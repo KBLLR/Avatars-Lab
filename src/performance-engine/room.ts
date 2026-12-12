@@ -1,3 +1,5 @@
+import { boneBindings, retargetInPlace } from "./animation-retarget";
+import { fitCameraToPoints } from "../camera/framing";
 import {
   ACESFilmicToneMapping,
   AmbientLight,
@@ -74,6 +76,8 @@ interface CameraMotion {
   amount: number;
   handheld: number;
   roll: number;
+  preset: CameraPresetId;
+  targetActorId?: string;
 }
 
 export interface SpeechArticulation {
@@ -85,13 +89,16 @@ interface ActorRuntime {
   definition: PerformanceActor;
   root: Group;
   performanceRoot: Object3D;
+  framingSize: Vector3;
   model: Object3D;
   mixer: AnimationMixer | null;
   currentAction: ReturnType<AnimationMixer["clipAction"]> | null;
   currentClipId: string | null;
   originalMaterials: Map<Mesh, Material | Material[]>;
   capabilities: ActorRuntimeCapabilities;
-  animationTargets: Set<string>;
+  animationBindings: ReturnType<typeof boneBindings>;
+  animationRequest: number;
+  pendingClipId: string | null;
   animationClips: Map<string, AnimationClip>;
   morphMeshes: Mesh[];
   expressionTargets: Map<string, number>;
@@ -431,36 +438,7 @@ const createPbrSurfaceTextures = (
   };
 };
 
-const trackTargetName = (trackName: string): string => {
-  const property = trackName.lastIndexOf(".");
-  return property > 0 ? trackName.slice(0, property) : trackName;
-};
-
-const normalizeRigTargetName = (value: string): string => value
-  .replace(/^mixamorig(?:\d+)?:?/i, "")
-  .replace(/^armature[|/:]/i, "")
-  .replace(/[^a-z0-9]/gi, "")
-  .toLowerCase();
-
-const createInPlaceClip = (clip: AnimationClip, targets: Set<string>): AnimationClip => {
-  const targetNames = new Map([...targets].map((target) => [normalizeRigTargetName(target), target]));
-  const tracks = clip.tracks.flatMap((track) => {
-    if (track.name.endsWith(".position") || track.name.endsWith(".scale")) return [];
-    const property = track.name.slice(track.name.lastIndexOf("."));
-    const sourceTarget = trackTargetName(track.name);
-    const target = targets.has(sourceTarget)
-      ? sourceTarget
-      : targetNames.get(normalizeRigTargetName(sourceTarget));
-    if (!target) return [];
-    const retargeted = track.clone();
-    retargeted.name = `${target}${property}`;
-    return [retargeted];
-  });
-  if (tracks.length < 8) {
-    throw new Error(`Animation ${clip.name || "clip"} matched only ${tracks.length} rig tracks.`);
-  }
-  return new AnimationClip(`${clip.name || "performance"}:in-place`, clip.duration, tracks);
-};
+;
 
 export class PerformanceRoom {
   readonly renderer: WebGPURenderer;
@@ -470,7 +448,7 @@ export class PerformanceRoom {
 
   private actors = new Map<string, ActorRuntime>();
   private actorLoadVersions = new Map<string, number>();
-  private animationCache = new Map<string, AnimationClip>();
+  private animationCache = new Map<string, { clip: AnimationClip; bindings: ReturnType<typeof boneBindings> }>();
   private roomRoot = new Group();
   private currentRoom: PerformanceEnvironment["room"] | null = null;
   private keyLight = new DirectionalLight(0xffffff, 3.2);
@@ -602,6 +580,7 @@ export class PerformanceRoom {
       this.updateCamera(now);
     }
     this.constrainCameraToStage();
+    if (this.cameraAuthority === "director" && this.cameraMotion) this.fitDirectedShot(this.cameraMotion);
     const pulse = this.lightingBase.pulseOnBeat ? 1 + this.musicEnergy * 0.38 : 1;
     this.keyLight.intensity = this.lightingBase.key * pulse;
     this.fillLight.intensity = this.lightingBase.fill * (1 + this.musicEnergy * 0.16);
@@ -854,10 +833,8 @@ export class PerformanceRoom {
     let skeletons = 0;
     let morphTargets = 0;
     const morphMeshes: Mesh[] = [];
-    const animationTargets = new Set<string>();
     const originalMaterials = new Map<Mesh, Material | Material[]>();
     model.traverse((object) => {
-      if (object.name) animationTargets.add(object.name);
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
       if ((mesh as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) skeletons += 1;
@@ -892,13 +869,16 @@ export class PerformanceRoom {
       definition,
       root,
       performanceRoot,
+      framingSize: scaledBox.getSize(new Vector3()),
       model,
       mixer: skeletons > 0 ? new AnimationMixer(model) : null,
       currentAction: null,
       currentClipId: null,
       originalMaterials,
       capabilities,
-      animationTargets,
+      animationBindings: boneBindings(model),
+      animationRequest: 0,
+      pendingClipId: null,
       animationClips: new Map(),
       morphMeshes,
       expressionTargets: new Map(),
@@ -989,19 +969,24 @@ export class PerformanceRoom {
     if (!runtime?.mixer || !runtime.capabilities.animationCompatible) {
       throw new Error(`${runtime?.definition.label || actorId} does not have a compatible skeleton.`);
     }
-    let clip = this.animationCache.get(url);
-    if (!clip) {
-      const loaded = await new FBXLoader().loadAsync(url);
-      clip = loaded.animations[0];
-      if (!clip) throw new Error(`Animation ${url} contains no clip.`);
-      this.animationCache.set(url, clip);
-    }
-    const clipKey = `${url}#${options.clipId || "runtime"}`;
-    let actorClip = runtime.animationClips.get(clipKey);
-    if (!actorClip) {
-      actorClip = createInPlaceClip(clip, runtime.animationTargets);
-      actorClip.name = `${actorClip.name}:${options.clipId || "runtime"}`;
+    const request = ++runtime.animationRequest;
+    runtime.pendingClipId = options.clipId || url;
+    let actorClip: AnimationClip;
+    try {
+      let asset = this.animationCache.get(url);
+      if (!asset) {
+        const loaded = await new FBXLoader().loadAsync(url);
+        const clip = loaded.animations[0];
+        if (!clip) throw new Error(`Animation ${url} contains no clip.`);
+        asset = { clip, bindings: boneBindings(loaded) };
+        this.animationCache.set(url, asset);
+      }
+      if (request !== runtime.animationRequest || this.actors.get(actorId) !== runtime) return;
+      const clipKey = `${url}#${options.clipId || "runtime"}`;
+      actorClip = runtime.animationClips.get(clipKey) ?? retargetInPlace(asset.clip, asset.bindings, runtime.animationBindings);
       runtime.animationClips.set(clipKey, actorClip);
+    } finally {
+      if (request === runtime.animationRequest) runtime.pendingClipId = null;
     }
     const action = runtime.mixer.clipAction(actorClip);
     const previousAction = runtime.currentAction;
@@ -1025,7 +1010,12 @@ export class PerformanceRoom {
 
   stopAnimation(actorId: string, clipId?: string): void {
     const runtime = this.actors.get(actorId);
-    if (!runtime || (clipId && runtime.currentClipId !== clipId)) return;
+    if (!runtime) return;
+    if (!clipId || runtime.pendingClipId === clipId) {
+      runtime.animationRequest++;
+      runtime.pendingClipId = null;
+    }
+    if (clipId && runtime.currentClipId !== clipId) return;
     runtime.currentAction?.fadeOut(0.32);
     runtime.currentAction = null;
     runtime.currentClipId = null;
@@ -1067,7 +1057,10 @@ export class PerformanceRoom {
       overhead: [0.2, 5.8, 3.8],
       dutch: [-2.8, 1.9, 4.4],
     };
-    const actor = cue.targetActorId ? this.actors.get(cue.targetActorId) : undefined;
+    const visibleActors = [...this.actors.values()].filter((item) => item.root.visible);
+    const ensemble = cue.preset === "wide" || cue.preset === "two-shot" || cue.preset === "overhead";
+    const actor = ensemble ? undefined :
+      visibleActors.find((item) => item.definition.id === cue.targetActorId) ?? visibleActors[0];
     const headPositions: Record<CameraPresetId, [number, number, number]> = {
       wide: [0, 1.55, 5.25],
       "two-shot": [0, 1.55, 4.5],
@@ -1086,6 +1079,17 @@ export class PerformanceRoom {
         0,
       ))
       : new Vector3(0, 1.25, 0);
+    if (ensemble && visibleActors.length) {
+      target.set(0, 0, 0);
+      for (const item of visibleActors) {
+        target.add(item.performanceRoot.getWorldPosition(new Vector3()));
+        target.y += item.framingSize.y * item.root.scale.y / 2;
+      }
+      target.multiplyScalar(1 / visibleActors.length);
+    } else if (actor && cue.preset === "portrait" && actor.definition.asset.kind !== "head") {
+      target.y = actor.performanceRoot.getWorldPosition(new Vector3()).y +
+        actor.framingSize.y * actor.root.scale.y * 0.76;
+    }
     target.y = Math.max(CAMERA_TARGET_FLOOR_Y, target.y);
     const destination = new Vector3().fromArray(positions[cue.preset] || positions["two-shot"]);
     destination.x += target.x;
@@ -1101,10 +1105,9 @@ export class PerformanceRoom {
       destination.x = target.x + relativeX * Math.cos(angle) - relativeZ * Math.sin(angle);
       destination.z = target.z + relativeX * Math.sin(angle) + relativeZ * Math.cos(angle);
     }
-    if (cue.lensMm) {
-      this.camera.fov = Math.max(22, Math.min(58, 2 * Math.atan(18 / cue.lensMm) * 180 / Math.PI));
-      this.camera.updateProjectionMatrix();
-    }
+    const lensMm = cue.lensMm ?? (cue.preset === "portrait" ? 65 : 35);
+    this.camera.fov = Math.max(22, Math.min(58, 2 * Math.atan(18 / lensMm) * 180 / Math.PI));
+    this.camera.updateProjectionMatrix();
     destination.y = Math.max(CAMERA_FLOOR_Y, destination.y);
     const durationMs = Math.max(0, Number(cue.transitionMs) || 0);
     this.cameraMotion = {
@@ -1118,6 +1121,8 @@ export class PerformanceRoom {
       amount,
       handheld: Math.max(0, Math.min(0.35, Number(cue.handheld) || 0)),
       roll: cue.preset === "dutch" ? -0.075 : 0,
+      preset: cue.preset,
+      targetActorId: actor?.definition.id,
     };
     if (durationMs === 0) {
       this.camera.position.copy(destination);
@@ -1161,12 +1166,46 @@ export class PerformanceRoom {
     const eased = linear * linear * (3 - 2 * linear);
     this.camera.position.lerpVectors(motion.from, motion.to, eased);
     this.cameraLookAt.lerpVectors(motion.lookFrom, motion.lookTo, eased);
+    if ((motion.movement === "orbit" || motion.movement === "sweep") && linear < 1) {
+      const fromX = motion.from.x - motion.lookFrom.x;
+      const fromZ = motion.from.z - motion.lookFrom.z;
+      const toX = motion.to.x - motion.lookTo.x;
+      const toZ = motion.to.z - motion.lookTo.z;
+      const angle = Math.atan2(fromX, fromZ);
+      const delta = Math.atan2(toX, toZ) - angle;
+      const heading = angle + Math.atan2(Math.sin(delta), Math.cos(delta)) * eased;
+      const startRadius = Math.hypot(fromX, fromZ);
+      const radius = startRadius + (Math.hypot(toX, toZ) - startRadius) * eased;
+      this.camera.position.x = this.cameraLookAt.x + Math.sin(heading) * radius;
+      this.camera.position.z = this.cameraLookAt.z + Math.cos(heading) * radius;
+    }
     if (motion.handheld > 0) {
       this.camera.position.x += Math.sin(now * 0.007) * motion.handheld * 0.025;
       this.camera.position.y += Math.cos(now * 0.011) * motion.handheld * 0.018;
     }
     this.camera.lookAt(this.cameraLookAt);
     this.camera.rotation.z = motion.roll;
+  }
+
+  private fitDirectedShot(motion: CameraMotion): void {
+    const focused = motion.targetActorId && this.actors.get(motion.targetActorId);
+    const actors = focused && focused.root.visible ? [focused] : this.actors.values();
+    const points: Vector3[] = [];
+    for (const actor of actors) {
+      if (!actor.root.visible) continue;
+      const { x, y, z } = actor.framingSize;
+      const portrait = motion.preset === "portrait" && actor.definition.asset.kind !== "head" && focused === actor;
+      const halfWidth = portrait ? Math.min(x * 0.6, y * 0.27) : x * 0.6;
+      actor.performanceRoot.updateWorldMatrix(true, false);
+      for (const px of [-halfWidth, halfWidth]) {
+        for (const py of [portrait ? y * 0.52 : 0, y * 1.10]) {
+          for (const pz of [-z * 0.6, z * 0.6]) {
+            points.push(new Vector3(px, py, pz).applyMatrix4(actor.performanceRoot.matrixWorld));
+          }
+        }
+      }
+    }
+    fitCameraToPoints(this.camera, points);
   }
 
   private constrainCameraToStage(): void {
