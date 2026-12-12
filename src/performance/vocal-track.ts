@@ -70,7 +70,7 @@ async function separateVocals(file: File, signal: AbortSignal, showProgress: (me
   return { blob: await loadVocals(job.session_id, signal), label: "Audio Lab · " + job.session_id };
 }
 
-export function bindVocalTrack(setTrack: (track: VocalTrack | null) => void) {
+export function bindVocalTrack(setTrack: (track: VocalTrack | null, audio?: File) => void) {
   const input = document.querySelector<HTMLInputElement>("#vocalInput")!;
   const separate = document.querySelector<HTMLButtonElement>("#separateVocals")!;
   const session = document.querySelector<HTMLInputElement>("#vocalSession")!;
@@ -98,7 +98,7 @@ export function bindVocalTrack(setTrack: (track: VocalTrack | null) => void) {
       const { blob, label } = await read(request.signal);
       const track = await decodeVocalTrack(blob, expectedDuration);
       if (request.signal.aborted) return;
-      setTrack(track);
+      setTrack(track, blob instanceof File ? blob : new File([blob], "vocals.wav", { type: "audio/wav" }));
       status.textContent = label + " · Vocals ready";
     } catch (error) {
       if (!request.signal.aborted) status.textContent = error instanceof Error ? error.message : String(error);

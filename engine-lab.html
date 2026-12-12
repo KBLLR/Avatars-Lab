@@ -146,9 +146,9 @@
                 </div>
                 <div class="field-grid two-columns">
                   <label><span>Briefing voice</span><select id="directorVoiceModel"><option value="">Discovering local voices</option></select></label>
-                  <label class="checkbox-field"><span>Planning audio</span><span><input id="directorVoiceEnabled" type="checkbox" /> Hear briefings</span></label>
+                  <label class="checkbox-field"><span>Planning audio</span><span><input id="directorVoiceEnabled" type="checkbox" checked /> Hear briefings</span></label>
                 </div>
-                <output id="briefingAudioStatus" class="director-status" aria-live="polite">Enable Hear briefings for spoken planning updates.</output>
+                <output id="briefingAudioStatus" class="director-status" aria-live="polite">Briefings play during show planning when local TTS is available.</output>
                 <fieldset class="director-specialists">
                   <legend>Director council</legend>
                   <label><input type="checkbox" checked disabled />Performance · beats and choreography</label>
@@ -156,6 +156,7 @@
                   <label><input id="directorCameraEnabled" type="checkbox" checked />Camera · shots and transitions</label>
                   <label><input id="directorPostFxEnabled" type="checkbox" checked />PostFX · visual finish</label>
                 </fieldset>
+                <label class="checkbox-field"><span>Staging</span><span><input id="directorVaryStage" type="checkbox" checked /> Allow scene changes</span></label>
                 <button id="createShowButton" class="wide-command director-command" type="button"><i data-lucide="Clapperboard"></i>Create show</button>
                 <output id="directorStatus" class="director-status" aria-live="polite">Performance Director ready</output>
                 <output id="directorProvenance" class="director-provenance" hidden></output>

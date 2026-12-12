@@ -639,7 +639,12 @@ const loadActor = async (actor: PerformanceActor): Promise<boolean> => {
   }
 };
 
-const setVocalScore = bindVocalTrack((track) => controller.setVocals(track));
+let attachedVocals: File | undefined;
+const setVocalScore = bindVocalTrack((track, audio) => {
+  attachedVocals = audio;
+  controller.setVocals(track);
+  if (audio && !analysisPromise) scoreAnalysisStatus.textContent = "Vocals ready. Analyze score + singers to detect turns from this stem.";
+});
 
 const attachAudio = async (file: File, publishSource = true): Promise<void> => {
   setVocalScore();
@@ -689,6 +694,7 @@ const analyzeAttachedScore = async (): Promise<void> => {
   }
   const generation = ++analysisGeneration;
   const file = attachedAudioFile;
+  const vocals = attachedVocals;
   analyzeScoreButton.disabled = true;
   analyzeScoreButton.dataset.running = "true";
   scoreAnalysisStatus.textContent = "Reading signal, transcribing lyrics, then diarising singers on local MLX";
@@ -698,6 +704,7 @@ const analyzeAttachedScore = async (): Promise<void> => {
   const candidates = actorIds.length ? actorIds : project.actors.map((actor) => actor.id);
   analysisPromise = analyzeSong({
     file,
+    vocals,
     gatewayBaseUrl: mlxConfig.audioBaseUrl,
     sttModel: mlxConfig.sttModel,
     actorIds: candidates,
@@ -708,7 +715,10 @@ const analyzeAttachedScore = async (): Promise<void> => {
     markDirty();
     refreshProjectControls();
     scheduleCompile(0);
-    if (analysis.warnings.length) showNotice(analysis.warnings.join(" "));
+    if (analysis.warnings.length) {
+      scoreAnalysisStatus.textContent += " · " + analysis.warnings.join(" ");
+      showNotice(analysis.warnings.join(" "));
+    }
   }).catch((error) => {
     if (generation !== analysisGeneration) return;
     const message = error instanceof Error ? error.message : String(error);
@@ -971,6 +981,7 @@ const setDirectorRunning = (running: boolean): void => {
   directorStyle.disabled = running;
   directorVoiceModel.disabled = running;
   directorVoiceEnabled.disabled = running;
+  element<HTMLInputElement>("directorVaryStage").disabled = running;
 };
 
 const draftDirectorBrief = async (): Promise<void> => {
@@ -987,6 +998,7 @@ const draftDirectorBrief = async (): Promise<void> => {
   const context = {
     title, style, score: score?.name, durationSeconds: project.durationMs / 1000, cast,
     tempoBpm: analysis?.tempoBpm,
+    availableStages: catalog.environments.map(({ label }) => label),
     sections: analysis?.segments.slice(0, 12).map(({ startMs, endMs, energy }) => ({ startMs, endMs, energy })),
     operatorNotes: initialBrief,
   };
@@ -1090,6 +1102,7 @@ const createDirectedShow = async (): Promise<void> => {
       model,
       style,
       enabledDirectors,
+      varyStage: element<HTMLInputElement>("directorVaryStage").checked,
       musicAnalysis: draft.audio?.analysis,
     }, {
       onProgress: (stage, status, message) => {
@@ -1190,6 +1203,12 @@ const bindEvents = (): void => {
   draftBriefButton.disabled = false;
   draftBriefButton.addEventListener("click", () => void draftDirectorBrief());
   createShowButton.addEventListener("click", () => void createDirectedShow());
+  const narrationPreference = "avatarLabs.performanceEngine.hearBriefings";
+  try { directorVoiceEnabled.checked = localStorage.getItem(narrationPreference) !== "off"; } catch { /* use page default */ }
+  directorVoiceEnabled.addEventListener("change", () => {
+    try { localStorage.setItem(narrationPreference, directorVoiceEnabled.checked ? "on" : "off"); } catch { /* session only */ }
+    briefingAudioStatus.textContent = directorVoiceEnabled.checked ? "Briefings enabled for the next show" : "Briefings muted";
+  });
   analyzeScoreButton.addEventListener("click", () => void analyzeAttachedScore());
   addManualSingerButton.addEventListener("click", () => {
     if (!project.audio?.analysis) return;

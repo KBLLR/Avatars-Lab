@@ -463,6 +463,7 @@ test("Performance Director council creates a verified editable show from the com
 test("Score analysis diarises singers and drives audible planning, lipsync, cinematic cues, and stage physics", async ({ page }) => {
   test.setTimeout(180_000);
   const ttsRequests = [];
+  const transcriptionUploads = [];
   const directorRequests = [];
   await page.route("**/api/llm/health", (route) => route.fulfill({ json: residentHealth("text/director-test") }));
   await page.route("**/api/llm/v1/models", (route) => route.fulfill({
@@ -475,7 +476,9 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
       ],
     }),
   }));
-  await page.route("**/api/audio/voice-snip/transcribe-file", (route) => route.fulfill({
+  await page.route("**/api/audio/voice-snip/transcribe-file", (route) => {
+    transcriptionUploads.push(route.request().postDataBuffer().toString("latin1"));
+    return route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({
       text: "We rise together then answer from the dark",
@@ -486,7 +489,8 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
         { start: 2, end: 4, text: "Then answer from the dark" },
       ],
     }),
-  }));
+    });
+  });
   await page.route("**/api/audio/voice-snip/diarise", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({ segments: [
@@ -517,6 +521,7 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
       sections.forEach((section, index) => {
         section.light = index === 1 ? "noir" : index === 2 ? "neon" : "frost";
         section.actions = [{ time_ms: section.start_ms, action: "stage_particles", args: { preset: index === 2 ? "sparks" : "dust" } }];
+        if (index === 2) section.actions.push({ time_ms: section.start_ms, action: "set_environment", args: { preset: "room:facial-lab" } });
       });
     } else if (prompt.includes("CAMERA DIRECTOR")) {
       thoughts = "Singer close-ups alternate with a moving ensemble master.";
@@ -563,8 +568,14 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
   await expect(page.locator(".speaker-assignment-row")).toHaveCount(2);
   expect((await page.evaluate(() => window.__performanceEngineResult)).analysisReady).toBe(true);
 
-  await expect(page.locator("#directorVoiceEnabled")).not.toBeChecked();
-  await page.locator("#directorVoiceEnabled").check();
+  await page.setInputFiles("#vocalInput", {
+    name: "isolated-vocals.wav", mimeType: "audio/wav", buffer: makeTestWav(),
+  });
+  await expect(page.locator("#vocalStatus")).toContainText("Vocals ready");
+  await page.locator("#analyzeScoreButton").click();
+  await expect(page.locator("#scoreAnalysisStatus")).toContainText("2 singers");
+  expect(transcriptionUploads.at(-1)).toContain('filename="isolated-vocals.wav"');
+  await expect(page.locator("#directorVoiceEnabled")).toBeChecked();
   await page.fill("#directorBrief", "A cinematic duet with dynamic singer coverage, practical light, and a physical celebration at the lift.");
   await page.locator("#createShowButton").click();
   await expect(page.locator("#directorPlanningOverlay")).toBeVisible();
@@ -585,6 +596,8 @@ test("Score analysis diarises singers and drives audible planning, lipsync, cine
   expect(saved.audio.analysis.speakers).toHaveLength(2);
   expect(saved.tracks.filter((track) => track.kind === "lipsync")).toHaveLength(2);
   expect(saved.tracks.some((track) => track.kind === "stagefx")).toBe(true);
+  expect(saved.tracks.find((track) => track.kind === "environment").clips.map((clip) => clip.data.environmentId))
+    .toContain("room:facial-lab");
   const cameraClips = saved.tracks.find((track) => track.kind === "camera").clips;
   expect(cameraClips.some((clip) => clip.data.movement === "orbit")).toBe(true);
   expect(cameraClips.every((clip) => typeof clip.data.lensMm === "number")).toBe(true);

@@ -198,6 +198,8 @@ export class DirectorOrchestrator {
       // ─────────────────────────────────────────────────────────
 
       const stageContext: StageDirectorContext = {
+        brief: performanceContext?.brief,
+        environments: performanceContext?.stageEnvironments,
         performancePlan: performanceResult.plan
       };
 

@@ -8,6 +8,7 @@ import { PERFORMANCE_ACTIONS_COMPACT, InputSection, MOODS, GESTURES } from "./ty
 
 export interface PerformanceDirectorContext {
   brief?: string;
+  stageEnvironments?: string[];
   cast?: Array<{
     id: string;
     label: string;

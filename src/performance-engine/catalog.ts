@@ -52,6 +52,23 @@ const ENVIRONMENTS: PerformanceEnvironment[] = [
     exposure: 1.15,
     backgroundIntensity: 0.4,
     environmentIntensity: 0.75
+  },
+  {
+    id: "room:facial-lab",
+    label: "Whitebox Portrait Stage",
+    room: "facial-lab",
+    exposure: 1.08,
+    backgroundIntensity: 0.3,
+    environmentIntensity: 0.7
+  },
+  {
+    id: "room:sunset-backlot",
+    label: "Sunset Backlot",
+    room: "cyclorama",
+    hdriUrl: "/corex-assets/hdri/bambanani_sunset.hdr",
+    exposure: 1.04,
+    backgroundIntensity: 0.65,
+    environmentIntensity: 0.72
   }
 ];
 

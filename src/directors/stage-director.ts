@@ -8,6 +8,8 @@ import { STAGE_ACTIONS_COMPACT, InputSection, DirectorPlan, LIGHT_PRESETS } from
 
 export interface StageDirectorContext {
   performancePlan: DirectorPlan;
+  brief?: string;
+  environments?: string[];
 }
 
 export class StageDirector extends BaseDirector {
@@ -55,11 +57,10 @@ LIGHT PRESETS: ${LIGHT_PRESETS.join(", ")}
 - frost: cool, ethereal, blue-white
 - crimson: intense, passionate, red
 
-ENVIRONMENT PRESETS: studio, outdoor, neon-city, void, transparent, sunset-gradient
+SHOW BRIEF: ${context?.brief || "Use the supplied performance plan."}
+ENVIRONMENT PRESETS: ${context?.environments?.join(", ") || "studio, outdoor, neon-city, void, transparent, sunset-gradient"}
 - Use 'set_environment(preset: "name")' to change background.
-- "void" or "transparent" for minimal looks.
-- "neon-city" for cyberpunk/energetic.
-- "sunset-gradient" for warm/moody.
+- Use an exact listed preset, and hold it across adjacent sections unless the brief calls for a scene change.
 
 LIGHTING GRAMMAR:
 - low arousal / intimate: soft key, restrained fill, slow transitions
