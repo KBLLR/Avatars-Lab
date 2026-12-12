@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/src/styles/case-workbench.css" />
     <link rel="stylesheet" href="/src/styles/lab-design-shell.css" />
     <link rel="stylesheet" href="/src/styles/hg-harness.css" />
+    <link rel="stylesheet" href="/src/styles/avara.css" />
   </head>
   <body data-corex-shell data-avatar-labs-case-frame="hg-harness">
     <a class="lab-skip" href="#app">Skip to Human Generator</a>
@@ -15,21 +16,67 @@
       <div id="lab-header-actions" class="lab-header__actions"></div>
     </header>
     <nav id="lab-rail" class="lab-rail" aria-label="Avatar Labs navigation"></nav>
-    <main id="app" class="hg-workbench" tabindex="-1">
-      <section id="hg-stage" aria-label="TalkingHead preview"></section>
-      <section class="hg-controls" aria-label="Batch validation">
-        <label for="hg-files">Private HG batch files</label>
-        <input id="hg-files" type="file" accept=".glb,.json" multiple />
-        <p>Select the GLBs and <code>batch.json</code> from one local export.</p>
-        <div class="hg-actions">
-          <button id="hg-run" type="button" disabled>Validate and play batch</button>
-          <button id="hg-report" type="button" disabled>Save report</button>
+    <main id="app" class="avara-workbench" tabindex="-1">
+      <section class="avara-main" aria-label="Talk with AVARA">
+        <div id="avara-stage" class="avara-stage" data-mode="idle" data-view="orb">
+          <div id="avara-orb" class="avara-orb"></div>
+          <div id="avara-avatar" class="avara-avatar" aria-label="Built human preview" hidden></div>
+          <p class="avara-stage__name">AVARA</p>
         </div>
-        <output id="hg-status" role="status">Waiting for batch files</output>
-        <ol id="hg-results" aria-label="Avatar results"></ol>
+        <div class="avara-dialogue">
+          <p id="avara-you" class="avara-you"></p>
+          <p id="avara-message" class="avara-message" aria-live="polite"></p>
+          <div id="avara-options" class="avara-options" role="group" aria-label="AVARA options"></div>
+          <p id="avara-mode" class="avara-mode"></p>
+        </div>
+        <form id="avara-input" class="avara-input">
+          <label for="avara-text" class="avara-sr">Message AVARA</label>
+          <input id="avara-text" type="text" autocomplete="off" placeholder="Describe the person, or pick an option" />
+          <button id="avara-send" type="submit">Send</button>
+          <button id="avara-talk" type="button" aria-pressed="false">Talk</button>
+        </form>
       </section>
+      <aside class="avara-side">
+        <section class="avara-spec" aria-labelledby="avara-spec-title">
+          <h2 id="avara-spec-title">Current human</h2>
+          <dl id="avara-spec-summary"></dl>
+          <p id="avara-spec-errors" class="avara-errors"></p>
+          <div class="avara-actions">
+            <button id="avara-build" type="button" disabled>Build human</button>
+            <button id="avara-save" type="button" disabled>Save to Warehouse</button>
+            <button id="avara-reset" type="button">Start over</button>
+          </div>
+          <div id="avara-progress" class="avara-progress" hidden>
+            <progress id="avara-progress-bar" max="100" value="0" aria-label="Build progress"></progress>
+            <pre id="avara-log"></pre>
+          </div>
+        </section>
+        <section class="avara-gallery" aria-labelledby="avara-gallery-title">
+          <h2 id="avara-gallery-title">Created humans</h2>
+          <p id="avara-gallery-note" class="avara-mode"></p>
+          <div id="avara-gallery" class="avara-gallery__grid" role="group" aria-label="Created humans gallery"></div>
+        </section>
+      </aside>
+      <details id="hg-drawer" class="hg-drawer">
+        <summary>Validate batch</summary>
+        <div class="hg-workbench">
+          <section id="hg-stage" aria-label="TalkingHead preview"></section>
+          <section class="hg-controls" aria-label="Batch validation">
+            <label for="hg-files">Private HG batch files</label>
+            <input id="hg-files" type="file" accept=".glb,.json" multiple />
+            <p>Select the GLBs and <code>batch.json</code> from one local export.</p>
+            <div class="hg-actions">
+              <button id="hg-run" type="button" disabled>Validate and play batch</button>
+              <button id="hg-report" type="button" disabled>Save report</button>
+            </div>
+            <output id="hg-status" role="status">Waiting for batch files</output>
+            <ol id="hg-results" aria-label="Avatar results"></ol>
+          </section>
+        </div>
+      </details>
     </main>
     <script type="module" src="/src/hg-harness.ts"></script>
+    <script type="module" src="/src/avara/app.ts"></script>
     <script type="module" src="/src/cases/workbench-shell.ts"></script>
     <script type="module" src="/src/cases/lab-shell.ts"></script>
   </body>

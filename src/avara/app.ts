@@ -1,0 +1,471 @@
+import { TalkingHead } from "@met4citizen/talkinghead";
+import { disposeHead, getDefaultHeadAudioConfig, initHeadAudio } from "../avatar/head-manager";
+import { transcribeAudio } from "../avatar/audio-decoder";
+import { getMlxConfig } from "../mlx-config";
+import { COREX_GATEWAY_URL } from "../runtime/corex-client";
+import { readResidentTextStatus } from "../runtime/model-registry";
+import { requestResidentReply } from "../runtime/openresponses-client";
+import { streamSpeech } from "../runtime/audio-stream";
+import { AvaraOrb, meter, type OrbMode } from "./orb";
+import {
+  ENTRIES, STEPS, UNSUPPORTED, applyEntry, deepMerge, entryById, matchText, nameFor, newSpec, nextStep,
+  optionsFor, summarize, validateSpec, type Gender, type Option, type Spec,
+} from "./spec";
+import { AvaraWarehouse, type Human } from "./warehouse";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const stageEl = $<HTMLElement>("avara-stage");
+const orbHost = $<HTMLElement>("avara-orb");
+const avatarHost = $<HTMLElement>("avara-avatar");
+const messageEl = $<HTMLElement>("avara-message");
+const youEl = $<HTMLElement>("avara-you");
+const optionsEl = $<HTMLElement>("avara-options");
+const modeEl = $<HTMLElement>("avara-mode");
+const summaryEl = $<HTMLElement>("avara-spec-summary");
+const errorsEl = $<HTMLElement>("avara-spec-errors");
+const buildBtn = $<HTMLButtonElement>("avara-build");
+const saveBtn = $<HTMLButtonElement>("avara-save");
+const resetBtn = $<HTMLButtonElement>("avara-reset");
+const progressEl = $<HTMLElement>("avara-progress");
+const progressBar = $<HTMLProgressElement>("avara-progress-bar");
+const logEl = $<HTMLElement>("avara-log");
+const form = $<HTMLFormElement>("avara-input");
+const textEl = $<HTMLInputElement>("avara-text");
+const talkBtn = $<HTMLButtonElement>("avara-talk");
+const galleryEl = $<HTMLElement>("avara-gallery");
+const galleryNote = $<HTMLElement>("avara-gallery-note");
+
+const IDLE_URL = "/performance-assets/animations/idle_humanoid_standing_neutral_01.fbx";
+const config = getMlxConfig();
+// Same fallback the Settings page shows when VITE_MLX_DEFAULT_STT_MODEL is unset.
+const sttModel = config.sttModel || "whisper-large-v3-turbo";
+const warehouse = new AvaraWarehouse(config.warehouseBaseUrl || "http://127.0.0.1:5202");
+const orb = new AvaraOrb(orbHost);
+const audioCtx = new AudioContext();
+const analyser = audioCtx.createAnalyser();
+analyser.fftSize = 1024;
+analyser.connect(audioCtx.destination);
+const level = meter(analyser);
+
+let spec: Spec = newSpec();
+const chosen = new Map<string, string>();
+const done = new Set<string>();
+const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+let mode: "gateway" | "guided" = "guided";
+let residentModel: string | undefined;
+let speechReady = false;
+let ready = false;
+let building = false;
+let current: Human | null = null;
+let head: TalkingHead | null = null;
+let humans: Human[] = [];
+let metering = 0;
+
+const setMode = (value: OrbMode) => { orb.setMode(value); stageEl.dataset.mode = value; };
+const startMeter = (source: () => number) => {
+  cancelAnimationFrame(metering);
+  const tick = () => { orb.setLevel(source()); metering = requestAnimationFrame(tick); };
+  tick();
+};
+const stopMeter = () => { cancelAnimationFrame(metering); orb.setLevel(0); };
+
+function renderSpec() {
+  summaryEl.replaceChildren(...summarize(spec, chosen).flatMap(([key, value]) => {
+    const dt = document.createElement("dt"); dt.textContent = key;
+    const dd = document.createElement("dd"); dd.textContent = value;
+    return [dt, dd];
+  }));
+  const errors = validateSpec(spec);
+  errorsEl.textContent = errors.length ? errors.slice(0, 3).join("; ") : "";
+  buildBtn.disabled = building || !ready || errors.length > 0;
+  stageEl.dataset.ready = String(ready);
+}
+
+function say(message: string, options: Option[]) {
+  messageEl.textContent = message;
+  optionsEl.replaceChildren(...options.map((option) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "avara-chip";
+    chip.dataset.optionId = option.id;
+    chip.textContent = option.label;
+    chip.addEventListener("click", () => void choose(option));
+    return chip;
+  }));
+  history.push({ role: "assistant", content: message });
+  renderSpec();
+  void speak(message);
+}
+
+const stepFor = (category: string) => STEPS.find((step) => step.category === category);
+
+function applyOption(option: Option): boolean {
+  if (option.id.startsWith("gender:")) {
+    const gender = option.id.slice(7) as Gender;
+    spec = newSpec(gender);
+    chosen.clear(); done.clear(); done.add("gender");
+    return true;
+  }
+  if (option.id === "skip") {
+    const step = nextStep(spec, done);
+    if (step) done.add(step.id);
+    return true;
+  }
+  const entry = entryById(option.id);
+  if (!entry || !entry.genders.includes(spec.gender)) return false;
+  applyEntry(spec, entry);
+  chosen.set(entry.category, entry.id);
+  const step = stepFor(entry.category);
+  if (step) done.add(step.id);
+  return true;
+}
+
+function guidedNext(prefix = "") {
+  const step = nextStep(spec, done);
+  if (!step) {
+    ready = true;
+    spec.name = nameFor(spec, chosen);
+    const summary = summarize(spec, chosen).map(([key, value]) => `${key.toLowerCase()} ${value}`).join(", ");
+    say(`${prefix}That's everything I need: ${summary}. Shall I build them? It takes about a minute in Blender.`,
+      [{ id: "action:build", label: "Build human" }, { id: "action:restart", label: "Start over" }]);
+    return;
+  }
+  ready = false;
+  say(prefix + step.question, optionsFor(step, spec.gender));
+}
+
+function systemPrompt(): string {
+  const ids = new Map<string, string[]>();
+  for (const entry of ENTRIES) if (entry.genders.includes(spec.gender)) ids.set(entry.category, [...(ids.get(entry.category) ?? []), entry.id]);
+  return [
+    "You are AVARA, the Avatar Labs orchestrator, running the humans-on-demand skill: turn a short dialogue into a human-spec for Human Generator 4.0.38.",
+    "Ask at most one short question per turn, only for what is missing (gender, age, height/build, skin tone, hair style and colour, facial hair, outfit, shoes). Never ask for key names. Confirm in plain words before building.",
+    "Supported: realistic adults aged 20-70, height 150-200 cm. Unsupported (say so and offer the closest option): " + UNSUPPORTED.join("; ") + ".",
+    "Reply with ONE JSON object and nothing else: {\"message\": string, \"options\": [{\"label\": string, \"vocabularyId\"?: string}], \"specPatch\": object, \"ready\": boolean}.",
+    "Prefer options that carry a vocabularyId from this list (the client applies them). specPatch uses only schema fields: age.years, height.cm, name, gender.",
+    "Set ready=true only when the user has confirmed the summary.",
+    "Vocabulary ids by category: " + [...ids].map(([category, list]) => category + ": " + list.slice(0, 24).join(", ")).join(" | "),
+    "Current spec: " + JSON.stringify(spec),
+  ].join("\n");
+}
+
+function parseTurn(text: string) {
+  const start = text.indexOf("{"), end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("AVARA's reply was not JSON.");
+  const turn = JSON.parse(text.slice(start, end + 1));
+  if (typeof turn?.message !== "string") throw new Error("AVARA's reply had no message.");
+  return turn as { message: string; options?: Array<{ label?: string; vocabularyId?: string }>; specPatch?: Record<string, unknown>; ready?: boolean };
+}
+
+async function gatewayTurn(userText: string) {
+  setMode("thinking");
+  history.push({ role: "user", content: userText });
+  try {
+    const reply = await requestResidentReply({
+      baseUrl: COREX_GATEWAY_URL, expectedModel: residentModel, input: history.slice(-16),
+      instructions: systemPrompt(), maxOutputTokens: 700,
+    });
+    const turn = parseTurn(reply);
+    history.pop(); // say() records the assistant message
+    if (turn.specPatch && typeof turn.specPatch === "object") {
+      const trial = deepMerge(structuredClone(spec), turn.specPatch);
+      const errors = validateSpec(trial);
+      if (errors.length) errorsEl.textContent = "Ignored an invalid change from AVARA: " + errors[0];
+      else spec = trial as Spec;
+    }
+    const options: Option[] = (turn.options ?? []).slice(0, 12).flatMap((option) => {
+      const entry = option.vocabularyId ? entryById(option.vocabularyId) : undefined;
+      if (entry) return [{ id: entry.id, label: option.label || entry.phrases[0] }];
+      return option.label ? [{ id: "say:" + option.label, label: option.label }] : [];
+    });
+    ready = Boolean(turn.ready) && !validateSpec(spec).length;
+    if (ready) {
+      if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
+      options.unshift({ id: "action:build", label: "Build human" });
+    }
+    setMode("idle");
+    say(turn.message, options);
+  } catch (error) {
+    mode = "guided";
+    updateModeLabel(error instanceof Error ? error.message : String(error));
+    setMode("idle");
+    guidedNext("The Gateway didn't answer, so I'll guide you with options. ");
+  }
+}
+
+async function choose(option: Option) {
+  if (option.id === "action:build") return build();
+  if (option.id === "action:restart") return reset();
+  if (option.id === "action:save") return save();
+  youEl.textContent = "You: " + option.label;
+  if (option.id.startsWith("say:")) return handleText(option.label);
+  const applied = applyOption(option);
+  if (mode === "gateway") return gatewayTurn(`I choose: ${option.label}${applied && !option.id.startsWith("gender:") && option.id !== "skip" ? ` (vocabularyId ${option.id})` : ""}`);
+  guidedNext();
+}
+
+async function handleText(text: string) {
+  const value = text.trim();
+  if (!value) return;
+  youEl.textContent = "You: " + value;
+  if (mode === "gateway") return gatewayTurn(value);
+  const lower = value.toLowerCase();
+  if (/\b(build|go ahead|yes|create)\b/u.test(lower) && ready) return build();
+  if (/\b(glasses|tattoo|scar|piercing|hat|child|kid|teen|baby|elf|alien)\b/u.test(lower)) {
+    return guidedNext("That isn't something this Human Generator install supports, so let's stay with what it can do. ");
+  }
+  const before = spec.gender;
+  const { matched, gender } = matchText(value, spec);
+  if (gender) { done.add("gender"); if (gender !== before) { chosen.clear(); } }
+  for (const entry of matched) {
+    chosen.set(entry.category, entry.id);
+    const step = stepFor(entry.category);
+    if (step) done.add(step.id);
+  }
+  if (/\b\d{2}\s*(?:years?|yo)\b/u.test(lower)) done.add("age");
+  if (/\b\d{3}\s*cm\b/u.test(lower)) done.add("height");
+  const names = matched.map((entry) => entry.phrases[0]);
+  guidedNext(names.length || gender ? `Got it${names.length ? ": " + names.join(", ") : ""}. ` : "I couldn't match that to Human Generator options, so pick one below. ");
+}
+
+async function speak(text: string) {
+  if (!speechReady || talkBtn.getAttribute("aria-pressed") === "true") return;
+  try {
+    const ctx = head?.audioCtx ?? audioCtx;
+    if (ctx.state !== "running") await ctx.resume();
+    const chunks: Float32Array[] = [];
+    await streamSpeech({
+      input: text, voice: config.ttsVoice || "default", model: config.ttsModel || "tts/qwen",
+      destinationSampleRate: ctx.sampleRate, onChunk: (samples) => chunks.push(samples),
+    });
+    const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    if (!length) return;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    let offset = 0;
+    for (const chunk of chunks) { buffer.copyToChannel(chunk as Float32Array<ArrayBuffer>, 0, offset); offset += chunk.length; }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    if (head) source.connect(head.audioSpeechGainNode);
+    else { source.connect(analyser); startMeter(level); }
+    setMode("speaking");
+    await new Promise<void>((resolve) => { source.onended = () => resolve(); source.start(); });
+  } catch (error) {
+    modeEl.dataset.tts = "failed";
+    console.warn("AVARA speech failed", error);
+  } finally {
+    stopMeter();
+    if (!building) setMode("idle");
+  }
+}
+
+let recorder: MediaRecorder | null = null;
+async function toggleTalk() {
+  if (recorder) { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (audioCtx.state !== "running") await audioCtx.resume();
+    const mic = audioCtx.createMediaStreamSource(stream);
+    const micAnalyser = audioCtx.createAnalyser();
+    micAnalyser.fftSize = 1024;
+    mic.connect(micAnalyser);
+    startMeter(meter(micAnalyser));
+    const parts: Blob[] = [];
+    const active = new MediaRecorder(stream);
+    recorder = active;
+    active.ondataavailable = (event) => { if (event.data.size) parts.push(event.data); };
+    active.onstop = async () => {
+      recorder = null;
+      stream.getTracks().forEach((track) => track.stop());
+      mic.disconnect();
+      stopMeter();
+      talkBtn.setAttribute("aria-pressed", "false");
+      talkBtn.textContent = "Talk";
+      setMode("idle");
+      if (!speechReady) { messageEl.textContent = "Voice needs the Core-X Gateway speech service. Type your message instead."; return; }
+      try {
+        setMode("thinking");
+        const file = new File(parts, "avara-talk.webm", { type: active.mimeType || "audio/webm" });
+        const { text } = await transcribeAudio(file, { audioBaseUrl: config.audioBaseUrl, sttModel }, () => {});
+        setMode("idle");
+        await handleText(text);
+      } catch (error) {
+        setMode("idle");
+        messageEl.textContent = "I couldn't hear that: " + (error instanceof Error ? error.message : String(error));
+      }
+    };
+    active.start();
+    talkBtn.setAttribute("aria-pressed", "true");
+    talkBtn.textContent = "Stop";
+    setMode("listening");
+  } catch (error) {
+    recorder = null;
+    talkBtn.setAttribute("aria-pressed", "false");
+    messageEl.textContent = "The microphone is unavailable: " + (error instanceof Error ? error.message : String(error));
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function build() {
+  const errors = validateSpec(spec);
+  if (building || errors.length) { errorsEl.textContent = errors.join("; "); return; }
+  if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
+  building = true; renderSpec(); setMode("building");
+  progressEl.hidden = false; progressBar.value = 2; logEl.textContent = "";
+  try {
+    const response = await fetch("/api/avara/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec }) });
+    const started = await response.json();
+    if (!response.ok) throw new Error([started.error, ...(started.errors ?? [])].filter(Boolean).join(" "));
+    say(`Building ${spec.name} in Blender with baked skin. I'll show them when they're ready.`, []);
+    let job = started;
+    while (job.state === "running" || job.state === "validating") {
+      await sleep(1500);
+      job = await (await fetch("/api/avara/build", { cache: "no-store" })).json();
+      const lines: string[] = job.lines ?? [];
+      logEl.textContent = lines.slice(-8).join("\n");
+      const text = lines.join("\n");
+      const stage = /Finished glTF/u.test(text) ? 95 : /glTF/u.test(text) ? 85 : /[Bb]ak/u.test(text) ? 60 : Math.min(50, (job.lineCount ?? 0) / 4);
+      progressBar.value = Math.max(progressBar.value, stage);
+    }
+    if (job.state !== "done" || !job.human) throw new Error("The build failed: " + ((job.errors ?? []).join(" ") || (job.lines ?? []).slice(-3).join(" ")));
+    progressBar.value = 100;
+    current = { ...job.human, source: "local" };
+    await refreshGallery();
+    await showHuman(current!);
+    say(`Here's ${current!.name}. Want to keep them in the Warehouse so the whole lab can use them?`,
+      [{ id: "action:save", label: "Save to Warehouse" }, { id: "action:restart", label: "Create another" }]);
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error), [{ id: "action:build", label: "Try again" }, { id: "action:restart", label: "Start over" }]);
+  } finally {
+    building = false;
+    if (stageEl.dataset.view !== "avatar") setMode("idle");
+    renderSpec();
+  }
+}
+
+async function showHuman(human: Human) {
+  current = human;
+  stageEl.dataset.view = "avatar";
+  avatarHost.hidden = false;
+  avatarHost.dataset.state = "loading";
+  avatarHost.dataset.humanId = human.id;
+  if (head) { disposeHead(head); head = null; avatarHost.replaceChildren(); }
+  head = new TalkingHead(avatarHost, { cameraView: "full", lipsyncModules: [], ttsEndpoint: "N/A" });
+  await head.showAvatar({ url: human.glb, body: human.gender === "male" ? "M" : "F", avatarMood: "neutral" });
+  let idle = "mood";
+  try {
+    await Promise.race([head.playAnimation(IDLE_URL, null, 3600, 0, 0.01), sleep(8000).then(() => { throw new Error("idle timeout"); })]);
+    idle = "mixamo";
+  } catch { /* TalkingHead's neutral mood keeps breathing, blinking and head motion */ }
+  try { await initHeadAudio(head, getDefaultHeadAudioConfig(), () => {}); } catch { /* lip sync needs HeadAudio; speech still plays */ }
+  avatarHost.dataset.state = "idle";
+  avatarHost.dataset.idle = idle;
+  setMode("idle");
+  saveBtn.disabled = human.source !== "local" || humans.some((item) => item.source === "warehouse" && item.id === human.id);
+  for (const card of galleryEl.querySelectorAll<HTMLElement>(".avara-card")) card.setAttribute("aria-current", String(card.dataset.humanId === human.id));
+}
+
+async function save() {
+  if (!current || current.source !== "local") return;
+  saveBtn.disabled = true;
+  try {
+    const id = await warehouse.save(current);
+    say(`Saved ${current.name} to the Warehouse as ${id}.`, [{ id: "action:restart", label: "Create another" }]);
+    await refreshGallery();
+  } catch (error) {
+    saveBtn.disabled = false;
+    say("I couldn't save to the Warehouse: " + (error instanceof Error ? error.message : String(error)), [{ id: "action:save", label: "Try again" }]);
+  }
+}
+
+const describe = (human: Human) => {
+  const s = human.spec ?? {};
+  return [s.gender === "male" ? "Man" : s.gender === "female" ? "Woman" : null, s.age?.years ? `${s.age.years} y` : null, s.height?.cm ? `${s.height.cm} cm` : null]
+    .filter(Boolean).join(" · ");
+};
+
+async function refreshGallery() {
+  let local: Human[] = [];
+  let saved: Human[] = [];
+  const notes: string[] = [];
+  try {
+    const response = await fetch("/api/avara/humans", { cache: "no-store" });
+    if (!response.ok) throw new Error(String(response.status));
+    local = ((await response.json()).humans as Human[]).map((human) => ({ ...human, source: "local" as const }));
+  } catch { notes.push("Local builds unavailable."); }
+  try { saved = await warehouse.list(); } catch { notes.push("Warehouse offline."); }
+  const savedIds = new Set(saved.map((item) => item.id));
+  humans = [...saved, ...local.filter((item) => !savedIds.has(item.id))];
+  galleryNote.textContent = notes.join(" ");
+  galleryEl.replaceChildren(...humans.map((human) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "avara-card";
+    card.dataset.humanId = human.id;
+    card.dataset.source = human.source;
+    const thumb = document.createElement(human.thumbnail ? "img" : "span");
+    thumb.className = "avara-card__thumb";
+    if (human.thumbnail) Object.assign(thumb, { src: human.thumbnail, alt: "", loading: "lazy" });
+    else thumb.textContent = human.name.slice(0, 2).toUpperCase();
+    const text = document.createElement("span");
+    text.className = "avara-card__text";
+    const date = human.createdAt ? new Date(human.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+    text.innerHTML = "<strong></strong><small></small><small></small>";
+    const [name, when, summary] = text.children;
+    name.textContent = human.name;
+    when.textContent = date;
+    summary.textContent = describe(human);
+    const badge = document.createElement("span");
+    badge.className = "lab-badge avara-card__badge";
+    badge.textContent = human.source === "warehouse" ? "Saved" : "Local";
+    card.append(thumb, text, badge);
+    card.addEventListener("click", () => void showHuman(human));
+    return card;
+  }));
+  if (!humans.length) galleryEl.textContent = "No humans yet. Talk to AVARA to create one.";
+}
+
+function reset() {
+  spec = newSpec(); chosen.clear(); done.clear(); ready = false; history.length = 0;
+  youEl.textContent = ""; errorsEl.textContent = ""; progressEl.hidden = true;
+  stageEl.dataset.view = "orb"; avatarHost.hidden = true;
+  if (head) { disposeHead(head); head = null; avatarHost.replaceChildren(); }
+  saveBtn.disabled = true;
+  if (mode === "gateway") void gatewayTurn("Hi AVARA, I'd like to create a new human.");
+  else guidedNext();
+}
+
+function updateModeLabel(reason = "") {
+  modeEl.textContent = mode === "gateway"
+    ? `Talking through the Core-X Gateway (${residentModel})${speechReady ? " with voice" : ""}.`
+    : `Guided mode: the Core-X Gateway is offline${reason ? ` (${reason})` : ""}, so AVARA offers Human Generator options.`;
+  modeEl.dataset.mode = mode;
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const value = textEl.value;
+  textEl.value = "";
+  void handleText(value);
+});
+talkBtn.addEventListener("click", () => void toggleTalk());
+buildBtn.addEventListener("click", () => void build());
+saveBtn.addEventListener("click", () => void save());
+resetBtn.addEventListener("click", reset);
+document.addEventListener("pointerdown", () => { if (audioCtx.state !== "running") void audioCtx.resume(); }, { once: true });
+
+async function start() {
+  setMode("thinking");
+  const status = await readResidentTextStatus(COREX_GATEWAY_URL);
+  try {
+    const health = await (await fetch(COREX_GATEWAY_URL + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json();
+    speechReady = health?.services?.["mlx-audio"]?.status === "healthy";
+  } catch { speechReady = false; }
+  if (status.state === "ready") { mode = "gateway"; residentModel = status.model; }
+  updateModeLabel(status.state === "ready" ? "" : status.state);
+  setMode("idle");
+  void refreshGallery();
+  document.body.dataset.avaraReady = "true";
+  reset();
+}
+void start();
