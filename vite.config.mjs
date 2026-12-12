@@ -1,4 +1,5 @@
 import { registerMuseTalkChat } from "./scripts/musetalk/live-chat.mjs";
+import { registerAvaraBuilder } from "./scripts/avatars/avara-builder.mjs";
 import { defineConfig, loadEnv } from "vite";
 import { basename, dirname, extname, relative, resolve, sep } from "node:path";
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -504,6 +505,8 @@ const ecosystemAssetsPlugin = () => ({
   name: "ecosystem-assets",
   configureServer(server) {
     registerHealthCheck(server.middlewares);
+    // Dev only: AVARA Humans on Demand builds (Blender headless) and private var/hg-out/avara-* reads.
+    registerAvaraBuilder(server.middlewares, { root, isLocal: isLocalStageRequest });
     registerSpeechBackdropThumbnails(server.middlewares);
     registerB3Preview(server.middlewares, server.config.mode);
     registerClaireRig(server.middlewares, server.config.mode);
