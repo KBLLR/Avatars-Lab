@@ -54,10 +54,9 @@ test("Stage Director plays the mix and keeps the jaw neutral through an instrume
       encodeWords: () => [], applyLightPreset: noop, setHud: noop, updateStatus: noop, updateHero: noop,
     });
     await controller.performSong();
-    const markers = playback.mtimes.map((time, index) => ({ time, fn: playback.markers[index] }))
-      .sort((a, b) => a.time - b.time);
     for (const time of [500, 1500, 2500]) {
-      while (markers.length && markers[0].time <= time) markers.shift().fn();
+      head.audioCtx.currentTime = time / 1000;
+      await new Promise(requestAnimationFrame);
       jaw[time] = level;
     }
     controller.stopPerformance();
@@ -144,7 +143,7 @@ for (const stage of [true, false]) {
     if (stage) {
       await expect(page.locator("#status")).toContainText("Avatar ready", { timeout: 45_000 });
     } else {
-      await page.waitForFunction(() => window.__performanceEngineResult?.actorsReady > 0);
+      await page.waitForFunction(() => window.__performanceEngineResult?.ready === true);
     }
     await page.evaluate(async (stage) => {
       const resources = performance.getEntriesByType("resource").map((entry) => entry.name);
@@ -200,3 +199,22 @@ for (const stage of [true, false]) {
     expect(samples[3].time - samples[2].time).toBeLessThan(1400);
   });
 }
+
+test("uses Gateway transcription when Voice Snipper is offline", async ({ page }) => {
+  await page.route("**/voice-snip/transcribe-file", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/v1/audio/transcriptions", (route) => route.fulfill({
+    json: { segments: [{ start: 0, end: 0.9, text: "The first line" }] },
+  }));
+  const analysis = await page.evaluate(async (mix) => {
+    const { analyzeSong } = await import("/src/performance-engine/music-analysis.ts");
+    return analyzeSong({
+      file: new File([new Uint8Array(mix)], "score.wav", { type: "audio/wav" }),
+      gatewayBaseUrl: "/api/audio",
+      sttModel: "whisper",
+      actorIds: ["lead"],
+    });
+  }, wav(false));
+  expect(analysis.segments[0].text).toBe("The first line");
+  expect(analysis.source.transcription).toBe("whisper");
+  expect(analysis.source.diarisation).toBeUndefined();
+});

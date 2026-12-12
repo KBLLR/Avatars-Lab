@@ -643,15 +643,15 @@ const attachAudio = async (file: File, publishSource = true): Promise<void> => {
   audioElement?.pause();
   audioFile = publishSource ? file : null;
   attachedAudioFile = file;
-  audioElement = new Audio(URL.createObjectURL(file));
-  audioElement.preload = "auto";
-  audioElement.muted = false;
-  audioElement.volume = 1;
-  await new Promise<void>((resolve) => {
-    const done = () => resolve();
-    audioElement!.addEventListener("loadedmetadata", done, { once: true });
-    audioElement!.addEventListener("error", done, { once: true });
+  const candidate = new Audio();
+  audioElement = candidate;
+  candidate.preload = "auto";
+  await new Promise<void>((resolve, reject) => {
+    candidate.addEventListener("loadedmetadata", () => resolve(), { once: true });
+    candidate.addEventListener("error", () => reject(new Error("Could not read the score audio.")), { once: true });
+    candidate.src = URL.createObjectURL(file);
   });
+  if (candidate !== audioElement) return;
   const durationMs = Number.isFinite(audioElement.duration) ? Math.round(audioElement.duration * 1000) : undefined;
   project.audio = {
     name: file.name,
@@ -1206,9 +1206,14 @@ const bindEvents = (): void => {
       .then((nextProject) => applyProject(nextProject, "Imported"))
       .catch((error) => reportError(`Import failed: ${String(error)}`));
   });
-  element<HTMLButtonElement>("audioButton").addEventListener("click", () => element<HTMLInputElement>("audioInput").click());
+  const scorePicker = element<HTMLInputElement>("audioInput");
+  const scoreButton = element<HTMLButtonElement>("audioButton");
+  scoreButton.addEventListener("click", () => scorePicker.click());
+  scorePicker.disabled = false;
+  scoreButton.disabled = false;
   element<HTMLInputElement>("audioInput").addEventListener("change", (event) => {
     const file = (event.currentTarget as HTMLInputElement).files?.[0];
+    scorePicker.value = "";
     if (file) void attachAudio(file)
       .then(() => analyzeAttachedScore())
       .catch((error) => reportError(String(error)));

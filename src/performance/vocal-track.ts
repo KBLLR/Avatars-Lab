@@ -28,19 +28,6 @@ export async function decodeVocalTrack(file: Blob, scoreDuration: number): Promi
   return { levels };
 }
 
-export function vocalMarkers(track: VocalTrack | null, setLevel: (level: number) => void) {
-  const markers: Array<() => void> = [];
-  const mtimes: number[] = [];
-  let previous = 0;
-  track?.levels.forEach((level, index) => {
-    if (level === previous) return;
-    previous = level;
-    mtimes.push(index * frameMs);
-    markers.push(() => setLevel(level));
-  });
-  return { markers, mtimes };
-}
-
 interface StemJob {
   job_id: string;
   status: string;

@@ -1,4 +1,4 @@
-import { vocalMarkers, type VocalTrack } from "./vocal-track";
+import { vocalLevelAt, type VocalTrack } from "./vocal-track";
 import {
   scheduleAction,
   buildMarkersFromPlan,
@@ -337,20 +337,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     }
 
     if (revision !== playbackRevision) return;
-    if (deps.getVocals) {
-      const setLevel = (level: number) => {
-        if (revision !== playbackRevision || !getState().performing) return;
-        activeHead.setValue("jawOpen", level);
-      };
-      resetMouth = () => activeHead.setValue("jawOpen", 0, 100);
-      resetMouth();
-      const vocal = vocalMarkers(deps.getVocals(), setLevel);
-      markers.mtimes.push(...vocal.mtimes);
-      markers.markers.push(...vocal.markers);
-    }
-    // Schedule just inside the audio buffer so TalkingHead delivers the last marker.
-    markers.mtimes.push(Math.max(0, durationMs - 25));
-    markers.markers.push(() => {
+    const complete = () => {
       if (revision !== playbackRevision || !getState().performing) return;
       resetMouth?.();
       resetMouth = undefined;
@@ -359,7 +346,11 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
       applyLightPreset("spotlight");
       setHud("Idle", getState().cameraSettings.view, "Spotlight", "Ready");
       updateStatus("Performance complete. Ready for next act.");
-    });
+    };
+    if (!deps.getVocals) {
+      markers.mtimes.push(Math.max(0, durationMs - 25));
+      markers.markers.push(complete);
+    }
 
     const hasVisemes = visemeTimings.visemes.length > 0;
 
@@ -402,7 +393,7 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
     if (isDuoMode && state.duoManager) {
       // For now, Avatar A speaks the performance
       // Future: distribute based on speak_to actions in the plan
-      state.duoManager.speak("avatar_a", {
+      await state.duoManager.speak("avatar_a", {
         audio: state.audioBuffer,
         words: timings.words,
         wtimes: timings.wtimes,
@@ -415,6 +406,29 @@ export const createPerformanceController = (deps: PerformanceDeps): PerformanceC
       });
     } else {
       activeHead.speakAudio(audio);
+    }
+    if (deps.getVocals && revision === playbackRevision && getState().performing) {
+      const start = activeHead.audioCtx.currentTime;
+      const vocals = deps.getVocals();
+      let previous = -1;
+      let frame = 0;
+      resetMouth = () => {
+        cancelAnimationFrame(frame);
+        activeHead.setValue("jawOpen", 0, 100);
+      };
+      const tick = () => {
+        if (revision !== playbackRevision || !getState().performing) return;
+        const elapsedMs = (activeHead.audioCtx.currentTime - start) * 1000;
+        if (elapsedMs >= durationMs) {
+          complete();
+          return;
+        }
+        const level = vocalLevelAt(vocals, elapsedMs);
+        if (level !== previous) activeHead.setValue("jawOpen", level);
+        previous = level;
+        frame = requestAnimationFrame(tick);
+      };
+      tick();
     }
   };
 

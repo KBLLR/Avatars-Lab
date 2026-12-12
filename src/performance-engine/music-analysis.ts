@@ -203,7 +203,10 @@ const runRemoteAnalysis = async (
   form.append("model", input.sttModel || "whisper");
   let transcription: Record<string, unknown>;
   try {
-    const response = await fetch(`${input.gatewayBaseUrl}/voice-snip/transcribe-file`, { method: "POST", body: form });
+    let response = await fetch(`${input.gatewayBaseUrl}/voice-snip/transcribe-file`, { method: "POST", body: form });
+    if (response.status === 503) {
+      response = await fetch(`${input.gatewayBaseUrl}/v1/audio/transcriptions`, { method: "POST", body: form });
+    }
     if (!response.ok) throw await responseError(response, "Transcription");
     transcription = await response.json() as Record<string, unknown>;
   } catch (error) {
@@ -215,7 +218,7 @@ const runRemoteAnalysis = async (
     : [];
   const audioPath = typeof transcription.audio_path === "string" ? transcription.audio_path : "";
   if (!audioPath) {
-    warnings.push("Transcription returned no local audio path, so diarisation was skipped.");
+    warnings.push("Lyrics available. Singer detection is unavailable. Assign vocal cues manually.");
     return { transcript, diarisation: [], warnings };
   }
   try {
