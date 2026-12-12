@@ -15,6 +15,7 @@ interface RemoteDiarisationSegment {
 
 export interface SongAnalysisInput {
   file: File;
+  vocals?: File;
   gatewayBaseUrl: string;
   sttModel?: string;
   actorIds: string[];
@@ -199,7 +200,8 @@ const runRemoteAnalysis = async (
 ): Promise<{ transcript: RemoteTranscriptSegment[]; diarisation: RemoteDiarisationSegment[]; warnings: string[] }> => {
   const warnings: string[] = [];
   const form = new FormData();
-  form.append("file", input.file, input.file.name);
+  const source = input.vocals ?? input.file;
+  form.append("file", source, source.name);
   form.append("model", input.sttModel || "whisper");
   let transcription: Record<string, unknown>;
   try {

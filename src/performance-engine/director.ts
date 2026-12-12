@@ -27,6 +27,7 @@ export interface ShowDirectorInput {
   style: DirectorStyle;
   enabledDirectors?: DirectorStage[];
   musicAnalysis?: MusicAnalysis;
+  varyStage?: boolean;
 }
 
 export interface ShowDirectorCallbacks {
@@ -226,6 +227,7 @@ const cameraCue = (
   action?: PlanAction,
   shotIndex = 0,
   sectionIndex = 0,
+  alternate = false,
 ): Record<string, unknown> => {
   const evidence = analysisForSection(analysis, section);
   const speakerActorId = analysis?.speakers.find((speaker) => speaker.id === evidence.speakerId)?.actorId;
@@ -235,14 +237,16 @@ const cameraCue = (
     { preset: "portrait", movement: "dolly", amount: -0.22 },
     { preset: "profile", movement: "sweep", amount: 12 },
     { preset: "orbit", movement: "orbit", amount: -16 },
-  ][sectionIndex % 4];
+    { preset: "low-angle", movement: "dolly", amount: 0.25 },
+    { preset: "overhead", movement: "sweep", amount: -12 },
+  ][sectionIndex % 6];
   const preset = view === "full"
     ? actorCount > 1 ? "two-shot" : "wide"
     : view === "head" || view === "upper" || action?.action === "camera_punch"
       ? "portrait"
       : action?.action === "camera_orbit" ? "orbit"
         : action?.action === "camera_sweep" ? "profile"
-          : !action && !section.camera ? coverage.preset : cameraPreset(section, actorCount);
+          : !action && (alternate || !section.camera) ? coverage.preset : cameraPreset(section, actorCount);
   return {
     preset,
     movement: action?.action === "set_view"
@@ -253,7 +257,7 @@ const cameraCue = (
       : Math.max(360, Math.min(2_800, Number(action?.args?.duration_ms) || (1_800 - evidence.arousal * 1_100))),
     targetActorId: speakerActorId,
     handheld: action?.action === "camera_shake" ? Number(action.args?.intensity) || 0.2 : evidence.arousal > 0.86 ? 0.08 : 0,
-    lensMm: section.camera === "head" ? 85 : section.camera === "upper" ? 65 : section.camera === "mid" ? 50 : 35,
+    lensMm: preset === "portrait" ? (section.camera === "head" ? 85 : 65) : preset === "profile" ? 50 : 35,
     energy: evidence.energy,
     storyPurpose: section.notes || section.label,
     shotIndex,
@@ -269,7 +273,8 @@ const cameraClipsForSection = (
   const cameraActions = (section.actions || []).filter((action) =>
     action.action.startsWith("camera_") || action.action === "set_view",
   ).sort((a, b) => (a.time_ms ?? section.start_ms) - (b.time_ms ?? section.start_ms)).slice(0, 3);
-  const actions: Array<PlanAction | undefined> = cameraActions.length ? cameraActions : [undefined];
+  const cutaway = !cameraActions.length && section.end_ms - section.start_ms >= 8_000;
+  const actions: Array<PlanAction | undefined> = cameraActions.length ? cameraActions : cutaway ? [undefined, undefined] : [undefined];
   const requestedStarts = actions.map((action) => Math.max(section.start_ms, Math.min(section.end_ms - 1, action?.time_ms ?? section.start_ms)));
   const distinctStarts = new Set(requestedStarts).size === requestedStarts.length;
   const starts = distinctStarts
@@ -282,7 +287,7 @@ const cameraClipsForSection = (
       actions.length > 1 ? `${section.label} / Shot ${index + 1}` : section.label,
       startMs,
       Math.max(1, endMs - startMs),
-      cameraCue(section, actorCount, analysis, action, index, sectionIndex),
+      cameraCue(section, actorCount, analysis, action, index, sectionIndex + index + (cutaway && index ? 1 : 0), cutaway && index > 0),
     );
   });
 };
@@ -349,9 +354,22 @@ const buildDirectedProject = (
   next.title = result.plan.title?.trim() || project.title;
   next.tracks = next.tracks.filter((track) => !directorOwnedKinds.has(track.kind));
 
-  next.tracks.push(createTrack("environment", "Stage / Environment", undefined, sections.map((section) =>
-    createClip(project.environment.label, section.start_ms, section.end_ms - section.start_ms, { environmentId: project.environment.id }),
-  )));
+  let environment = project.environment;
+  const allowSceneChanges = input.varyStage && input.enabledDirectors?.includes("stage");
+  const environmentClips = sections.map((section, index) => {
+    if (allowSceneChanges) {
+      const requested = section.actions?.find((action) => action.action === "set_environment")?.args?.preset;
+      const match = catalog.environments.find(({ id, label }) => requested === id || requested === label);
+      const longSection = section.end_ms - section.start_ms >= 8_000;
+      const contrast = catalog.environments.find(({ id }) =>
+        id === (analysisForSection(input.musicAnalysis, section).energy > 0.62 ? "room:neon-grid" : "room:sunset-backlot"));
+      if (match) environment = match;
+      else if (longSection && index === Math.floor(sections.length / 2)) environment = contrast ?? environment;
+      else if (longSection && index === sections.length - 1) environment = project.environment;
+    }
+    return createClip(environment.label, section.start_ms, section.end_ms - section.start_ms, { environmentId: environment.id });
+  });
+  next.tracks.push(createTrack("environment", "Stage / Environment", undefined, environmentClips));
   next.tracks.push(createTrack("camera", "Camera Director", undefined, sections.flatMap((section, index) =>
     cameraClipsForSection(section, project.actors.length, input.musicAnalysis, index),
   )));
@@ -480,7 +498,14 @@ export class PerformanceShowDirector {
         defaultCameraView: input.project.actors.length > 1 ? "full" : "upper",
         enabledDirectors,
         performanceContext: {
-          brief,
+          brief: [
+            brief,
+            input.varyStage ? `For set_environment use only these stage IDs: ${input.catalog.environments.map(({ id }) => id).join(", ")}. Motivate a set change at a musical turning point; hold the set through a vocal phrase.` : "Keep the selected environment throughout.",
+            "Establish the space early. Reserve portrait shots for vocal emphasis, alternate shot size and angle, and hold framing through sustained phrases.",
+          ].join("\n"),
+          stageEnvironments: input.varyStage
+            ? input.catalog.environments.map(({ id }) => id)
+            : [input.project.environment.id],
           cast: input.project.actors.map((actor) => ({
             id: actor.id,
             label: actor.label,
