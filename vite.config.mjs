@@ -1,3 +1,4 @@
+import { warehouseHumans } from "./scripts/avatars/avara-warehouse-assets.mjs";
 import { registerMuseTalkChat } from "./scripts/musetalk/live-chat.mjs";
 import { registerAvaraBuilder } from "./scripts/avatars/avara-builder.mjs";
 import { defineConfig, loadEnv } from "vite";
@@ -507,6 +508,17 @@ const ecosystemAssetsPlugin = () => ({
     registerHealthCheck(server.middlewares);
     // Dev only: AVARA Humans on Demand builds (Blender headless) and private var/hg-out/avara-* reads.
     registerAvaraBuilder(server.middlewares, { root, isLocal: isLocalStageRequest });
+    const privateHumans = new Map(warehouseHumans(process.env.AVATAR_LABS_ASSET_ROOT)
+      .map(({ entry, path }) => [`/avatars/${entry.file}`, path]));
+    server.middlewares.use((req, res, next) => {
+      const asset = privateHumans.get(req.url?.split("?")[0]);
+      if (!asset) return next();
+      if (!["GET", "HEAD"].includes(req.method) || !isLocalStageRequest(req, req.method)) return res.writeHead(404).end();
+      res.setHeader("Content-Type", "model/gltf-binary");
+      res.setHeader("Cache-Control", "private, no-store");
+      if (req.method === "HEAD") return res.end();
+      createReadStream(asset).on("error", () => res.destroy()).pipe(res);
+    });
     registerSpeechBackdropThumbnails(server.middlewares);
     registerB3Preview(server.middlewares, server.config.mode);
     registerClaireRig(server.middlewares, server.config.mode);

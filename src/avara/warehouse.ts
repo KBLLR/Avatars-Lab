@@ -1,6 +1,7 @@
 export interface Human {
   id: string; name: string; createdAt: string; glb: string; file: string; thumbnail: string | null;
   spec: Record<string, any> | null; gender: string | null; sizeBytes?: number; sha256?: string | null;
+  metadata?: Record<string, unknown>;
   source: "local" | "warehouse"; warehouseId?: string;
 }
 
@@ -31,11 +32,12 @@ export class AvaraWarehouse {
     for (const [key, value] of Object.entries({ house: HOUSE, source: SOURCE, kind: "3d", sort: "recent", limit: "50" })) query.searchParams.set(key, value);
     const payload = await readJson(await fetch(query, { signal: AbortSignal.timeout(4000) })) as { items?: any[] };
     return (payload.items ?? []).map((item) => {
-      const spec = item.capabilities?.human_spec ?? null;
+      const metadata = item.capabilities?.human_build;
+      const spec = metadata?.spec ?? item.capabilities?.human_spec ?? null;
       return {
         id: item.capabilities?.humans_on_demand?.build ?? item.id, name: item.display_name || item.filename || item.id,
         createdAt: item.modified_at || item.created_at || "", glb: this.streamUrl(item.id), file: item.filename || "human.glb",
-        thumbnail: null, spec, gender: spec?.gender ?? null, source: "warehouse" as const, warehouseId: item.id,
+        thumbnail: null, metadata, spec, gender: spec?.gender ?? null, source: "warehouse" as const, warehouseId: item.id,
       };
     });
   }
@@ -56,6 +58,7 @@ export class AvaraWarehouse {
       storage_tier: "T0-local", actor: "avara", surface: "avatar-labs", enrich: false,
       capabilities: {
         human_spec: human.spec,
+        human_build: human.metadata ? { ...human.metadata, warehouseId: id } : undefined,
         humans_on_demand: { build: human.id, sha256: human.sha256 ?? null, size_bytes: human.sizeBytes ?? null,
           license: "Human Generator export: private, keep in the local Warehouse; never publish or commit." },
       },

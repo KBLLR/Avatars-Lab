@@ -1,3 +1,4 @@
+import { warehouseHumans } from "./avatars/avara-warehouse-assets.mjs";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -164,6 +165,10 @@ if (available.length === 0 && isGlb(fixturePath)) {
         }
       : undefined,
   });
+}
+
+for (const { entry } of warehouseHumans(assetRoot)) {
+  if (!available.some(({ id, file }) => id === entry.id || file === entry.file)) available.push(entry);
 }
 
 const summary = {

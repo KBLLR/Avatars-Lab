@@ -139,3 +139,47 @@ test("AVARA falls back to a guided flow when the Gateway is offline", async ({ p
   await expect(page.locator(".avara-chip").first()).toBeVisible();
   await expect(page.locator("#avara-build")).toBeDisabled();
 });
+
+test("repairs bad JSON once and edits a previously built spec", async ({ page, baseURL }) => {
+  const turns = [];
+  const original = {
+    specVersion: "1.0", name: "Gallery human", gender: "male",
+    age: { years: 35 }, height: { cm: 175 },
+  };
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/health") return route.fulfill({ headers: cors, json: { services: {
+      "mlx-llm": { status: "healthy", model_loaded: true, current_model: "text/mock-avara" },
+    } } });
+    if (url.pathname === "/v1/responses/resident") {
+      turns.push(req.postDataJSON());
+      const content = turns.length === 1 ? "broken JSON" :
+        JSON.stringify({ message: "I can refine the current human.", options: [], specPatch: { age: { years: 40 } }, ready: true });
+      return route.fulfill({ headers: { ...cors, "X-CoreX-Loaded-Model-Only": "text/mock-avara",
+        "X-CoreX-Loaded-Model-Guard": "1" },
+      json: { model: "text/mock-avara", status: "completed", output_text: content } });
+    }
+    if (url.pathname === "/api/avara/humans") return route.fulfill({ json: { humans: [{
+      id: "gallery-fixture", name: "Gallery human", spec: original, glb: "/fixture.glb", file: "fixture.glb", gender: "male",
+    }] } });
+    if (url.pathname === "/fixture.glb") {
+      return route.fulfill({ path: "fixtures/avatars/brunette.glb", contentType: "model/gltf-binary" });
+    }
+    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/")) return route.continue();
+    return route.abort();
+  });
+  await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
+  await expect.poll(async () => [turns.length, await page.locator("#avara-mode").textContent()]).toEqual([2, expect.stringContaining("Talking through")]);
+  await expect(page.locator("#avara-message")).toContainText("I can refine");
+  expect(turns).toHaveLength(2);
+  expect(turns[1].instructions).toContain("previous answer was invalid");
+  await page.locator(".avara-card").filter({ hasText: "Gallery human" }).click();
+  await expect(page.locator("#avara-spec-summary")).toContainText("35");
+  await page.getByLabel("Message AVARA").fill("make him older");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator("#avara-spec-summary")).toContainText("40");
+  await expect(page.locator("#avara-build")).toBeEnabled();
+  expect(turns.at(-1).instructions).toContain("Gallery human");
+});

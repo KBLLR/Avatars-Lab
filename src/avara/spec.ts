@@ -61,6 +61,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 export function deepMerge<T extends Record<string, unknown>>(base: T, extra: Record<string, unknown>): T {
   for (const [key, value] of Object.entries(extra)) {
+    if (["__proto__", "prototype", "constructor"].includes(key)) continue;
     const current = base[key];
     if (isObject(value) && isObject(current)) deepMerge(current, value);
     else (base as Record<string, unknown>)[key] = structuredClone(value);
