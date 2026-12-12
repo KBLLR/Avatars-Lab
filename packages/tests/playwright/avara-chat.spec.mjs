@@ -112,6 +112,8 @@ test("AVARA talks a human into existence, builds it, shows it idle, and saves it
   await expect(page.locator("#avara-message")).toContainText("AVARA test man");
   const card = page.locator(".avara-card").filter({ hasText: "AVARA test man" }).first();
   await expect(card).toBeVisible();
+  // Same spec, already built: Build stays off until something changes.
+  await expect(build).toBeDisabled();
   await page.screenshot({ path: shots + "/avara-hg-built.png" });
 
   await page.locator("#avara-save").click();

@@ -1,5 +1,6 @@
 import vocabularyJson from "../../docs/skills/humans-on-demand/vocabulary.json";
 import schemaJson from "../../docs/skills/humans-on-demand/human-spec.schema.json";
+import rangesJson from "../../docs/skills/humans-on-demand/ranges.json";
 
 export type Gender = "female" | "male";
 export type Spec = { specVersion: "1.0"; name: string; gender: Gender; [key: string]: unknown };
@@ -15,6 +16,39 @@ export const UNSUPPORTED = vocabulary.unsupported;
 const schema = schemaJson as unknown as Record<string, unknown>;
 const byId = new Map(ENTRIES.map((entry) => [entry.id, entry]));
 export const entryById = (id: string) => byId.get(id);
+
+// Calibrated safe ranges (hg_range_sweep.py contact sheets). The builder clamps the same way.
+type RangeRow = { key: string; gender: Gender; safeMin: number; safeMax: number };
+const ranges = rangesJson as unknown as { keys: RangeRow[]; age: { safeMin: number; safeMax: number }; heightCm: { safeMin: number; safeMax: number } };
+const SAFE = new Map(ranges.keys.map((row) => [row.gender + "|" + row.key, row] as const));
+export const safeRange = (gender: Gender, key: string) => SAFE.get(gender + "|" + key);
+export const SAFE_LIMITS = { age: ranges.age, heightCm: ranges.heightCm };
+
+/** Clamp body/face keys, age and height into the safe range for the spec's gender. Mutates; returns notes. */
+export function clampSpec(spec: Spec): string[] {
+  const notes: string[] = [];
+  const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+  for (const group of ["body", "face"]) {
+    const values = spec[group];
+    if (!isObject(values)) continue;
+    for (const [key, value] of Object.entries(values)) {
+      const row = safeRange(spec.gender, key);
+      if (!row || typeof value !== "number") continue;
+      const safe = clamp(value, row.safeMin, row.safeMax);
+      if (safe !== value) { values[key] = safe; notes.push(group + "." + key + " " + value + " -> " + safe); }
+    }
+  }
+  const age = spec.age, height = spec.height;
+  if (isObject(age) && typeof age.years === "number") {
+    const safe = Math.round(clamp(age.years, ranges.age.safeMin, ranges.age.safeMax));
+    if (safe !== age.years) { notes.push("age " + age.years + " -> " + safe); age.years = safe; }
+  }
+  if (isObject(height) && typeof height.cm === "number") {
+    const safe = clamp(height.cm, ranges.heightCm.safeMin, ranges.heightCm.safeMax);
+    if (safe !== height.cm) { notes.push("height " + height.cm + " -> " + safe); height.cm = safe; }
+  }
+  return notes;
+}
 
 export const newSpec = (gender: Gender = "female"): Spec => ({
   specVersion: "1.0", name: "AVARA human", gender,
@@ -39,7 +73,7 @@ const scale = (part: Record<string, unknown>, factor: number) => {
     const values = part[group];
     if (!isObject(values)) continue;
     for (const [key, value] of Object.entries(values)) {
-      if (typeof value === "number") values[key] = Math.max(-2, Math.min(2, Math.round(value * factor * 100) / 100));
+      if (typeof value === "number") values[key] = Math.round(value * factor * 100) / 100;
     }
   }
   return part;
@@ -49,7 +83,9 @@ export function applyEntry(spec: Spec, entry: VocabEntry, factor = 1): Spec {
   const part = entry.setByGender?.[spec.gender] ?? entry.set;
   if (!part) return spec;
   const copy = structuredClone(part);
-  return deepMerge(spec, entry.scales ? scale(copy, factor) : copy);
+  deepMerge(spec, entry.scales ? scale(copy, factor) : copy);
+  clampSpec(spec);
+  return spec;
 }
 
 // Small JSON Schema subset validator (type, const, enum, ranges, lengths, pattern, objects, allOf, if/then, oneOf).

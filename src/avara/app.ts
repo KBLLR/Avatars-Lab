@@ -8,7 +8,7 @@ import { requestResidentReply } from "../runtime/openresponses-client";
 import { streamSpeech } from "../runtime/audio-stream";
 import { AvaraOrb, meter, type OrbMode } from "./orb";
 import {
-  ENTRIES, STEPS, UNSUPPORTED, applyEntry, deepMerge, entryById, matchText, nameFor, newSpec, nextStep,
+  ENTRIES, STEPS, UNSUPPORTED, SAFE_LIMITS, applyEntry, clampSpec, deepMerge, entryById, matchText, nameFor, newSpec, nextStep,
   optionsFor, summarize, validateSpec, type Gender, type Option, type Spec,
 } from "./spec";
 import { AvaraWarehouse, type Human } from "./warehouse";
@@ -56,6 +56,7 @@ let residentModel: string | undefined;
 let speechReady = false;
 let ready = false;
 let building = false;
+let builtSignature = ""; // spec of the last successful build; Build stays off until the spec changes
 let current: Human | null = null;
 let head: TalkingHead | null = null;
 let humans: Human[] = [];
@@ -75,9 +76,12 @@ function renderSpec() {
     const dd = document.createElement("dd"); dd.textContent = value;
     return [dt, dd];
   }));
+  clampSpec(spec);
   const errors = validateSpec(spec);
   errorsEl.textContent = errors.length ? errors.slice(0, 3).join("; ") : "";
-  buildBtn.disabled = building || !ready || errors.length > 0;
+  const unchanged = builtSignature !== "" && builtSignature === JSON.stringify(spec);
+  buildBtn.disabled = building || !ready || errors.length > 0 || unchanged;
+  buildBtn.title = unchanged ? "Already built. Change something to build again." : "";
   stageEl.dataset.ready = String(ready);
 }
 
@@ -140,7 +144,8 @@ function systemPrompt(): string {
   return [
     "You are AVARA, the Avatar Labs orchestrator, running the humans-on-demand skill: turn a short dialogue into a human-spec for Human Generator 4.0.38.",
     "Ask at most one short question per turn, only for what is missing (gender, age, height/build, skin tone, hair style and colour, facial hair, outfit, shoes). Never ask for key names. Confirm in plain words before building.",
-    "Supported: realistic adults aged 20-70, height 150-200 cm. Unsupported (say so and offer the closest option): " + UNSUPPORTED.join("; ") + ".",
+    "Bodies and faces are clamped to calibrated safe ranges so every human stays a plausible realistic adult: vocabulary entries already sit inside them and 'very'/'extremely' only push to the safe edge, never past it. Do not promise caricature (bodybuilder, obese, alien-thin, giant eyes); offer the strongest realistic version instead. If no outfit is chosen, a casual outfit and sneakers are used.",
+    "Supported: realistic adults aged " + SAFE_LIMITS.age.safeMin + "-" + SAFE_LIMITS.age.safeMax + ", height " + SAFE_LIMITS.heightCm.safeMin + "-" + SAFE_LIMITS.heightCm.safeMax + " cm. Unsupported (say so and offer the closest option): " + UNSUPPORTED.join("; ") + ".",
     "Reply with ONE JSON object and nothing else: {\"message\": string, \"options\": [{\"label\": string, \"vocabularyId\"?: string}], \"specPatch\": object, \"ready\": boolean}.",
     "Prefer options that carry a vocabularyId from this list (the client applies them). specPatch uses only schema fields: age.years, height.cm, name, gender.",
     "Set ready=true only when the user has confirmed the summary.",
@@ -329,6 +334,7 @@ async function build() {
     }
     if (job.state !== "done" || !job.human) throw new Error("The build failed: " + ((job.errors ?? []).join(" ") || (job.lines ?? []).slice(-3).join(" ")));
     progressBar.value = 100;
+    builtSignature = JSON.stringify(spec);
     current = { ...job.human, source: "local" };
     await refreshGallery();
     await showHuman(current!);
@@ -426,6 +432,7 @@ async function refreshGallery() {
 }
 
 function reset() {
+  builtSignature = "";
   spec = newSpec(); chosen.clear(); done.clear(); ready = false; history.length = 0;
   youEl.textContent = ""; errorsEl.textContent = ""; progressEl.hidden = true;
   stageEl.dataset.view = "orb"; avatarHost.hidden = true;

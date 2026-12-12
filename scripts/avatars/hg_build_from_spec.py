@@ -34,6 +34,14 @@ MAKEUP_FIELDS = {"foundationAmount": "foundation_amount", "foundationColor": "fo
                  "eyelinerOpacity": "eyeliner_opacity", "eyelinerColor": "eyeliner_color",
                  "eyebrowsOpacity": "eyebrows_opacity", "eyebrowsColor": "eyebrows_color",
                  "beardShadow": "beard_shadow", "mustacheShadow": "mustache_shadow"}
+RANGES = json.loads((ROOT / "docs/skills/humans-on-demand/ranges.json").read_text())
+SAFE = {(row["gender"], row["key"]): (row["safeMin"], row["safeMax"]) for row in RANGES["keys"]}
+DEFAULT_CLOTHING = {
+    "male": {"outfit": {"item": "outfits/male/Casual/Casual_Weekday.blend"},
+             "footwear": {"item": "footwear/male/Sneakers/HG_Leather_Sneakers_Male.blend"}},
+    "female": {"outfit": {"item": "outfits/female/Casual/Relaxed_Weekday.blend"},
+               "footwear": {"item": "footwear/female/Sneakers/HG_Leather_Sneakers_Female.blend"}},
+}
 FOCUS = {"full_body_front": (0, -2.6, 50, 0.9), "head_front": (0, -1.0, 135, 0.14),
          "full_body_side": (-2.6, -2.6, 50, 0.9), "head_side": (-1.0, -1.0, 135, 0.14)}
 
@@ -54,6 +62,38 @@ def write_json(path, data):
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, indent=2, default=str) + "\n")
     temporary.replace(path)
+
+
+def make_safe(spec):
+    """Clamp body/face keys, age and height to the calibrated safe ranges (ranges.json) and dress
+    unclothed specs. Returns (safe spec, list of notes); every change is reported, nothing silent."""
+    spec = json.loads(json.dumps(spec))
+    gender, notes = spec.get("gender"), []
+    for group in ("body", "face"):
+        for name, value in list(spec.get(group, {}).items()):
+            bounds = SAFE.get((gender, name))
+            if bounds is None or not isinstance(value, (int, float)):
+                continue
+            safe = min(bounds[1], max(bounds[0], float(value)))
+            if safe != value:
+                spec[group][name] = safe
+                notes.append({"field": f"{group}.{name}", "wanted": value, "actual": safe, "ok": True,
+                              "note": f"clamped to safe range [{bounds[0]}, {bounds[1]}]"})
+    for field, unit, limits in (("age", "years", RANGES["age"]), ("height", "cm", RANGES["heightCm"])):
+        value = spec.get(field, {}).get(unit)
+        if isinstance(value, (int, float)):
+            safe = min(limits["safeMax"], max(limits["safeMin"], value))
+            if safe != value:
+                spec[field][unit] = type(value)(safe)
+                notes.append({"field": f"{field}.{unit}", "wanted": value, "actual": safe, "ok": True,
+                              "note": "clamped to safe range"})
+    clothing = spec.setdefault("clothing", {})
+    for part, default in DEFAULT_CLOTHING.get(gender, {}).items():
+        if part not in clothing:
+            clothing[part] = json.loads(json.dumps(default))
+            notes.append({"field": f"clothing.{part}", "wanted": None, "actual": default["item"], "ok": True,
+                          "note": "unspecified; default outfit applied so the human is never unclothed"})
+    return spec, notes
 
 
 def clean_scene():
@@ -322,7 +362,7 @@ def main():
               "avatars": []}
     failed = False
     for spec_path in args.spec:
-        spec = json.loads(spec_path.read_text())
+        spec, safety = make_safe(json.loads(spec_path.read_text()))
         canonical = json.dumps(spec, sort_keys=True)
         avatar_id = f"{spec.get('gender', 'human')}-{slug(spec.get('name', spec_path.stem))}-{hashlib.sha256(canonical.encode()).hexdigest()[:8]}"
         result = {"id": avatar_id, "spec": spec_path.name, "playback": "untested", "warnings": []}
@@ -342,6 +382,8 @@ def main():
             human = Human.from_preset(base, prettify_eevee=False)
             applier = Applier(human, spec, result["warnings"]).run(args.preview)
             actual, checks = readback(human, spec)
+            checks = safety + checks
+            result["warnings"].extend(f"{n['field']}: {n['wanted']} -> {n['actual']} ({n['note']})" for n in safety)
             result.update({"basePreset": base, "readback": actual, "specChecks": checks,
                            "applyErrors": applier.errors})
             if applier.errors or not all(check["ok"] for check in checks):

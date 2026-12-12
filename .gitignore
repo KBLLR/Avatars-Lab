@@ -80,3 +80,7 @@ public/motion-proof/
 # Dependency symlink used by isolated worktrees (no trailing slash: it is a symlink)
 node_modules
 /var/hg-introspect/
+/var/hg-range-sweep/
+/var/hg-range-sweep-*.log
+/var/hg-calib/
+__pycache__/
