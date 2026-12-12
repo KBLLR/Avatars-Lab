@@ -63,6 +63,149 @@ def inspect_glb(path, visemes):
     }
 
 
+REST_FRAMES = json.loads((Path(__file__).resolve().parent / "mixamo-rest-frames.json").read_text())["frames"]
+# TalkingHead drives these morphs itself; everything else on an exported mesh is either a static
+# fit (baked below) or a Blender-driver corrective that no glTF viewer can drive.
+KEEP_MORPHS_EXTRA = {"mouthOpen", "mouthSmile", "eyesClosed", "eyesLookUp", "eyesLookDown"}
+
+
+def realign_rig_to_mixamo(rig):
+    """Re-roll every game-rig bone so its rest frame matches the Mixamo/RPM convention.
+
+    TalkingHead poses and Mixamo FBX clips write absolute local rotations that assume Mixamo bone
+    frames. HG's game rig keeps Blender rolls, so those rotations twisted the shoulders into spikes
+    and turned the thighs 180 degrees (hip gaps). Each bone keeps its own head and direction (the
+    mesh does not move); only the roll around the bone changes, chosen as the minimal swing of the
+    reference frame onto the HG bone direction. Frames are glTF world space: glTF = C @ Blender.
+    """
+    from mathutils import Matrix, Quaternion, Vector
+
+    to_gltf = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+    from_gltf = to_gltf.inverted()
+    world = rig.matrix_world.to_3x3().normalized()
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    changed = 0
+    try:
+        for bone in rig.data.edit_bones:
+            frame = REST_FRAMES.get(bone.name)
+            if frame is None:
+                continue
+            reference = Quaternion((frame[3], frame[0], frame[1], frame[2])).to_matrix()
+            direction = (to_gltf @ world @ (bone.tail - bone.head)).normalized()
+            swing = (reference @ Vector((0, 1, 0))).rotation_difference(direction).to_matrix()
+            rotation = world.inverted() @ from_gltf @ swing @ reference
+            length = bone.length
+            bone.matrix = Matrix.Translation(bone.head) @ rotation.to_4x4()
+            bone.length = length
+            changed += 1
+    finally:
+        bpy.ops.object.mode_set(mode="OBJECT")
+    return changed
+
+
+BAKE_MORPHS = {"Body Proportions", "eyeball_size"}
+
+
+CLOTH_INFLATE_M = 0.005  # push fitted clothes out along their normals: the body (black under clothing) must not poke through when TalkingHead poses the arms
+
+
+def bake_static_morphs_in_glb(path, keep):
+    """Fold static morph targets into the base mesh of an exported GLB and drop driver correctives.
+
+    HG fits clothes to the body through a 'Body Proportions' shape key left at 1.0 (and eyes
+    through 'eyeball_size'); glTF exports them as morph targets with a default weight. TalkingHead
+    resets every morph influence to 0 on load, so the clothes shrank back to their unfitted shape
+    and the body, whose baked skin is black under clothing, poked through (the black patches).
+    Folding the weighted target into POSITION/NORMAL reproduces exactly what a plain glTF viewer
+    shows. cor_* correctives need Blender drivers no viewer has, so they are dropped.
+    """
+    import numpy as np
+
+    data = bytearray(path.read_bytes())
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + json_length])
+    bin_offset = 20 + json_length + 8
+    accessors, views = gltf["accessors"], gltf["bufferViews"]
+
+    def read(index):
+        accessor = accessors[index]
+        out = np.zeros((accessor["count"], 3), dtype=np.float32)
+        if "bufferView" in accessor:
+            view = views[accessor["bufferView"]]
+            start = bin_offset + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            out[:] = np.frombuffer(data, dtype=np.float32, count=accessor["count"] * 3, offset=start).reshape(-1, 3)
+        sparse = accessor.get("sparse")
+        if sparse:
+            iv, vv = views[sparse["indices"]["bufferView"]], views[sparse["values"]["bufferView"]]
+            itype = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32}[sparse["indices"]["componentType"]]
+            idx = np.frombuffer(data, dtype=itype, count=sparse["count"],
+                                offset=bin_offset + iv.get("byteOffset", 0) + sparse["indices"].get("byteOffset", 0))
+            val = np.frombuffer(data, dtype=np.float32, count=sparse["count"] * 3,
+                                offset=bin_offset + vv.get("byteOffset", 0) + sparse["values"].get("byteOffset", 0))
+            out[idx.astype(np.int64)] = val.reshape(-1, 3)
+        return out
+
+    def write(index, values):
+        accessor = accessors[index]
+        view = views[accessor["bufferView"]]
+        assert view.get("byteStride", 12) == 12 and "sparse" not in accessor
+        start = bin_offset + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        data[start:start + values.nbytes] = values.astype(np.float32).tobytes()
+
+    report = {}
+    for mesh in gltf.get("meshes", []):
+        names = mesh.get("extras", {}).get("targetNames", [])
+        if not names:
+            continue
+        weights = mesh.get("weights", [0.0] * len(names))
+        drop = [i for i, name in enumerate(names) if name not in keep and (name in BAKE_MORPHS or name.startswith("cor_"))]
+        if not drop:
+            continue
+        for primitive in mesh["primitives"]:
+            targets = primitive.get("targets", [])
+            for attribute in ("POSITION", "NORMAL"):
+                if attribute not in primitive["attributes"]:
+                    continue
+                base_index = primitive["attributes"][attribute]
+                base = read(base_index)
+                changed = False
+                for i in drop:
+                    if weights[i] and attribute in targets[i]:
+                        base += weights[i] * read(targets[i][attribute])
+                        changed = True
+                if not changed:
+                    continue
+                if attribute == "POSITION" and any(names[i] == "Body Proportions" and weights[i] for i in drop) and "NORMAL" in primitive["attributes"]:
+                    normals = read(primitive["attributes"]["NORMAL"])
+                    for i in drop:
+                        if weights[i] and "NORMAL" in targets[i]:
+                            normals = normals + weights[i] * read(targets[i]["NORMAL"])
+                    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
+                    base += normals * CLOTH_INFLATE_M
+                if attribute == "NORMAL":
+                    base /= np.maximum(np.linalg.norm(base, axis=1, keepdims=True), 1e-8)
+                else:
+                    accessors[base_index]["min"] = base.min(axis=0).tolist()
+                    accessors[base_index]["max"] = base.max(axis=0).tolist()
+                write(base_index, base)
+            primitive["targets"] = [t for i, t in enumerate(targets) if i not in drop]
+            if not primitive["targets"]:
+                primitive.pop("targets")
+        report[mesh.get("name")] = [f"{'baked' if weights[i] else 'dropped'} {names[i]}" for i in drop]
+        mesh["extras"]["targetNames"] = [n for i, n in enumerate(names) if i not in drop]
+        mesh["weights"] = [w for i, w in enumerate(weights) if i not in drop]
+        if not mesh["weights"]:
+            mesh.pop("weights")
+            mesh["extras"].pop("targetNames")
+    blob = json.dumps(gltf, separators=(",", ":")).encode()
+    blob += b" " * (-len(blob) % 4)
+    binary = data[20 + json_length:]
+    out = struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(blob) + len(binary)) + struct.pack("<I4s", len(blob), b"JSON") + blob + binary
+    path.write_bytes(out)
+    return report
+
+
 def export_human(human, stage, bake_textures, build_extras):
     """Facial rig, ARKit keys, Mixamo game rig, tongue rename, Oculus visemes, GLB export.
 
@@ -86,7 +229,10 @@ def export_human(human, stage, bake_textures, build_extras):
         if blocks and blocks.get("tongue_out") and not blocks.get("tongueOut"):
             blocks["tongue_out"].name = "tongueOut"
     build_extras(bpy.context.scene.objects, include_visemes=True)
+    print("HG_EXPORT_FIX realigned bones:", realign_rig_to_mixamo(human.objects.rig), flush=True)
     human.export.to_glb(filepath=str(stage), bake_textures=bake_textures)
+    keep = set(CONTRACT["arkit"]) | set(CONTRACT["visemes"]) | KEEP_MORPHS_EXTRA
+    print("HG_EXPORT_FIX morphs:", bake_static_morphs_in_glb(Path(stage), keep), flush=True)
 
 
 def main():

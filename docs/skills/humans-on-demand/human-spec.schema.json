@@ -93,231 +93,231 @@
       "properties": {
         "Back Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Belly Size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -0.75,
+          "maximum": 1.2,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Biceps": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Breast Size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -0.8,
+          "maximum": 1.0,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Calves Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Chest Height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Chest Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Chest Width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -1.0,
+          "maximum": 0.8,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Foot Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Legs"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Legs (safe range, see ranges.json)"
         },
         "Forearm Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Forearm Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Forearm Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Hamstring Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Hand Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Hand Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Hand Width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Hips Height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Hips Size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -0.8,
+          "maximum": 1.0,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Lower Butt Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Neck Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Head"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Head (safe range, see ranges.json)"
         },
         "Neck Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Head"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Head (safe range, see ranges.json)"
         },
         "Quad Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Shin Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Legs"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Legs (safe range, see ranges.json)"
         },
         "Shin Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Legs"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Legs (safe range, see ranges.json)"
         },
         "Shoulder Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Shoulder Width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -0.8,
+          "maximum": 1.0,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "Stylized": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Special"
+          "minimum": 0.0,
+          "maximum": 0.25,
+          "description": "body_proportions/Special (safe range, see ranges.json)"
         },
         "Thigh Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Legs"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Legs (safe range, see ranges.json)"
         },
         "Thigh Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Legs"
+          "minimum": -0.8,
+          "maximum": 1.0,
+          "description": "body_proportions/Legs (safe range, see ranges.json)"
         },
         "Traps Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Triceps": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Upper Arm Length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -0.7,
+          "maximum": 0.7,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Upper Arm Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Arms"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "body_proportions/Arms (safe range, see ranges.json)"
         },
         "Upper Butt Muscles": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Muscles"
+          "minimum": -0.5,
+          "maximum": 1.0,
+          "description": "body_proportions/Muscles (safe range, see ranges.json)"
         },
         "Waist Thickness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/Torso"
+          "minimum": -0.8,
+          "maximum": 1.0,
+          "description": "body_proportions/Torso (safe range, see ranges.json)"
         },
         "muscular": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/main"
+          "minimum": -0.4,
+          "maximum": 1.0,
+          "description": "body_proportions/main (safe range, see ranges.json)"
         },
         "overweight": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/main"
+          "minimum": -0.3,
+          "maximum": 1.0,
+          "description": "body_proportions/main (safe range, see ranges.json)"
         },
         "skinny": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "body_proportions/main"
+          "minimum": 0.0,
+          "maximum": 0.8,
+          "description": "body_proportions/main (safe range, see ranges.json)"
         }
       },
       "description": "HG body keys, -2..2 (0 = base, +-1 = typical slider extreme). Unlisted keys keep the base preset's values."
@@ -328,387 +328,387 @@
       "properties": {
         "Eye Depth": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "special/eyes"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "special/eyes (safe range, see ranges.json)"
         },
         "Eye Distance": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "special/eyes"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "special/eyes (safe range, see ranges.json)"
         },
         "Eye Height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "special/eyes"
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "special/eyes (safe range, see ranges.json)"
         },
         "Eye Scale": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "special/eyes"
+          "minimum": -0.3,
+          "maximum": 0.3,
+          "description": "special/eyes (safe range, see ranges.json)"
         },
         "asian": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "black": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "browridge_center_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/u_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/u_skull (safe range, see ranges.json)"
         },
         "browridge_loc_horizontal": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/u_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/u_skull (safe range, see ranges.json)"
         },
         "browridge_loc_vertical": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/u_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/u_skull (safe range, see ranges.json)"
         },
         "caucasian": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "cheek_fullness": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/cheeks"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/cheeks (safe range, see ranges.json)"
         },
         "cheek_zygomatic_bone": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/cheeks"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/cheeks (safe range, see ranges.json)"
         },
         "cheek_zygomatic_proc": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/cheeks"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/cheeks (safe range, see ranges.json)"
         },
         "chin_dimple": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/chin"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/chin (safe range, see ranges.json)"
         },
         "chin_height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/chin"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/chin (safe range, see ranges.json)"
         },
         "chin_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/chin"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/chin (safe range, see ranges.json)"
         },
         "chin_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/chin"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/chin (safe range, see ranges.json)"
         },
         "ear_antihelix_shape": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/ears"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/ears (safe range, see ranges.json)"
         },
         "ear_height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/ears"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/ears (safe range, see ranges.json)"
         },
         "ear_lobe_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/ears"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/ears (safe range, see ranges.json)"
         },
         "ear_turn": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/ears"
+          "minimum": -1.0,
+          "maximum": 1.5,
+          "description": "face_proportions/ears (safe range, see ranges.json)"
         },
         "ear_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/ears"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/ears (safe range, see ranges.json)"
         },
         "eye_height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eye_orbit_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eye_tilt": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eye_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eyelid_fat_pad": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eyelid_rotation": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eyelid_shift_horizontal": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "eyelid_shift_vertical": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/eyes"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/eyes (safe range, see ranges.json)"
         },
         "forehead_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/u_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/u_skull (safe range, see ranges.json)"
         },
         "jaw_location_horizontal": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/jaw"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/jaw (safe range, see ranges.json)"
         },
         "jaw_location_vertical": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/jaw"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/jaw (safe range, see ranges.json)"
         },
         "jaw_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/jaw"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/jaw (safe range, see ranges.json)"
         },
         "lip_cupid_bow": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/mouth"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/mouth (safe range, see ranges.json)"
         },
         "lip_height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/mouth"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/mouth (safe range, see ranges.json)"
         },
         "lip_location": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/mouth"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/mouth (safe range, see ranges.json)"
         },
         "lip_offset": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/mouth"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/mouth (safe range, see ranges.json)"
         },
         "lip_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/mouth"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/mouth (safe range, see ranges.json)"
         },
         "muzzle_location_horizontal": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/l_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/l_skull (safe range, see ranges.json)"
         },
         "muzzle_location_vertical": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/l_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/l_skull (safe range, see ranges.json)"
         },
         "nose_angle": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_bridge_height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_bridge_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_height": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_location": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_nostril_flare": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_nostril_turn": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_tip_angle": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_tip_length": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_tip_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "nose_tip_width": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/nose"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/nose (safe range, see ranges.json)"
         },
         "temple_size": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_proportions/u_skull"
+          "minimum": -1.5,
+          "maximum": 1.5,
+          "description": "face_proportions/u_skull (safe range, see ranges.json)"
         },
         "variation_1": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_10": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_11": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_2": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_3": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_4": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_5": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_6": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_7": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_8": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         },
         "variation_9": {
           "type": "number",
-          "minimum": -2,
-          "maximum": 2,
-          "description": "face_presets/-"
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "face_presets/- (safe range, see ranges.json)"
         }
       },
       "description": "HG face keys incl. face_presets (asian/black/caucasian/variation_*) and eye specials."

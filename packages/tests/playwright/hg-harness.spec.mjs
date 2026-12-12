@@ -16,6 +16,7 @@ test("Human Generator opens from the catalog and reports a failed export", async
   await expect(page.locator('.case-tile[data-case-id="hg-harness"]')).toHaveAttribute("href", "/hg-harness.html");
   await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Human Generator" })).toBeVisible();
+  await page.locator("#hg-drawer > summary").click();
   const run = page.getByRole("button", { name: "Validate and play batch" });
   await expect(run).toBeDisabled();
   await page.getByLabel("Private HG batch files").setInputFiles({
@@ -43,6 +44,7 @@ test("private HG export reaches TalkingHead with the offline speech fixture", as
   const report = JSON.parse(await readFile(join(folder, "batch.json"), "utf8"));
   const files = (await readdir(folder)).filter((name) => name === "batch.json" || name.endsWith(".glb"));
   await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
+  await page.locator("#hg-drawer > summary").click();
   await page.getByLabel("Private HG batch files").setInputFiles(files.map((file) => join(folder, file)));
   await page.getByRole("button", { name: "Validate and play batch" }).click();
   await expect(page.getByRole("button", { name: "Save report" })).toBeEnabled({ timeout: 150_000 });

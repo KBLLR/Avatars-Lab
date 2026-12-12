@@ -1,13 +1,13 @@
 import {
   Activity, ArrowUpRight, AudioLines, AudioWaveform, Cpu, Film, Grid3X3,
   Hand, Info, MessagesSquare, MicVocal, ScanFace, Settings, SlidersHorizontal,
-  Video, createElement,
+  UserPlus, Video, createElement,
 } from "lucide";
 import { AVATAR_LAB_CASES, AVATAR_LAB_GALLERIES } from "./registry";
 
 const labIcons = {
   Activity, ArrowUpRight, AudioLines, AudioWaveform, Cpu, Film, Grid3X3,
-  Hand, Info, MessagesSquare, MicVocal, ScanFace, Settings, SlidersHorizontal, Video,
+  Hand, Info, MessagesSquare, MicVocal, ScanFace, Settings, SlidersHorizontal, UserPlus, Video,
 };
 
 export function mountLabRail() {

@@ -3,7 +3,7 @@
  "humgen": "4.0.38",
  "howToUse": [
   "Match the user's words against phrases (case-insensitive, closest match wins); merge each matching entry's set (or setByGender[gender]) into the spec with a deep merge; later entries win on conflicts.",
-  "If scales is true, multiply every number under body/face by the intensity factor, then clamp to [-2, 2]."
+  "If scales is true, multiply every number under body/face by the intensity factor, then clamp each key to its safe range for the gender in ranges.json (safeMin..safeMax)."
  ],
  "intensity": {
   "slightly": 0.4,
@@ -18,8 +18,8 @@
   "not very": -0.4
  },
  "valueScale": {
-  "body": "typical visible range 0.3..1.2; HG hard slider limits are +-2",
-  "face": "face keys move the mesh only ~1-6 mm per 1.0, so use 1.0-2.0 for a visible change; always preview and nudge"
+  "body": "base values sit at ~70% of the calibrated safe range (ranges.json); \"very\" (x1.4) lands near the safe edge, never past it",
+  "face": "same rule; face keys move the mesh only mm per unit, safe edges are mostly +-1.5"
  },
  "unsupported": [
   "children and teenagers (HG's youngest body is ~20)",
@@ -80,10 +80,10 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "muscular": 1.0,
-     "Biceps": 0.8,
-     "Chest Muscles": 0.8,
-     "Shoulder Muscles": 0.8,
+     "muscular": 0.7,
+     "Biceps": 0.7,
+     "Chest Muscles": 0.7,
+     "Shoulder Muscles": 0.7,
      "Back Muscles": 0.6,
      "Quad Muscles": 0.6,
      "Triceps": 0.5,
@@ -108,7 +108,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "skinny": 0.9
+     "skinny": 0.56
     }
    }
   },
@@ -154,7 +154,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "overweight": 1.2,
+     "overweight": 0.7,
      "Belly Size": 0.5,
      "Hips Size": 0.3,
      "Thigh Thickness": 0.3
@@ -223,7 +223,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Shoulder Width": 0.9,
+     "Shoulder Width": 0.7,
      "Chest Width": 0.3
     }
    }
@@ -244,7 +244,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Shoulder Width": -0.8
+     "Shoulder Width": -0.56
     }
    }
   },
@@ -264,7 +264,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Chest Width": 0.8,
+     "Chest Width": 0.56,
      "Chest Height": 0.3,
      "Chest Muscles": 0.3
     }
@@ -286,7 +286,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Waist Thickness": -0.8
+     "Waist Thickness": -0.56
     }
    }
   },
@@ -305,7 +305,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Waist Thickness": 0.8
+     "Waist Thickness": 0.7
     }
    }
   },
@@ -326,7 +326,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Belly Size": 1.0,
+     "Belly Size": 0.84,
      "overweight": 0.3
     }
    }
@@ -346,7 +346,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Belly Size": -0.7
+     "Belly Size": -0.52
     }
    }
   },
@@ -365,7 +365,7 @@
    "set": {
     "body": {
      "Breast Size": 0.5,
-     "Waist Thickness": -0.7,
+     "Waist Thickness": -0.56,
      "Hips Size": 0.6
     }
    }
@@ -385,7 +385,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Hips Size": 0.8,
+     "Hips Size": 0.7,
      "Thigh Thickness": 0.5,
      "Shoulder Width": -0.3
     }
@@ -406,7 +406,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Hips Size": -0.7
+     "Hips Size": -0.56
     }
    }
   },
@@ -425,7 +425,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Breast Size": 1.0
+     "Breast Size": 0.7
     }
    }
   },
@@ -443,7 +443,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Breast Size": -0.8
+     "Breast Size": -0.56
     }
    }
   },
@@ -462,8 +462,8 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Thigh Length": 0.6,
-     "Shin Length": 0.6
+     "Thigh Length": 0.49,
+     "Shin Length": 0.49
     }
    },
    "note": "changes measured height by several cm; the builder re-fits height.cm"
@@ -482,8 +482,8 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Thigh Length": -0.5,
-     "Shin Length": -0.5
+     "Thigh Length": -0.49,
+     "Shin Length": -0.49
     }
    }
   },
@@ -503,7 +503,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Quad Muscles": 0.9,
+     "Quad Muscles": 0.7,
      "Hamstring Muscles": 0.6,
      "Calves Muscles": 0.7,
      "Thigh Thickness": 0.4
@@ -525,7 +525,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Thigh Thickness": -0.7,
+     "Thigh Thickness": -0.56,
      "Shin Thickness": -0.7
     }
    }
@@ -546,7 +546,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Biceps": 1.0,
+     "Biceps": 0.7,
      "Triceps": 0.7,
      "Upper Arm Thickness": 0.5,
      "Forearm Thickness": 0.3
@@ -587,8 +587,8 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Upper Arm Length": 0.7,
-     "Forearm Length": 0.7
+     "Upper Arm Length": 0.49,
+     "Forearm Length": 0.49
     }
    }
   },
@@ -606,8 +606,8 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Upper Arm Length": -0.6,
-     "Forearm Length": -0.6
+     "Upper Arm Length": -0.49,
+     "Forearm Length": -0.49
     }
    }
   },
@@ -626,7 +626,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Hand Length": 0.8,
+     "Hand Length": 0.49,
      "Hand Width": 0.6,
      "Hand Thickness": 0.4
     }
@@ -647,7 +647,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Hand Length": -0.7,
+     "Hand Length": -0.49,
      "Hand Width": -0.6
     }
    }
@@ -667,7 +667,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Neck Length": 1.0
+     "Neck Length": 0.49
     }
    }
   },
@@ -685,7 +685,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Neck Length": -0.8
+     "Neck Length": -0.49
     }
    }
   },
@@ -704,7 +704,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Neck Thickness": 0.9,
+     "Neck Thickness": 0.7,
      "Traps Muscles": 0.4
     }
    }
@@ -723,7 +723,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Neck Thickness": -0.8
+     "Neck Thickness": -0.7
     }
    }
   },
@@ -742,7 +742,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Foot Length": 0.9
+     "Foot Length": 0.49
     }
    }
   },
@@ -760,7 +760,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Foot Length": -0.8
+     "Foot Length": -0.49
     }
    }
   },
@@ -779,7 +779,7 @@
    "confidence": "verified",
    "set": {
     "body": {
-     "Back Muscles": 0.9,
+     "Back Muscles": 0.7,
      "Traps Muscles": 0.4
     }
    }
@@ -821,7 +821,7 @@
    "confidence": "name",
    "set": {
     "body": {
-     "Stylized": 1.0
+     "Stylized": 0.17
     }
    },
    "note": "HG 'Stylized' body key; strong shape change"
@@ -1112,7 +1112,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "cheek_fullness": 1.5,
+     "cheek_fullness": 1.05,
      "jaw_width": -0.6,
      "chin_size": -0.3
     }
@@ -1135,7 +1135,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "cheek_zygomatic_bone": 1.5,
+     "cheek_zygomatic_bone": 1.05,
      "jaw_width": 1.0,
      "cheek_fullness": -1.0,
      "chin_size": 0.6
@@ -1158,7 +1158,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "jaw_width": 1.6,
+     "jaw_width": 1.05,
      "chin_width": 0.8,
      "chin_size": 0.6
     }
@@ -1180,7 +1180,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "jaw_width": -1.5,
+     "jaw_width": -1.05,
      "chin_width": -0.6
     }
    }
@@ -1200,7 +1200,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "chin_size": -1.5
+     "chin_size": -1.05
     }
    }
   },
@@ -1219,7 +1219,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "chin_size": 1.5,
+     "chin_size": 1.05,
      "chin_height": 0.5
     }
    }
@@ -1239,7 +1239,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "chin_width": -1.5,
+     "chin_width": -1.05,
      "chin_size": 0.6
     }
    }
@@ -1259,7 +1259,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "chin_dimple": 2.0
+     "chin_dimple": 1.05
     }
    }
   },
@@ -1278,7 +1278,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "cheek_zygomatic_bone": 1.8,
+     "cheek_zygomatic_bone": 1.05,
      "cheek_zygomatic_proc": 1.0
     }
    }
@@ -1299,7 +1299,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "cheek_fullness": 1.8
+     "cheek_fullness": 1.05
     }
    }
   },
@@ -1319,7 +1319,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "cheek_fullness": -1.8
+     "cheek_fullness": -1.05
     }
    }
   },
@@ -1339,7 +1339,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_tip_size": 1.5,
+     "nose_tip_size": 1.05,
      "nose_bridge_width": 1.0,
      "nose_tip_length": 1.0
     }
@@ -1361,7 +1361,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_tip_size": -1.5,
+     "nose_tip_size": -1.05,
      "nose_bridge_width": -1.0
     }
    }
@@ -1382,8 +1382,8 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_nostril_flare": 1.5,
-     "nose_bridge_width": 1.2,
+     "nose_nostril_flare": 1.05,
+     "nose_bridge_width": 1.05,
      "nose_tip_width": 1.0
     }
    }
@@ -1403,7 +1403,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_bridge_width": -1.5,
+     "nose_bridge_width": -1.05,
      "nose_tip_width": -1.0,
      "nose_nostril_flare": -0.8
     }
@@ -1423,7 +1423,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_tip_length": 1.8
+     "nose_tip_length": 1.05
     }
    }
   },
@@ -1443,7 +1443,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_tip_angle": 1.5,
+     "nose_tip_angle": 1.05,
      "nose_tip_size": -0.8,
      "nose_tip_length": -0.8
     }
@@ -1465,7 +1465,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "nose_bridge_height": 1.8
+     "nose_bridge_height": 1.05
     }
    }
   },
@@ -1485,7 +1485,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "lip_height": 1.8,
+     "lip_height": 1.05,
      "lip_cupid_bow": 0.8
     }
    }
@@ -1504,7 +1504,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "lip_height": -1.8
+     "lip_height": -1.05
     }
    }
   },
@@ -1523,7 +1523,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "lip_width": 1.8
+     "lip_width": 1.05
     }
    }
   },
@@ -1542,7 +1542,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "lip_width": -1.6
+     "lip_width": -1.05
     }
    }
   },
@@ -1561,7 +1561,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "lip_cupid_bow": 2.0
+     "lip_cupid_bow": 1.05
     }
    }
   },
@@ -1581,10 +1581,10 @@
    "confidence": "name",
    "set": {
     "face": {
-     "eye_width": 1.5,
-     "eye_height": 1.5,
+     "eye_width": 1.05,
+     "eye_height": 1.05,
      "eye_orbit_size": 1.0,
-     "Eye Scale": 0.8
+     "Eye Scale": 0.21
     }
    }
   },
@@ -1604,9 +1604,9 @@
    "confidence": "name",
    "set": {
     "face": {
-     "eye_width": -1.5,
-     "eye_height": -1.5,
-     "Eye Scale": -0.8
+     "eye_width": -1.05,
+     "eye_height": -1.05,
+     "Eye Scale": -0.21
     }
    }
   },
@@ -1625,7 +1625,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "Eye Distance": 1.5
+     "Eye Distance": 0.7
     }
    }
   },
@@ -1644,7 +1644,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "Eye Distance": -1.5
+     "Eye Distance": -0.7
     }
    }
   },
@@ -1665,7 +1665,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "eye_tilt": 1.8
+     "eye_tilt": 1.05
     }
    }
   },
@@ -1685,7 +1685,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "eye_tilt": -1.8
+     "eye_tilt": -1.05
     }
    }
   },
@@ -1704,7 +1704,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "eyelid_fat_pad": 1.8,
+     "eyelid_fat_pad": 1.05,
      "eyelid_shift_vertical": -0.8
     }
    }
@@ -1724,7 +1724,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "Eye Depth": -1.5
+     "Eye Depth": -0.7
     }
    }
   },
@@ -1743,8 +1743,8 @@
    "confidence": "name",
    "set": {
     "face": {
-     "ear_width": 1.5,
-     "ear_height": 1.5,
+     "ear_width": 1.05,
+     "ear_height": 1.05,
      "ear_lobe_size": 0.8
     }
    }
@@ -1763,8 +1763,8 @@
    "confidence": "name",
    "set": {
     "face": {
-     "ear_width": -1.5,
-     "ear_height": -1.5
+     "ear_width": -1.05,
+     "ear_height": -1.05
     }
    }
   },
@@ -1784,7 +1784,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "ear_turn": 2.0
+     "ear_turn": 1.05
     }
    }
   },
@@ -1804,7 +1804,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "forehead_size": 1.8
+     "forehead_size": 1.05
     }
    }
   },
@@ -1823,7 +1823,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "forehead_size": -1.8
+     "forehead_size": -1.05
     }
    }
   },
@@ -1843,7 +1843,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "browridge_center_size": 1.8,
+     "browridge_center_size": 1.05,
      "browridge_loc_vertical": -0.6
     }
    }
@@ -1863,7 +1863,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "browridge_center_size": -1.8
+     "browridge_center_size": -1.05
     }
    }
   },
@@ -1882,7 +1882,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "muzzle_location_vertical": -1.2
+     "muzzle_location_vertical": -1.05
     }
    }
   },
@@ -1901,7 +1901,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "asian": 0.9
+     "asian": 0.7
     }
    },
    "note": "face_presets key; also set skin/eyes/hair separately"
@@ -1921,7 +1921,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "caucasian": 0.9
+     "caucasian": 0.7
     }
    }
   },
@@ -1940,7 +1940,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "black": 0.9
+     "black": 0.7
     }
    }
   },
@@ -1958,7 +1958,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_1": 1.0
+     "variation_1": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -1977,7 +1977,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_2": 1.0
+     "variation_2": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -1996,7 +1996,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_3": 1.0
+     "variation_3": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2015,7 +2015,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_4": 1.0
+     "variation_4": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2034,7 +2034,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_5": 1.0
+     "variation_5": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2053,7 +2053,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_6": 1.0
+     "variation_6": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2072,7 +2072,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_7": 1.0
+     "variation_7": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2091,7 +2091,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_8": 1.0
+     "variation_8": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2110,7 +2110,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_9": 1.0
+     "variation_9": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2129,7 +2129,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_10": 1.0
+     "variation_10": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"
@@ -2148,7 +2148,7 @@
    "confidence": "name",
    "set": {
     "face": {
-     "variation_11": 1.0
+     "variation_11": 0.7
     }
    },
    "note": "unnamed HG face blend; use for 'a different face' without a descriptor"

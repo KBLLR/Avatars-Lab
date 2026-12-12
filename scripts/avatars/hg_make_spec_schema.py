@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DUMP = json.loads((ROOT / "var/hg-introspect/introspect.json").read_text())
 RANGES = json.loads((ROOT / "var/hg-introspect/preset-ranges.json").read_text())["ranges"]
+SAFE_ROWS = json.loads((ROOT / "docs/skills/humans-on-demand/ranges.json").read_text())["keys"]
 OUT = ROOT / "docs/skills/humans-on-demand/human-spec.schema.json"
 GENDERS = ("female", "male")
 H = {g: DUMP["humans"][f"{g}-0"] for g in GENDERS}
@@ -34,7 +35,15 @@ def key_group(categories, exclude=()):
         for key in H[gender]["keys"]:
             if key["category"] in categories and key["name"] not in exclude:
                 keys.setdefault(key["name"], f"{key['category']}/{key['subcategory'] or '-'}")
-    return {name: {"type": "number", "minimum": -2, "maximum": 2, "description": group}
+    # Calibrated safe ranges (ranges.json, from hg_range_sweep.py); the schema takes the union over
+    # genders, the builder and the Avara client clamp per gender.
+    def bounds(name):
+        rows = [r for r in SAFE_ROWS if r["key"] == name]
+        if not rows:
+            return -2, 2
+        return min(r["safeMin"] for r in rows), max(r["safeMax"] for r in rows)
+    return {name: {"type": "number", "minimum": bounds(name)[0], "maximum": bounds(name)[1],
+                   "description": group + " (safe range, see ranges.json)"}
             for name, group in sorted(keys.items())}
 
 
