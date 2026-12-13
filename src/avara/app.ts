@@ -2,7 +2,6 @@ import { TalkingHead } from "@met4citizen/talkinghead";
 import { disposeHead, getDefaultHeadAudioConfig, initHeadAudio } from "../avatar/head-manager";
 import { transcribeAudio } from "../avatar/audio-decoder";
 import { getMlxConfig } from "../mlx-config";
-import { COREX_GATEWAY_URL } from "../runtime/corex-client";
 import { readResidentTextStatus } from "../runtime/model-registry";
 import { requestResidentReply } from "../runtime/openresponses-client";
 import { streamSpeech } from "../runtime/audio-stream";
@@ -12,6 +11,8 @@ import {
   optionsFor, summarize, validateSpec, type Gender, type Option, type Spec,
 } from "./spec";
 import { AvaraWarehouse, type Human } from "./warehouse";
+
+const RESIDENT_PROXY = "/api/llm";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stageEl = $<HTMLElement>("avara-stage");
@@ -179,7 +180,7 @@ async function gatewayTurn(userText: string) {
   history.push({ role: "user", content: userText });
   try {
     const request = (repair: boolean) => requestResidentReply({
-      baseUrl: COREX_GATEWAY_URL, expectedModel: residentModel, input: history.slice(-16),
+      baseUrl: RESIDENT_PROXY, expectedModel: residentModel, input: history.slice(-16),
       instructions: systemPrompt() + (repair ? "\nYour previous answer was invalid. Return the required JSON object with valid fields only." : ""),
       maxOutputTokens: 700, signal: AbortSignal.timeout(30_000),
     });
@@ -210,7 +211,7 @@ async function gatewayTurn(userText: string) {
     mode = "guided";
     updateModeLabel(error instanceof Error ? error.message : String(error));
     setMode("idle");
-    guidedNext("The Gateway didn't answer, so I'll guide you with options. ");
+    guidedNext("I couldn’t use the model reply. You can continue with guided options or retry the model. ");
   }
 }
 
@@ -230,7 +231,24 @@ async function handleText(text: string) {
   const value = text.trim();
   if (!value) return;
   youEl.textContent = "You: " + value;
-  if (mode === "gateway") return gatewayTurn(value);
+  if (mode === "gateway") {
+    // Resolve supported appearance terms locally so a conversational summary
+    // cannot claim a hairstyle without also updating the build spec.
+    const next = structuredClone(spec);
+    const { matched, gender } = matchText(value, next);
+    clampSpec(next);
+    if (!validateSpec(next).length) {
+      if (gender && gender !== spec.gender) { chosen.clear(); done.clear(); }
+      spec = next;
+      if (gender) done.add("gender");
+      for (const entry of matched) {
+        chosen.set(entry.category, entry.id);
+        const step = stepFor(entry.category);
+        if (step) done.add(step.id);
+      }
+    }
+    return gatewayTurn(value);
+  }
   if (current && /\b(older|younger)\b/i.test(value)) {
     const age = Number((spec.age as { years?: number } | undefined)?.years ?? 35);
     spec = deepMerge(spec, { age: { years: age + (/\bolder\b/i.test(value) ? 5 : -5) } });
@@ -447,7 +465,11 @@ async function showHuman(human: Human) {
   avatarHost.dataset.state = "loading";
   avatarHost.dataset.humanId = human.id;
   if (head) { disposeHead(head); head = null; avatarHost.replaceChildren(); }
-  head = new TalkingHead(avatarHost, { cameraView: "full", lipsyncModules: [], ttsEndpoint: "N/A" });
+  head = new TalkingHead(avatarHost, {
+    cameraView: "full", lipsyncModules: [], ttsEndpoint: "N/A",
+    lightAmbientIntensity: 0.85, lightDirectIntensity: 3.5,
+  });
+  head.renderer.toneMappingExposure = 0.9;
   await head.showAvatar({ url: human.glb, body: human.gender === "male" ? "M" : "F", avatarMood: "neutral" });
   let idle = "mood";
   try {
@@ -545,8 +567,9 @@ function reset() {
 function updateModeLabel(reason = "") {
   modeEl.textContent = mode === "gateway"
     ? `Talking through the Core-X Gateway (${residentModel})${speechReady ? " with voice" : ""}.`
-    : `Guided mode: the Core-X Gateway is offline${reason ? ` (${reason})` : ""}, so AVARA offers Human Generator options.`;
+    : `Guided mode${reason ? ` · ${reason}` : ""}. Human Generator options are available.`;
   modeEl.dataset.mode = mode;
+  $<HTMLButtonElement>("avara-retry-gateway").hidden = mode === "gateway";
 }
 
 form.addEventListener("submit", (event) => {
@@ -598,11 +621,25 @@ cloneBtn.addEventListener("click", () => {
 });
 document.addEventListener("pointerdown", () => { if (audioCtx.state !== "running") void audioCtx.resume(); }, { once: true });
 
+$<HTMLButtonElement>("avara-retry-gateway").onclick = async () => {
+  const button = $<HTMLButtonElement>("avara-retry-gateway");
+  button.disabled = true;
+  try {
+    const status = await readResidentTextStatus(RESIDENT_PROXY);
+    if (status.state === "ready") {
+      residentModel = status.model;
+      mode = "gateway";
+      updateModeLabel();
+      messageEl.textContent = "The resident model is ready. Send your next message to continue with this spec.";
+    } else updateModeLabel(status.state);
+  } finally { button.disabled = false; }
+};
+
 async function start() {
   setMode("thinking");
-  const status = await readResidentTextStatus(COREX_GATEWAY_URL);
+  const status = await readResidentTextStatus(RESIDENT_PROXY);
   try {
-    const health = await (await fetch(COREX_GATEWAY_URL + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json();
+    const health = await (await fetch(RESIDENT_PROXY + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json();
     speechReady = health?.services?.["mlx-audio"]?.status === "healthy";
   } catch { speechReady = false; }
   if (status.state === "ready") { mode = "gateway"; residentModel = status.model; }

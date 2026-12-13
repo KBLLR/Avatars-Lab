@@ -154,6 +154,7 @@ def bake_static_morphs_in_glb(path, keep):
         data[start:start + values.nbytes] = values.astype(np.float32).tobytes()
 
     report = {}
+    fitted_shirt = any("tshirt" in material.get("name", "").lower() for material in gltf.get("materials", []))
     for mesh in gltf.get("meshes", []):
         names = mesh.get("extras", {}).get("targetNames", [])
         if not names:
@@ -174,6 +175,18 @@ def bake_static_morphs_in_glb(path, keep):
                     if weights[i] and attribute in targets[i]:
                         base += weights[i] * read(targets[i][attribute])
                         changed = True
+                material_id = primitive.get("material")
+                material = gltf["materials"][material_id].get("name", "").lower() if material_id is not None else ""
+                if fitted_shirt and attribute == "POSITION" and material.endswith("_skin") and "NORMAL" in primitive["attributes"]:
+                    height = (base[:, 1] - base[:, 1].min()) / max(float(np.ptp(base[:, 1])), 1e-8)
+                    width = np.abs(base[:, 0]) / max(float(np.abs(base[:, 0]).max()), 1e-8)
+                    # Taper the hidden skin inward under the opaque armhole.
+                    # Keep the collar, exposed arm, and center chest unchanged.
+                    vertical = np.clip(1 - np.abs(height - .759) / .053, 0, 1)
+                    lateral = np.clip(1 - np.abs(width - .34) / .155, 0, 1)
+                    normal = read(primitive["attributes"]["NORMAL"])
+                    base -= normal * (.034 * vertical * lateral)[:, None]
+                    changed = True
                 if not changed:
                     continue
                 if attribute == "POSITION" and any(names[i] == "Body Proportions" and weights[i] for i in drop) and "NORMAL" in primitive["attributes"]:
@@ -182,7 +195,15 @@ def bake_static_morphs_in_glb(path, keep):
                         if weights[i] and "NORMAL" in targets[i]:
                             normals = normals + weights[i] * read(targets[i]["NORMAL"])
                     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
-                    base += normals * CLOTH_INFLATE_M
+                    if "tshirt" in material:
+                        # Give the shoulders and armholes room to bend while
+                        # retaining the original clearance at the shirt hem.
+                        height = base[:, 1]
+                        fraction = (height - height.min()) / max(float(np.ptp(height)), 1e-8)
+                        shoulder = np.clip((fraction - .38) / .32, 0, 1)
+                        base += normals * (CLOTH_INFLATE_M + .007 * shoulder[:, None])
+                    else:
+                        base += normals * CLOTH_INFLATE_M
                 if attribute == "NORMAL":
                     base /= np.maximum(np.linalg.norm(base, axis=1, keepdims=True), 1e-8)
                 else:
@@ -230,7 +251,14 @@ def export_human(human, stage, bake_textures, build_extras):
             blocks["tongue_out"].name = "tongueOut"
     build_extras(bpy.context.scene.objects, include_visemes=True)
     print("HG_EXPORT_FIX realigned bones:", realign_rig_to_mixamo(human.objects.rig), flush=True)
-    human.export.to_glb(filepath=str(stage), bake_textures=bake_textures)
+    if bake_textures:
+        from HumGen3D.human.process.settings import TextureBakeSettings
+
+        # Keep the scalp cap as geometry. Very short buzzcuts can have no cards
+        # at all, so compositing then removing the cap can erase the hairstyle.
+        settings = TextureBakeSettings(haircap_in_skin=False)
+        human.process.bake_textures(settings=settings, folder=str(Path(stage).parent))
+    human.export.to_glb(filepath=str(stage), bake_textures=False)
     keep = set(CONTRACT["arkit"]) | set(CONTRACT["visemes"]) | KEEP_MORPHS_EXTRA
     print("HG_EXPORT_FIX morphs:", bake_static_morphs_in_glb(Path(stage), keep), flush=True)
 

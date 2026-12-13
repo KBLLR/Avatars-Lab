@@ -36,15 +36,16 @@ test("AVARA talks a human into existence, builds it, shows it idle, and saves it
       return route.fulfill({ headers: cors, json: { text: "add a full beard" } });
     }
     // Never let the dev proxy forward to the live Gateway; only the AVARA build endpoint is real.
-    if (url.origin === new URL(baseURL).origin) return url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/avara/") ? route.abort() : route.continue();
+    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/llm/")) return url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/avara/") ? route.abort() : route.continue();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (url.origin === GATEWAY) {
+    if (url.origin === GATEWAY || url.pathname.startsWith("/api/llm/")) {
+      url.pathname = url.pathname.replace(/^\/api\/llm/, "");
       gatewayCalls.push(url.pathname);
-      if (url.pathname === "/health") return route.fulfill({ headers: cors, json: { status: "ok", services: {
+      if (url.pathname.endsWith("/health")) return route.fulfill({ headers: cors, json: { status: "ok", services: {
         "mlx-llm": { status: "healthy", model_loaded: true, current_model: "text/mock-avara" }, "mlx-audio": { status: "healthy" } } } });
       if (url.pathname === "/v1/audio/speech/stream") return route.fulfill({ headers: { ...cors, "Content-Type": "application/octet-stream", "X-Sample-Rate": "24000" }, body: pcm() });
       if (url.pathname === "/v1/audio/transcriptions") return route.fulfill({ headers: cors, json: { text: "add a full beard" } });
-      if (url.pathname === "/v1/responses/resident") {
+      if (url.pathname.endsWith("/v1/responses/resident")) {
         const input = request.postDataJSON().input;
         const last = input.filter(({ role }) => role === "user").at(-1)?.content ?? "";
         const headers = { ...cors, "X-CoreX-Loaded-Model-Only": "text/mock-avara", "X-CoreX-Loaded-Model-Guard": "1" };
@@ -150,10 +151,10 @@ test("repairs bad JSON once and edits a previously built spec", async ({ page, b
     const req = route.request();
     const url = new URL(req.url());
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (url.pathname === "/health") return route.fulfill({ headers: cors, json: { services: {
+    if (url.pathname.endsWith("/health")) return route.fulfill({ headers: cors, json: { services: {
       "mlx-llm": { status: "healthy", model_loaded: true, current_model: "text/mock-avara" },
     } } });
-    if (url.pathname === "/v1/responses/resident") {
+    if (url.pathname.endsWith("/v1/responses/resident")) {
       turns.push(req.postDataJSON());
       const content = turns.length === 1 ? "broken JSON" :
         JSON.stringify({ message: "I can refine the current human.", options: [], specPatch: { age: { years: 40 } }, ready: true });
@@ -182,4 +183,24 @@ test("repairs bad JSON once and edits a previously built spec", async ({ page, b
   await expect(page.locator("#avara-spec-summary")).toContainText("40");
   await expect(page.locator("#avara-build")).toBeEnabled();
   expect(turns.at(-1).instructions).toContain("Gallery human");
+});
+
+test("AVARA can retry resident discovery from guided mode", async ({ page, baseURL }) => {
+  let available = false;
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/health") && (url.origin === GATEWAY || url.pathname === "/api/llm/health")) {
+      return route.fulfill(available ? { headers: cors, json: { services: {
+        "mlx-llm": { status: "healthy", model_loaded: true, current_model: "text/mock-avara" },
+      } } } : { headers: cors, status: 503 });
+    }
+    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/")) return route.continue();
+    return route.abort();
+  });
+  await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#avara-mode")).toContainText("Guided mode");
+  available = true;
+  await page.getByRole("button", { name: "Retry resident model" }).click();
+  await expect(page.locator("#avara-mode")).toContainText("text/mock-avara");
+  await expect(page.getByRole("button", { name: "Retry resident model" })).toBeHidden();
 });
