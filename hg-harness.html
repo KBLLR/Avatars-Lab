@@ -21,6 +21,29 @@
         <div id="avara-stage" class="avara-stage" data-mode="idle" data-view="orb">
           <div id="avara-orb" class="avara-orb"></div>
           <div id="avara-avatar" class="avara-avatar" aria-label="Built human preview" hidden></div>
+          <div id="avara-camera" role="group" aria-label="Character view" hidden>
+            <button type="button" data-view="full">Full body</button>
+            <button type="button" data-view="head">Face</button>
+            <button type="button" aria-label="Zoom out" data-zoom="1.25">−</button>
+            <button type="button" aria-label="Zoom in" data-zoom="0.8">+</button>
+          </div>
+          <svg id="avara-leader" aria-hidden="true" hidden>
+            <g data-anchor="eyes"><path/><circle r="4"/></g>
+            <g data-anchor="nose"><path/><circle r="4"/></g>
+          </svg>
+          <section id="avara-feature" aria-label="Face controls" hidden>
+            <div class="avara-feature__tabs">
+              <button type="button" data-feature="eyes">Eyes<small>Opening · Width</small></button>
+              <button type="button" data-feature="nose">Nose<small>Wrinkle · Bridge</small></button>
+              <button type="button" aria-label="Close face controls" id="avara-close">×</button>
+            </div>
+            <div class="avara-sliders">
+            <label for="avara-expression"><span></span><small>Live</small></label>
+            <input id="avara-expression" type="range" min="0" max="100" value="0" />
+            <label for="avara-shape"><span></span><small>Next build</small></label>
+            <input id="avara-shape" type="range" step="0.05" />
+            </div>
+          </section>
           <p class="avara-stage__name">AVARA</p>
         </div>
         <div class="avara-dialogue">

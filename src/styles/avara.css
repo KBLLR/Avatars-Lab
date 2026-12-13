@@ -59,3 +59,94 @@
   .avara-workbench { grid-template-columns: 1fr; }
   .avara-side { border-inline-start: 0; border-block-start: 1px dashed var(--border, currentColor); }
 }
+
+.avara-stage [hidden] { display: none !important; }
+#avara-camera {
+  position: absolute;
+  z-index: 3;
+  color: var(--fg1);
+  background: var(--glass-regular);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  inset: auto auto 12px 12px;
+  display: flex;
+  padding: 3px;
+  border-radius: var(--radius-capsule, 999px);
+  white-space: nowrap;
+}
+#avara-camera button, .avara-feature__tabs button, .avara-delete {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  background: transparent;
+  color: inherit;
+  font: 600 12px var(--font-heading);
+  border: 0;
+  cursor: pointer;
+}
+#avara-camera button { border-radius: inherit; }
+#avara-camera [data-zoom], #avara-close { font-size: 18px; }
+#avara-camera button:hover, .avara-feature__tabs button:hover { background: var(--bg-input); color: var(--fg1); }
+#avara-feature {
+  position: absolute;
+  inset: 0 4% 0 auto;
+  width: 184px;
+  pointer-events: none;
+  --eye-label: 14%;
+  --nose-label: 58%;
+}
+.avara-feature__tabs button, .avara-sliders { position: absolute; pointer-events: auto; }
+.avara-feature__tabs button[data-feature] {
+  top: var(--eye-label);
+  padding: 0;
+  justify-items: start;
+  text-transform: uppercase;
+  font: 13px var(--font-body);
+  letter-spacing: .04em;
+}
+.avara-feature__tabs button[data-feature=nose] { top: var(--nose-label); }
+.avara-feature__tabs button[aria-pressed=true] { font-weight: 600; }
+.avara-feature__tabs small { font: 10px var(--font-mono); color: var(--fg2); text-transform: none; }
+#avara-close { top: var(--eye-label); right: 0; }
+.avara-sliders {
+  top: calc(var(--eye-label) + 40px);
+  width: 100%;
+  border-top: 1px dashed var(--border);
+}
+#avara-feature[data-active=nose] .avara-sliders { top: calc(var(--nose-label) + 40px); }
+#avara-feature.is-compact {
+  inset: auto 10px 56px auto;
+  padding: 8px 12px;
+  width: 200px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(12px);
+  border: 1px dashed var(--border);
+}
+.is-compact .avara-feature__tabs { display: flex; justify-content: space-between; }
+.is-compact .avara-feature__tabs button, .is-compact .avara-sliders { position: static; }
+.is-compact .avara-feature__tabs small { display: none; }
+#avara-feature label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 8px;
+  font: 600 13px var(--font-heading);
+}
+#avara-feature small { font: 10px var(--font-mono); color: var(--fg2); text-transform: uppercase; }
+#avara-feature input { width: 100%; margin: 3px 0; accent-color: var(--fg1); cursor: ew-resize; }
+#avara-leader { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#avara-leader path { stroke: var(--fg1); stroke-opacity: .55; stroke-width: 1.25; fill: none; }
+#avara-leader circle { stroke: var(--fg1); fill: none; }
+.avara-local-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.avara-card { min-width: 0; }
+.avara-delete { color: var(--fg2); }
+.avara-delete:hover, .avara-delete:focus-visible { color: var(--status-red); }
+.avara-stage__name, .avara-stage::after { pointer-events: none; }
+@media (max-width: 900px) {
+  body[data-avatar-labs-case-frame="hg-harness"] #caseVaultToggle { white-space: nowrap; padding-inline: 5px; font-size: 11px; }
+  body[data-corex-shell] #app.avara-workbench { min-height: 0; overflow: auto; grid-template-rows: auto auto auto; }
+  .avara-main { grid-template-rows: minmax(28rem, 60dvh) auto auto; }
+  .avara-stage[data-view="avatar"] .avara-orb { width: 3rem; height: 3rem; bottom: auto; top: 2rem; }
+}

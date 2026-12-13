@@ -1,6 +1,7 @@
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { disposeHead, getDefaultHeadAudioConfig, initHeadAudio } from "../avatar/head-manager";
 import { transcribeAudio } from "../avatar/audio-decoder";
+import { encodeWav } from "../avatar/encode-wav";
 import { getMlxConfig } from "../mlx-config";
 import { readResidentTextStatus } from "../runtime/model-registry";
 import { requestResidentReply } from "../runtime/openresponses-client";
@@ -11,6 +12,9 @@ import {
   optionsFor, summarize, validateSpec, type Gender, type Option, type Spec,
 } from "./spec";
 import { AvaraWarehouse, type Human } from "./warehouse";
+import { alignHumanRig, standingArms } from "./stance";
+import { attachFaceControls } from "./face-controls";
+import { Trash2, createElement } from "lucide";
 
 const RESIDENT_PROXY = "/api/llm";
 
@@ -39,8 +43,7 @@ const galleryNote = $<HTMLElement>("avara-gallery-note");
 
 const IDLE_URL = "/performance-assets/animations/idle_humanoid_standing_neutral_01.fbx";
 const config = getMlxConfig();
-// Same fallback the Settings page shows when VITE_MLX_DEFAULT_STT_MODEL is unset.
-const sttModel = config.sttModel || "whisper-large-v3-turbo";
+const sttModel = config.sttModel || "whisper";
 const warehouse = new AvaraWarehouse(config.warehouseBaseUrl || "http://127.0.0.1:5202");
 const orb = new AvaraOrb(orbHost);
 const audioCtx = new AudioContext();
@@ -61,6 +64,8 @@ let building = false;
 let builtSignature = ""; // spec of the last successful build; Build stays off until the spec changes
 let current: Human | null = null;
 let head: TalkingHead | null = null;
+let detachControls: (() => void) | undefined;
+let conversation = 0;
 let humans: Human[] = [];
 let metering = 0;
 
@@ -176,6 +181,7 @@ function parseTurn(text: string) {
 }
 
 async function gatewayTurn(userText: string) {
+  const session = conversation;
   setMode("thinking");
   history.push({ role: "user", content: userText });
   try {
@@ -186,7 +192,11 @@ async function gatewayTurn(userText: string) {
     });
     let turn;
     try { turn = parseTurn(await request(false)); }
-    catch { turn = parseTurn(await request(true)); }
+    catch {
+      if (session !== conversation) return;
+      turn = parseTurn(await request(true));
+    }
+    if (session !== conversation) return;
     history.pop(); // say() records the assistant message
     if (turn.specPatch && typeof turn.specPatch === "object") {
       const trial = deepMerge(structuredClone(spec), turn.specPatch);
@@ -208,6 +218,7 @@ async function gatewayTurn(userText: string) {
     setMode("idle");
     say(turn.message, options);
   } catch (error) {
+    if (session !== conversation) return;
     mode = "guided";
     updateModeLabel(error instanceof Error ? error.message : String(error));
     setMode("idle");
@@ -359,16 +370,26 @@ async function toggleTalk() {
       setMode("idle");
       $<HTMLButtonElement>("avara-cancel-talk").hidden = true;
       if (discardRecording) return;
-      if (!speechReady) { messageEl.textContent = "Voice needs the Core-X Gateway speech service. Type your message instead."; return; }
       try {
         setMode("thinking");
-        const file = new File(parts, "avara-talk.webm", { type: active.mimeType || "audio/webm" });
-        const { text } = await transcribeAudio(file, { audioBaseUrl: config.audioBaseUrl, sttModel }, () => {});
+        // Chrome and Safari emit different containers. The Gateway STT worker expects WAV.
+        const recording = new Blob(parts, { type: active.mimeType });
+        if (!recording.size) throw new Error("Empty recording. Hold Talk while speaking.");
+        const decoded = await audioCtx.decodeAudioData(await recording.arrayBuffer()).catch(() => {
+          throw new Error("Recording too short or unreadable. Hold Talk while speaking.");
+        });
+        const wav = encodeWav(decoded.getChannelData(0), decoded.sampleRate);
+        const file = new File([wav], "avara-talk.wav", { type: "audio/wav" });
+        const { text } = await transcribeAudio(file, { audioBaseUrl: "/api/audio", sttModel }, () => {});
         setMode("idle");
         await handleText(text);
       } catch (error) {
         setMode("idle");
-        messageEl.textContent = "I couldn't hear that: " + (error instanceof Error ? error.message : String(error));
+        const detail = error instanceof Error ? error.message : String(error);
+        const status = detail.match(/STT error \((\d+)\)/)?.[1];
+        messageEl.textContent = status
+          ? `Gateway transcription unavailable (HTTP ${status}). Try Talk again or type your message.`
+          : "I couldn't hear that. " + detail;
       }
     };
     active.start();
@@ -448,7 +469,23 @@ async function build() {
   }
 }
 
+function clearPreview() {
+  conversation++;
+  interruptSpeech();
+  detachControls?.();
+  detachControls = undefined;
+  if (head) disposeHead(head);
+  head = null;
+  avatarHost.replaceChildren();
+  delete avatarHost.dataset.humanId;
+  delete avatarHost.dataset.idle;
+  delete avatarHost.dataset.state;
+  optionsEl.replaceChildren();
+  setMode("idle");
+}
+
 async function showHuman(human: Human) {
+  clearPreview();
   current = human;
   cloneBtn.disabled = !human.spec || validateSpec(human.spec).length > 0;
   if (human.spec && !validateSpec(human.spec).length) {
@@ -464,19 +501,35 @@ async function showHuman(human: Human) {
   avatarHost.hidden = false;
   avatarHost.dataset.state = "loading";
   avatarHost.dataset.humanId = human.id;
-  if (head) { disposeHead(head); head = null; avatarHost.replaceChildren(); }
-  head = new TalkingHead(avatarHost, {
-    cameraView: "full", lipsyncModules: [], ttsEndpoint: "N/A",
+  const preview = new TalkingHead(avatarHost, {
+    cameraView: "full", cameraZoomEnable: true, cameraPanEnable: true, lipsyncModules: [], ttsEndpoint: "N/A",
     lightAmbientIntensity: 0.85, lightDirectIntensity: 3.5,
   });
-  head.renderer.toneMappingExposure = 0.9;
-  await head.showAvatar({ url: human.glb, body: human.gender === "male" ? "M" : "F", avatarMood: "neutral" });
+  head = preview;
+  preview.renderer.toneMappingExposure = 0.9;
+  await preview.showAvatar({ url: human.glb, body: human.gender === "male" ? "M" : "F", avatarMood: "neutral" });
+  if (head !== preview) { disposeHead(preview); return; }
+  alignHumanRig(head.armature);
+  head.controls.minDistance = 1.15;
+  head.controls.maxDistance = 16;
+  head.controls.zoomToCursor = true;
   let idle = "mood";
   try {
     await Promise.race([head.playAnimation(IDLE_URL, null, 3600, 0, 0.01), sleep(8000).then(() => { throw new Error("idle timeout"); })]);
+    if (head !== preview) return;
     idle = "mixamo";
+    head.opt.update = standingArms(head.armature);
   } catch { /* TalkingHead's neutral mood keeps breathing, blinking and head motion */ }
+  if (head !== preview) return;
   try { await initHeadAudio(head, getDefaultHeadAudioConfig(), () => {}); } catch { /* lip sync needs HeadAudio; speech still plays */ }
+  if (head !== preview) return;
+  detachControls = attachFaceControls(head, () => spec, (key, value) => {
+    if (building) return;
+    deepMerge(spec, { face: { [key]: value } });
+    ready = true;
+    renderSpec();
+    messageEl.textContent = "Build human to apply the new face proportions in a separate version.";
+  });
   avatarHost.dataset.state = "idle";
   avatarHost.dataset.idle = idle;
   setMode("idle");
@@ -503,6 +556,28 @@ const describe = (human: Human) => {
     .filter(Boolean).join(" · ");
 };
 
+async function deleteHuman(human: Human) {
+  if (building || human.source !== "local") return;
+  if (!confirm(`Delete “${human.name}” from this gallery? Its files will move to the private deleted builds folder.`)) return;
+  try {
+    const response = await fetch(`/api/avara/humans/${encodeURIComponent(human.id)}`, { method: "DELETE" });
+    if (!response.ok) throw new Error(`Could not delete the local build (HTTP ${response.status}).`);
+    if (avatarHost.dataset.humanId === human.id) {
+      clearPreview();
+      current = null;
+      avatarHost.hidden = true;
+      stageEl.dataset.view = "orb";
+      saveBtn.disabled = cloneBtn.disabled = true;
+      builtSignature = "";
+      renderSpec();
+      messageEl.textContent = "Local build deleted. The current settings are available for a new build.";
+    }
+    await refreshGallery();
+  } catch (error) {
+    galleryNote.textContent = error instanceof Error ? error.message : "Could not delete this local build.";
+  }
+}
+
 async function refreshGallery() {
   let local: Human[] = [];
   let saved: Human[] = [];
@@ -524,6 +599,7 @@ async function refreshGallery() {
   galleryNote.textContent = notes.join(" ");
   galleryEl.replaceChildren(...humans.map((human) => {
     const card = document.createElement("button");
+    if (avatarHost.dataset.humanId === human.id) card.setAttribute("aria-current", "true");
     card.type = "button";
     card.className = "avara-card";
     card.dataset.humanId = human.id;
@@ -545,20 +621,30 @@ async function refreshGallery() {
     badge.textContent = human.source === "warehouse" ? "Saved" : "Local";
     card.append(thumb, text, badge);
     card.addEventListener("click", () => void showHuman(human));
-    return card;
+    if (human.source !== "local") return card;
+    const row = document.createElement("div");
+    row.className = "avara-local-row";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "avara-delete";
+    remove.title = `Delete ${human.name} · ${date}`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.append(createElement(Trash2, { width: 16, height: 16, "aria-hidden": "true" }));
+    remove.onclick = () => void deleteHuman(human);
+    row.append(card, remove);
+    return row;
   }));
   if (!humans.length) galleryEl.textContent = "No humans yet. Talk to AVARA to create one.";
 }
 
 function reset() {
-  interruptSpeech();
+  clearPreview();
   builtSignature = "";
   current = null;
   cloneBtn.disabled = true;
   spec = newSpec(); chosen.clear(); done.clear(); ready = false; history.length = 0;
   youEl.textContent = ""; errorsEl.textContent = ""; progressEl.hidden = true;
   stageEl.dataset.view = "orb"; avatarHost.hidden = true;
-  if (head) { disposeHead(head); head = null; avatarHost.replaceChildren(); }
   saveBtn.disabled = true;
   if (mode === "gateway") void gatewayTurn("Hi AVARA, I'd like to create a new human.");
   else guidedNext();

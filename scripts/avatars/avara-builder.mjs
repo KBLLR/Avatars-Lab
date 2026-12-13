@@ -4,7 +4,8 @@ import { validHumanBuild } from "./avara-warehouse-assets.mjs";
 // the spec is validated, written to a private temp file and passed as an argv entry.
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -186,6 +187,20 @@ export function registerAvaraBuilder(middlewares, {
           try { const human = await describe(dir); if (human) humans.push(human); } catch { /* incomplete build */ }
         }
         return send(res, 200, { humans });
+      }
+      const localBuild = /^\/humans\/(avara-\d{8}-\d{6})$/.exec(url.pathname);
+      if (method === "DELETE" && localBuild) {
+        if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, { error: "Local origin required." });
+        const id = localBuild[1];
+        if (job?.id === id && job.state !== "done") return send(res, 409, { error: "Build is busy." });
+        const folder = join(outRoot, id);
+        if (await realpath(folder).catch(() => null) !== folder || !await describe(id).catch(() => null)) {
+          return send(res, 404, { error: "Local build unavailable." });
+        }
+        // Move the entire private build atomically, outside the gallery and asset route patterns.
+        await rename(folder, join(outRoot, `.deleted-${id}-${randomUUID()}`));
+        if (job?.id === id) job = null;
+        return send(res, 200, { deleted: id });
       }
       const match = /^\/humans\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       if (match && method === "GET" && DIR_RE.test(match[1]) && FILE_RE.test(match[2])) {
