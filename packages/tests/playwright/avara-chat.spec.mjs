@@ -125,7 +125,17 @@ test("AVARA talks a human into existence, builds it, shows it idle, and saves it
   expect(saved[0].capabilities.human_spec.name).toBe("AVARA test man");
   await expect(page.locator('.avara-card[data-source="warehouse"]').first()).toContainText("Saved");
   expect(gatewayCalls).toContain("/v1/responses/resident");
-  expect(transcriptionUrls).toHaveLength(1);
+  expect(transcriptionUrls).toEqual([new URL("/api/audio/v1/audio/transcriptions", baseURL).href]);
+  await page.locator('#avara-camera [data-view="head"]').click();
+  await expect(page.locator("#avara-expression")).toBeEnabled();
+  await page.locator("#avara-expression").press("End");
+  await expect(build).toBeDisabled();
+  await page.locator('[data-feature="nose"]').click();
+  await expect(page.locator('#avara-leader [data-anchor="nose"] circle')).toBeVisible();
+  await page.locator("#avara-shape").press("ArrowRight");
+  await expect(build).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#avara-feature")).toBeHidden();
 });
 
 test("AVARA falls back to a guided flow when the Gateway is offline", async ({ page, baseURL }) => {
