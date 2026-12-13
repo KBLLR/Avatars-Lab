@@ -64,12 +64,37 @@
       <aside class="avara-side">
         <section class="avara-spec" aria-labelledby="avara-spec-title">
           <h2 id="avara-spec-title">Current human</h2>
-          <dl id="avara-spec-summary"></dl>
+          <div class="avara-studio" id="avara-studio">
+            <div class="studio-row">
+              <input id="studio-name" aria-label="Character name" maxlength="80" placeholder="Character name" />
+              <button type="button" id="studio-namer" aria-expanded="false" aria-controls="studio-names">Name with AVARA</button>
+            </div>
+            <div id="studio-names" hidden>
+              <select id="studio-theme" aria-label="Naming style"><option value="">From appearance</option></select>
+              <div id="studio-proposals"></div>
+              <small id="studio-reason"></small>
+            </div>
+            <div class="studio-modes" role="group" aria-label="Human editor">
+              <button type="button" data-studio="library">Library</button>
+              <button type="button" data-studio="live">Live preview</button>
+              <button type="button" data-studio="recipe">Next build</button>
+            </div>
+            <div class="studio-row">
+              <select id="studio-section" aria-label="Edit category"></select>
+              <label class="studio-iris">Iris <input id="studio-iris" type="color" value="#795130" /></label>
+              <button type="button" id="studio-undo-iris" aria-label="Restore original iris" title="Restore original iris">Reset</button>
+            </div>
+            <p class="avara-mode" id="studio-hint"></p>
+            <div id="studio-list"></div>
+            <p class="avara-mode" id="studio-change" role="status"></p>
+          </div>
+          <details class="studio-summary"><summary>Recipe details</summary><dl id="avara-spec-summary"></dl></details>
           <p id="avara-spec-errors" class="avara-errors"></p>
           <div class="avara-actions">
             <button id="avara-build" type="button" disabled>Build human</button>
             <button id="avara-save" type="button" disabled>Save to Warehouse</button>
             <button id="avara-clone" type="button" disabled>Clone spec</button>
+            <button type="button" id="avara-discard" hidden>Discard edits</button>
             <button id="avara-reset" type="button">Start over</button>
           </div>
           <div id="avara-progress" class="avara-progress" hidden>

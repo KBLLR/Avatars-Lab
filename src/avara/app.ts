@@ -13,6 +13,7 @@ import {
 } from "./spec";
 import { AvaraWarehouse, type Human } from "./warehouse";
 import { alignHumanRig, standingArms } from "./stance";
+import { studio } from "./studio";
 import { attachFaceControls } from "./face-controls";
 import { Trash2, createElement } from "lucide";
 
@@ -68,6 +69,28 @@ let detachControls: (() => void) | undefined;
 let conversation = 0;
 let humans: Human[] = [];
 let metering = 0;
+const discard = $<HTMLButtonElement>("avara-discard");
+const categories: Record<string, string> = {
+  "clothing.outfit.item": "clothing", "clothing.footwear.item": "footwear",
+  "hair.head.style": "hair-style", "hair.faceHair.style": "facial-hair",
+  "skin.texture": "skin", "eyes.irisColor": "eyes",
+};
+const editor = studio(() => spec, (draft, key) => {
+  if (building) return;
+  const previousStep = nextStep(spec, done)?.id;
+  spec = draft;
+  const category = categories[key];
+  if (category) { chosen.delete(category); done.add(category); }
+  if (key === "age.years" || key === "height.cm") done.add(key.split(".")[0]);
+  if (key.startsWith("body.")) chosen.delete("body");
+  if (key.startsWith("hair.head.") && key !== "hair.head.style") chosen.delete("hair-color");
+  if (key.startsWith("clothing.outfit.colors")) chosen.delete("clothing-color");
+  // Only a completed choice advances the interview. Dragging a slider must
+  // never launch a stream of spoken prompts or clear a pending question.
+  if (mode === "guided" && previousStep && previousStep === category && key !== "eyes.irisColor") guidedNext();
+  if (key !== "name" && (done.has("gender") || mode === "gateway")) ready = true;
+  renderSpec();
+}, () => humans.map(human => human.name));
 
 const setMode = (value: OrbMode) => { orb.setMode(value); stageEl.dataset.mode = value; };
 const startMeter = (source: () => number) => {
@@ -77,7 +100,10 @@ const startMeter = (source: () => number) => {
 };
 const stopMeter = () => { cancelAnimationFrame(metering); orb.setLevel(0); };
 
-function renderSpec() {
+function renderSpec(refresh = false) {
+  editor.sync(refresh);
+  for (const element of [form, optionsEl, galleryEl, cloneBtn, resetBtn, discard, $("avara-studio"), $("avara-feature")])
+    element.inert = building;
   summaryEl.replaceChildren(...summarize(spec, chosen).flatMap(([key, value]) => {
     const dt = document.createElement("dt"); dt.textContent = key;
     const dd = document.createElement("dd"); dd.textContent = value;
@@ -87,7 +113,12 @@ function renderSpec() {
   const errors = validateSpec(spec);
   errorsEl.textContent = errors.length ? errors.slice(0, 3).join("; ") : "";
   const unchanged = builtSignature !== "" && builtSignature === JSON.stringify(spec);
-  buildBtn.disabled = building || !ready || errors.length > 0 || unchanged;
+  buildBtn.textContent = current ? "Rebuild as new" : "Build human";
+  discard.hidden = !current || !builtSignature || unchanged;
+  if (current) saveBtn.disabled = building || !unchanged || current.source !== "local" ||
+    humans.some(item => item.source === "warehouse" && item.id === current!.id);
+  const previewOnly = Boolean(current && !builtSignature);
+  buildBtn.disabled = building || previewOnly || !ready || errors.length > 0 || unchanged;
   buildBtn.title = unchanged ? "Already built. Change something to build again." : "";
   stageEl.dataset.ready = String(ready);
 }
@@ -104,7 +135,7 @@ function say(message: string, options: Option[]) {
     return chip;
   }));
   history.push({ role: "assistant", content: message });
-  renderSpec();
+  renderSpec(true);
   void speak(message);
 }
 
@@ -113,8 +144,14 @@ const stepFor = (category: string) => STEPS.find((step) => step.category === cat
 function applyOption(option: Option): boolean {
   if (option.id.startsWith("gender:")) {
     const gender = option.id.slice(7) as Gender;
-    spec = newSpec(gender);
-    chosen.clear(); done.clear(); done.add("gender");
+    if (spec.gender !== gender) {
+      const previousName = spec.name;
+      spec = newSpec(gender);
+      spec.name = previousName;
+      chosen.clear();
+      done.clear();
+    }
+    done.add("gender");
     return true;
   }
   if (option.id === "skip") {
@@ -135,13 +172,15 @@ function guidedNext(prefix = "") {
   const step = nextStep(spec, done);
   if (!step) {
     ready = true;
-    spec.name = nameFor(spec, chosen);
+    if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
     const summary = summarize(spec, chosen).map(([key, value]) => `${key.toLowerCase()} ${value}`).join(", ");
     say(`${prefix}That's everything I need: ${summary}. Shall I build them? It takes about a minute in Blender.`,
       [{ id: "action:build", label: "Build human" }, { id: "action:restart", label: "Start over" }]);
     return;
   }
   ready = false;
+  const section = Object.keys(categories).find(key => categories[key] === step.category);
+  if (section) editor.browse(section);
   say(prefix + step.question, optionsFor(step, spec.gender));
 }
 
@@ -210,7 +249,7 @@ async function gatewayTurn(userText: string) {
       if (entry) return [{ id: entry.id, label: option.label || entry.phrases[0] }];
       return option.label ? [{ id: "say:" + option.label, label: option.label }] : [];
     });
-    ready = Boolean(turn.ready) && !validateSpec(spec).length;
+    ready = (Boolean(current) || Boolean(turn.ready)) && !validateSpec(spec).length;
     if (ready) {
       if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
       options.unshift({ id: "action:build", label: "Build human" });
@@ -423,12 +462,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function build() {
   const errors = validateSpec(spec);
-  if (building || errors.length) { errorsEl.textContent = errors.join("; "); return; }
+  if (building || (current && !builtSignature) || !ready || JSON.stringify(spec) === builtSignature || errors.length) { errorsEl.textContent = errors.join("; "); return; }
   if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
+  const sourceId = current?.metadata?.id ?? current?.id;
+  const parentId = typeof sourceId === "string" && /^avara-\d{8}-\d{6}$/.test(sourceId) ? sourceId : undefined;
+  conversation++;
   building = true; renderSpec(); setMode("building");
   progressEl.hidden = false; progressBar.value = 2; logEl.textContent = "";
   try {
-    const response = await fetch("/api/avara/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec }) });
+    const response = await fetch("/api/avara/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec, parentId }) });
     const started = await response.json();
     if (!response.ok) throw new Error([started.error, ...(started.errors ?? [])].filter(Boolean).join(" "));
     say(`Building ${spec.name} in Blender with baked skin. I'll show them when they're ready.`, []);
@@ -472,6 +514,7 @@ async function build() {
 function clearPreview() {
   conversation++;
   interruptSpeech();
+  editor.attach();
   detachControls?.();
   detachControls = undefined;
   if (head) disposeHead(head);
@@ -487,15 +530,23 @@ function clearPreview() {
 async function showHuman(human: Human) {
   clearPreview();
   current = human;
+  builtSignature = "";
+  done.clear();
+  chosen.clear();
+  ready = false;
   cloneBtn.disabled = !human.spec || validateSpec(human.spec).length > 0;
   if (human.spec && !validateSpec(human.spec).length) {
     spec = structuredClone(human.spec) as Spec;
     builtSignature = JSON.stringify(spec);
     ready = true;
-    chosen.clear();
+    for (const step of STEPS) done.add(step.id);
     history.length = 0;
-    renderSpec();
+    renderSpec(true);
     messageEl.textContent = "Describe what to change, then rebuild. This version stays in the gallery.";
+  } else {
+    spec = newSpec(human.gender === "male" ? "male" : "female");
+    renderSpec(true);
+    messageEl.textContent = "Preview only. No compatible recipe saved for this human.";
   }
   stageEl.dataset.view = "avatar";
   avatarHost.hidden = false;
@@ -523,17 +574,18 @@ async function showHuman(human: Human) {
   if (head !== preview) return;
   try { await initHeadAudio(head, getDefaultHeadAudioConfig(), () => {}); } catch { /* lip sync needs HeadAudio; speech still plays */ }
   if (head !== preview) return;
+  editor.attach(head);
   detachControls = attachFaceControls(head, () => spec, (key, value) => {
     if (building) return;
     deepMerge(spec, { face: { [key]: value } });
     ready = true;
-    renderSpec();
-    messageEl.textContent = "Build human to apply the new face proportions in a separate version.";
+    renderSpec(true);
+    messageEl.textContent = "Rebuild as new to apply the new face proportions in a separate version.";
   });
   avatarHost.dataset.state = "idle";
   avatarHost.dataset.idle = idle;
   setMode("idle");
-  saveBtn.disabled = human.source !== "local" || humans.some((item) => item.source === "warehouse" && item.id === human.id);
+  renderSpec();
   for (const card of galleryEl.querySelectorAll<HTMLElement>(".avara-card")) card.setAttribute("aria-current", String(card.dataset.humanId === human.id));
 }
 
@@ -614,7 +666,9 @@ async function refreshGallery() {
     text.innerHTML = "<strong></strong><small></small><small></small>";
     const [name, when, summary] = text.children;
     name.textContent = human.name;
-    when.textContent = date;
+    const parent = (human.metadata?.report as { parentId?: string })?.parentId;
+    when.textContent = parent ? "Revision · " + date : date;
+    if (parent) when.setAttribute("title", "Derived from " + (humans.find(item => item.id === parent)?.name ?? parent));
     summary.textContent = describe(human);
     const badge = document.createElement("span");
     badge.className = "lab-badge avara-card__badge";
@@ -645,6 +699,7 @@ function reset() {
   spec = newSpec(); chosen.clear(); done.clear(); ready = false; history.length = 0;
   youEl.textContent = ""; errorsEl.textContent = ""; progressEl.hidden = true;
   stageEl.dataset.view = "orb"; avatarHost.hidden = true;
+  renderSpec(true);
   saveBtn.disabled = true;
   if (mode === "gateway") void gatewayTurn("Hi AVARA, I'd like to create a new human.");
   else guidedNext();
@@ -695,9 +750,10 @@ $<HTMLButtonElement>("avara-cancel-talk").onclick = () => {
 buildBtn.addEventListener("click", () => void build());
 saveBtn.addEventListener("click", () => void save());
 resetBtn.addEventListener("click", reset);
+discard.onclick = () => { if (!building && current) void showHuman(current); };
 cloneBtn.addEventListener("click", () => {
   if (!current?.spec || validateSpec(current.spec).length || building) return;
-  spec = structuredClone(current.spec) as Spec;
+  spec = structuredClone(spec);
   current = null;
   builtSignature = "";
   cloneBtn.disabled = true;

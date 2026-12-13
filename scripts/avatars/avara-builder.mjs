@@ -1,12 +1,13 @@
+import { installedPreviews, localFile, namingPalette } from "./avara-catalog.mjs";
 import { validHumanBuild } from "./avara-warehouse-assets.mjs";
 // AVARA Humans on Demand: dev-only build endpoint (vite dev server, 127.0.0.1).
 // Runs Blender headless with hg_build_from_spec.py. User text never reaches a shell:
 // the spec is validated, written to a private temp file and passed as an argv entry.
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import { mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const DIR_RE = /^avara-\d{8}-\d{6}$/;
@@ -36,15 +37,20 @@ const stamp = () => {
 };
 
 export function registerAvaraBuilder(middlewares, {
-  root, isLocal,
+  root, isLocal, repoRoot = resolve(root, "../.."),
+  contentRoot = join(homedir(), "HumGen3D"),
+  namingRoot = process.env.AVARA_NAMING_SKILL || join(repoRoot, "core-x/skills/character-naming"),
   blender = process.env.AVARA_BLENDER || "/Applications/Blender.app/Contents/MacOS/Blender",
-  python = process.env.AVARA_PYTHON || "python3",
+  python = process.env.AVARA_PYTHON || (existsSync(join(repoRoot, ".venv/bin/python3"))
+    ? join(repoRoot, ".venv/bin/python3") : "python3"),
 }) {
   const outRoot = resolve(root, "var/hg-out");
   const schemaPath = resolve(root, "docs/skills/humans-on-demand/human-spec.schema.json");
   const builder = resolve(root, "scripts/avatars/hg_build_from_spec.py");
   const validator = resolve(root, "scripts/avatars/hg_validate_spec.py");
   const rangesVersion = JSON.parse(readFileSync(resolve(root, "docs/skills/humans-on-demand/ranges.json"), "utf8")).version;
+  let previews;
+  const catalog = () => previews ??= installedPreviews(contentRoot, JSON.parse(readFileSync(schemaPath, "utf8")));
   let job = null;
   let lastSuccessfulBuildMs = null;
 
@@ -113,6 +119,9 @@ export function registerAvaraBuilder(middlewares, {
     try {
       const body = JSON.parse(await readBody(req, 256 * 1024));
       const spec = body?.spec;
+      const parent = body?.parentId;
+      if (parent != null && (typeof parent !== "string" || !DIR_RE.test(parent) || parent === id))
+        throw Object.assign(new Error("Invalid source version."), { status: 400 });
       if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw Object.assign(new Error("Send { spec } as a JSON object."), { status: 400 });
       const specPath = join(temp, "spec.json");
       await writeFile(specPath, JSON.stringify(spec), { mode: 0o600 });
@@ -125,6 +134,9 @@ export function registerAvaraBuilder(middlewares, {
         await cleanup();
         return send(res, 422, { error: "The spec does not match the human-spec schema.", errors });
       }
+      // Exclusively reserve the new directory, including across simultaneous local previews.
+      await mkdir(outRoot, { recursive: true });
+      await mkdir(outDir, { mode: 0o700 });
       Object.assign(current, { state: "running", stage: "Preparing human", progress: 15 });
       push(`Validated spec "${spec.name}"; starting Blender.`);
       const userConfig = join(temp, "blender-config");
@@ -142,6 +154,7 @@ export function registerAvaraBuilder(middlewares, {
         current.state = current.controller.signal.aborted ? "cancelled" : exit === 0 && current.human ? "done" : "failed";
         if (current.state === "done") {
           try {
+            if (parent) current.human.metadata.report.parentId = parent;
             await writeFile(join(outDir, "human.json"), JSON.stringify(current.human.metadata, null, 2), { flag: "wx" });
             current.progress = 100;
             lastSuccessfulBuildMs = Date.now() - current.startedAt;
@@ -167,6 +180,19 @@ export function registerAvaraBuilder(middlewares, {
     const method = req.method ?? "GET";
     if (!isLocal(req, method)) return send(res, 403, { error: "AVARA builds accept local same-origin requests only." });
     try {
+      if (method === "GET" && url.pathname === "/catalog") {
+        const { items } = await catalog();
+        const naming = await namingPalette(namingRoot).catch(() => null);
+        return send(res, 200, { items, naming });
+      }
+      const thumb = /^\/thumb\/([a-f0-9]{64})$/.exec(url.pathname);
+      if (method === "GET" && thumb) {
+        const file = (await catalog()).files.get(thumb[1]);
+        if (!file || !await localFile(await realpath(contentRoot), file)) return send(res, 404, { error: "Preview unavailable." });
+        res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store",
+          "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff" });
+        return createReadStream(file).on("error", () => res.destroy()).pipe(res);
+      }
       if (url.pathname === "/build" && method === "GET") return send(res, 200, job ? view(job) : { state: "idle" });
       if (url.pathname === "/build/cancel" && method === "POST") {
         const { id } = JSON.parse(await readBody(req, 4096));

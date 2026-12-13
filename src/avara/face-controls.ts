@@ -24,7 +24,7 @@ export function attachFaceControls(head: TalkingHead, getSpec: () => Spec, onSha
   const { camera, controls } = head;
   const events = new AbortController();
   const options = { signal: events.signal };
-  const strength = { eyes: 0, nose: 0 };
+
   let active: Feature | null = null;
   toolbar.hidden = false;
 
@@ -44,7 +44,7 @@ export function attachFaceControls(head: TalkingHead, getSpec: () => Spec, onSha
     const values = spec.face as Record<string, number> | undefined;
     for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.feature === feature));
     live.labels![0].querySelector("span")!.textContent = field.expression;
-    live.valueAsNumber = strength[feature];
+    live.valueAsNumber = Math.round((head.mtAvatar[field.morph + "Left"]?.fixed ?? 0) * 100);
     live.disabled = !["Left", "Right"].every(side => head.mtAvatar[field.morph + side]?.ms.length);
     shape.labels![0].querySelector("span")!.textContent = field.label;
     shape.disabled = !range;
@@ -57,7 +57,7 @@ export function attachFaceControls(head: TalkingHead, getSpec: () => Spec, onSha
 
   live.addEventListener("input", () => {
     if (!active) return;
-    strength[active] = live.valueAsNumber;
+
     for (const side of ["Left", "Right"]) {
       head.setFixedValue(features[active].morph + side, live.valueAsNumber ? live.valueAsNumber / 100 : null);
     }
@@ -129,6 +129,9 @@ export function attachFaceControls(head: TalkingHead, getSpec: () => Spec, onSha
   head.opt.update = (dt: number) => {
     update?.(dt);
     if (!active) return;
+    const field = features[active];
+    if (document.activeElement !== live) live.valueAsNumber = Math.round((head.mtAvatar[field.morph + "Left"]?.fixed ?? 0) * 100);
+    if (document.activeElement !== shape) shape.valueAsNumber = (getSpec().face as Record<string, number>)?.[field.key] ?? 0;
     anchors();
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
