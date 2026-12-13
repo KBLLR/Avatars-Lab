@@ -206,24 +206,28 @@ const lookup = (category: string, spec: Spec, chosen: Map<string, string>) => {
   return id ? entryById(id)?.phrases[0] : undefined;
 };
 
+const asset = (path?: string) => path?.split("/").pop()?.replace(/\.[^.]+$/, "").replaceAll("_", " ");
+
 export function summarize(spec: Spec, chosen: Map<string, string>): Array<[string, string]> {
   const s = spec as Record<string, any>;
   const rows: Array<[string, string | undefined]> = [
+    ["Preset", asset(s.basePreset)],
     ["Gender", spec.gender === "female" ? "Woman" : "Man"],
     ["Age", s.age?.years ? `${s.age.years}` : lookup("age", spec, chosen)],
     ["Height", s.height?.cm ? `${s.height.cm} cm` : undefined],
     ["Build", lookup("body", spec, chosen)],
-    ["Skin", lookup("skin", spec, chosen)],
-    ["Hair", [lookup("hair-style", spec, chosen), lookup("hair-color", spec, chosen)].filter(Boolean).join(", ") || undefined],
-    ["Facial hair", lookup("facial-hair", spec, chosen)],
-    ["Eyes", lookup("eyes", spec, chosen)],
-    ["Outfit", [lookup("clothing", spec, chosen), lookup("clothing-color", spec, chosen)].filter(Boolean).join(", ") || undefined],
-    ["Shoes", lookup("footwear", spec, chosen)],
+    ["Skin", lookup("skin", spec, chosen) ?? s.skin?.texture],
+    ["Hair", [lookup("hair-style", spec, chosen) ?? asset(s.hair?.head?.style), lookup("hair-color", spec, chosen)].filter(Boolean).join(", ") || undefined],
+    ["Facial hair", lookup("facial-hair", spec, chosen) ?? asset(s.hair?.faceHair?.style)],
+    ["Eyes", lookup("eyes", spec, chosen) ?? s.eyes?.irisColor],
+    ["Outfit", [lookup("clothing", spec, chosen) ?? asset(s.clothing?.outfit?.item), lookup("clothing-color", spec, chosen)].filter(Boolean).join(", ") || undefined],
+    ["Shoes", lookup("footwear", spec, chosen) ?? asset(s.clothing?.footwear?.item)],
   ];
   return rows.filter((row): row is [string, string] => Boolean(row[1]));
 }
 
 export function nameFor(spec: Spec, chosen: Map<string, string>): string {
-  const parts = [spec.gender === "female" ? "Woman" : "Man", lookup("age", spec, chosen), lookup("hair-style", spec, chosen), lookup("clothing", spec, chosen)];
+  const s = spec as Record<string, any>;
+  const parts = [spec.gender === "female" ? "Woman" : "Man", lookup("age", spec, chosen), lookup("hair-style", spec, chosen) ?? asset(s.hair?.head?.style), lookup("clothing", spec, chosen) ?? asset(s.clothing?.outfit?.item)];
   return parts.filter(Boolean).join(", ").slice(0, 80);
 }

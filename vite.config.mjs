@@ -507,7 +507,7 @@ const ecosystemAssetsPlugin = () => ({
   configureServer(server) {
     registerHealthCheck(server.middlewares);
     // Dev only: AVARA Humans on Demand builds (Blender headless) and private var/hg-out/avara-* reads.
-    registerAvaraBuilder(server.middlewares, { root, isLocal: isLocalStageRequest });
+    registerAvaraBuilder(server.middlewares, { root, repoRoot, isLocal: isLocalStageRequest });
     const privateHumans = new Map(warehouseHumans(process.env.AVATAR_LABS_ASSET_ROOT)
       .map(({ entry, path }) => [`/avatars/${entry.file}`, path]));
     server.middlewares.use((req, res, next) => {
