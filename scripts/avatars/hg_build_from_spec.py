@@ -419,8 +419,11 @@ def main():
                         hair.convert_to_haircards(quality=quality)
                         result["hairCards"].append(category)
                 print("AVARA_STAGE exporting", flush=True)
-                generator["export_human"](human, stage, args.bake_textures or spec.get("export", {}).get("bakeTextures", False), build_extras)
+                bake = args.bake_textures or spec.get("export", {}).get("bakeTextures", False)
+                generator["export_human"](human, stage, bake, build_extras, lash_quality=quality)
                 result.update(generator["inspect_glb"](stage, visemes))
+                if result["eyelashes"]["blinkBound"]:
+                    result["hairCards"].append("eyelashes")
                 stage.rename(glb)
                 result["file"] = glb.name
                 result["sha256"] = hashlib.sha256(glb.read_bytes()).hexdigest()

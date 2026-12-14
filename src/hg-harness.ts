@@ -1,6 +1,7 @@
 import contract from "../scripts/avatars/hg-contract.json";
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { alignHumanRig } from "./avara/stance";
+import { finishHumanEyes } from "./avara/eyes";
 import { disposeHead, getDefaultHeadAudioConfig, initHeadAudio } from "./avatar/head-manager";
 import sampleUrl from "../fixtures/audio/hello.wav?url";
 
@@ -95,6 +96,7 @@ async function playAvatar(file: File, id: string, speech: AudioBuffer) {
     });
     await head.showAvatar({ url, body: id.startsWith("male-") ? "M" : "F", avatarMood: "neutral" });
     alignHumanRig(head.armature);
+    finishHumanEyes(head.armature);
     const target = head;
     if (target.audioCtx.state !== "running") await target.audioCtx.resume();
     const config = getDefaultHeadAudioConfig();
