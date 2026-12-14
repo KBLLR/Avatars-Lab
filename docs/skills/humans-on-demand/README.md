@@ -15,3 +15,13 @@ AVARA can repair a malformed model turn once before switching to the guided voca
 Builds poll the local dev endpoint for Blender stages. The ETA is unavailable until a successful build has been timed in the same server session. Cancelling terminates the owned child; incomplete artifacts stay private. Each new successful build writes a `human.json` receipt governed by `human-build.schema.json`.
 
 A private Warehouse save carries that receipt as `capabilities.human_build`. For cross-harness use, materialize the receipt as `human.json` and the matching GLB in `AVATAR_LABS_ASSET_ROOT/humans-on-demand/<build-id>/` through the existing local asset workflow. Run `npm run assets:hydrate` with that root and start the local Vite server with the same root. Hydration verifies the digest and appends entries. The binary stays outside the public directory and only the loopback dev server resolves its avatar URL. Legacy Warehouse records remain readable in AVARA's gallery.
+
+## Wardrobe and eyebrows
+
+In a built human’s canvas, hover a feature or use **Edit** and choose a region. The same catalogue drives the side inspector and floating thumbnails. Shirts and trousers select a complete outfit. Shoes, hair and facial hair have separate choices. Use **Rebuild as new** to apply recipe changes.
+
+The live strand sketch uses the HG EyesInner bounds to locate the brows on the moving skin. **Restore original brows** removes it. To change the actual GLB, choose an HG brow set and adjust colour under **Next build → Eyebrows**. A set must exist on the selected preset. The export should include the skinned brow cap even for a bald human.
+
+**Print studio** accepts a local PNG, JPEG or WebP up to 8 MB. Use transparent PNG for a single logo. Select the garment and adjust placement or switch to **Tile fabric**. Printed artwork stays in this browser on this origin and this version when saved. Save again after removing a print. Builds, private Warehouse receipts and exports omit browser prints.
+
+The optional OINK button uses a pinned local wordmark from the adjacent MonsteraKit design system. Set AVARA_OINK_LOGO to the same reviewed SVG in an isolated worktree. Only the exact SHA-256 accepted by scripts/avatars/avara-builder.mjs is served through the local development endpoint. No project artwork belongs in public assets.

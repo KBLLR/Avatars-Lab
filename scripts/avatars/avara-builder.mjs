@@ -6,7 +6,7 @@ import { validHumanBuild } from "./avara-warehouse-assets.mjs";
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -44,6 +44,9 @@ export function registerAvaraBuilder(middlewares, {
   python = process.env.AVARA_PYTHON || (existsSync(join(repoRoot, ".venv/bin/python3"))
     ? join(repoRoot, ".venv/bin/python3") : "python3"),
 }) {
+  // Only serve the reviewed project wordmark. No file or URL supplied by the browser.
+  const wordmark = process.env.AVARA_OINK_LOGO || resolve(repoRoot,
+    "../monstera-coorp/Packages/MonsteraKit/Sources/MCDesignSystem/Resources/Media.xcassets/oink-logo.imageset/oink-logo.svg");
   const outRoot = resolve(root, "var/hg-out");
   const schemaPath = resolve(root, "docs/skills/humans-on-demand/human-spec.schema.json");
   const builder = resolve(root, "scripts/avatars/hg_build_from_spec.py");
@@ -180,6 +183,16 @@ export function registerAvaraBuilder(middlewares, {
     const method = req.method ?? "GET";
     if (!isLocal(req, method)) return send(res, 403, { error: "AVARA builds accept local same-origin requests only." });
     try {
+      if (method === "GET" && url.pathname === "/graphics/oink.svg") {
+        const svg = await readFile(wordmark).catch(() => null);
+        if (!svg || createHash("sha256").update(svg).digest("hex") !==
+            "9129006e9ea26bee7d78f57ecbd80d3f047ea16df4936e0b4402d680462e51d3")
+          return send(res, 404, { error: "Local wordmark unavailable." });
+        res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store",
+          "Content-Security-Policy": "default-src 'none'; sandbox", "X-Content-Type-Options": "nosniff",
+          "Cross-Origin-Resource-Policy": "same-origin" });
+        return res.end(svg);
+      }
       if (method === "GET" && url.pathname === "/catalog") {
         const { items } = await catalog();
         const naming = await namingPalette(namingRoot).catch(() => null);

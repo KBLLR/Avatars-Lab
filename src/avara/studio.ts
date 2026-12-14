@@ -41,11 +41,14 @@ export function studio(getSpec: () => Spec, change: (draft: Spec, key: string) =
   const edit = (path: string, value: unknown, label?: string) => {
     const draft = structuredClone(getSpec());
     if (value === undefined) {
-      const [group, key] = path.split(".");
-      if (draft[group]) {
-        delete (draft[group] as Record<string, unknown>)[key];
-        if (!Object.keys(draft[group] as object).length) delete draft[group];
-      }
+      const remove = (node: Record<string, any>, [field, ...rest]: string[]) => {
+        if (rest.length && node[field]) {
+          remove(node[field], rest);
+          if (Object.keys(node[field]).length) return;
+        }
+        delete node[field];
+      };
+      remove(draft, path.split("."));
     } else {
       deepMerge(draft, path.split(".").reduceRight<any>((v, key) => ({ [key]: v }), value));
     }
@@ -87,7 +90,9 @@ export function studio(getSpec: () => Spec, change: (draft: Spec, key: string) =
   iris.oninput = () => edit("eyes.irisColor", iris.value, tint?.available ? "Iris preview · Refined by Blender on rebuild." : "Iris colour applies on build.");
   $("undo-iris").onclick = () => edit("eyes.irisColor", originalIris);
 
-  function gallery(key: string) {
+  function gallery(key: string, list = $("list"), hint = $("hint")) {
+    list.dataset.gallery = key;
+    list.replaceChildren();
     const matches = items.filter(i => i.group === key && (!i.gender || i.gender === gender));
     const reference = key === "pose" || key === "expression";
     hint.textContent = !loaded ? "Reading local previews…" : !matches.length ? "No local previews available." :
@@ -180,9 +185,22 @@ export function studio(getSpec: () => Spec, change: (draft: Spec, key: string) =
     }
   }
 
+  function browStyles(container: HTMLElement) {
+    const row = el("label", "HG brow set"), select = el("select");
+    select.add(new Option("Inherit preset", ""));
+    for (const id of schema.properties.hair.properties.eyebrows.properties.style.enum)
+      select.add(new Option(id.replace("Eyebrows_", "Set "), id));
+    select.value = get(getSpec(), "hair.eyebrows.style") ?? "";
+    select.onchange = () => edit("hair.eyebrows.style", select.value || undefined, "Eyebrows · Next build");
+    select.dataset.browSet = "";
+    row.append(select);
+    container.append(row);
+  }
+
   function sliders(group: string) {
     hint.textContent = "Next build · Untouched settings inherit the preset.";
     const spec = getSpec();
+    if (group === "hair.eyebrows") browStyles(list);
     if (group === "face" || group === "body") {
       const properties = schema.properties[group].properties;
       for (const key of Object.keys(properties)) {
@@ -235,6 +253,7 @@ export function studio(getSpec: () => Spec, change: (draft: Spec, key: string) =
   function draw() {
     list.replaceChildren();
     list.scrollTop = 0;
+    delete list.dataset.gallery;
     list.dataset.mode = page;
     tabs.set(page, category.value);
     if (page === "library") gallery(category.value);
@@ -269,9 +288,26 @@ export function studio(getSpec: () => Spec, change: (draft: Spec, key: string) =
     for (const item of palette?.themes ?? []) theme.add(new Option(item.title, item.title));
     if (!$("names").hidden) showNames();
   }).catch(() => { status.textContent = "The local catalogue is unavailable."; })
-    .finally(() => { loaded = true; if (page === "library") draw(); });
+    .finally(() => {
+      loaded = true;
+      if (page === "library") draw();
+      const grid = $("floating");
+      if (grid.dataset.gallery) gallery(grid.dataset.gallery, grid, $("floating-hint"));
+    });
 
   return {
+    edit, browStyles,
+    floating(key?: string) {
+      const grid = $("floating");
+      grid.parentElement!.hidden = !key;
+      if (key) {
+        gallery(key, grid, $("floating-hint"));
+        grid.scrollTop = 0;
+      } else {
+        delete grid.dataset.gallery;
+        grid.replaceChildren();
+      }
+    },
     browse(section: string) {
       if (section in library) select("library", section);
     },
@@ -282,10 +318,19 @@ export function studio(getSpec: () => Spec, change: (draft: Spec, key: string) =
       const hex = get(spec, "eyes.irisColor");
       iris.value = hex ?? "#795130";
       if (lastIris !== hex) { tint?.update(hex === originalIris ? undefined : hex); lastIris = hex; }
-      for (const btn of list.querySelectorAll<HTMLButtonElement>("[data-item]")) {
-        if (page === "library" && !["expression", "pose"].includes(category.value))
-          btn.setAttribute("aria-pressed", String(btn.dataset.item === get(spec, category.value)));
+      for (const grid of [list, $("floating")]) {
+        const key = grid.dataset.gallery;
+        if (!key || ["expression", "pose"].includes(key)) continue;
+        for (const btn of grid.querySelectorAll<HTMLButtonElement>("[data-item]"))
+          btn.setAttribute("aria-pressed", String(btn.dataset.item === get(spec, key)));
       }
+      for (const select of document.querySelectorAll<HTMLSelectElement>("[data-brow-set]"))
+        select.value = get(spec, "hair.eyebrows.style") ?? "";
+      for (const input of document.querySelectorAll<HTMLInputElement>("#avara-feature [data-shape]")) {
+        if (document.activeElement !== input) input.valueAsNumber = get(spec, "face." + input.dataset.shape) ?? 0;
+      }
+      const floatIris = document.querySelector<HTMLInputElement>("#avara-iris");
+      if (floatIris) floatIris.value = iris.value;
     },
     attach(head?: TalkingHead) {
       tint?.dispose();
