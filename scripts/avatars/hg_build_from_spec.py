@@ -189,6 +189,11 @@ class Applier:
                 self.warnings.append("faceHair ignored: HG has no female facial hair")
                 continue
             item = hair[field]
+            # HG records even a missing set as active and hides all brows.
+            if field == "eyebrows" and item.get("style"):
+                available = {m.particle_system.name for m in self.human.hair.eyebrows.modifiers}
+                if item["style"] not in available:
+                    raise ValueError(f"Eyebrow set unavailable on this preset: {item['style']}")
             entry = {}
             if "style" in item and item["style"] is not None:
                 entry["set"] = item["style"]
@@ -277,6 +282,11 @@ def readback(human, spec):
         for name, attr in HAIR_COLOR_FIELDS.items():
             if name in spec.get("hair", {}).get(field, {}):
                 compare(f"hair.{field}.{name}", spec["hair"][field][name], actual["hair"][category].get(attr), 0.01)
+    brows = spec.get("hair", {}).get("eyebrows", {}).get("style")
+    if brows:
+        selected = actual["hair"]["eyebrows"].get("set")
+        checks.append({"field": "hair.eyebrows.style", "wanted": brows,
+                       "actual": selected, "ok": brows == selected})
     for part in ("outfit", "footwear"):
         wanted = spec.get("clothing", {}).get(part, {}).get("item")
         if wanted:
@@ -400,7 +410,8 @@ def main():
                 # glTF cannot carry particle hair: convert to HG haircards (skinned to the rig) first.
                 quality = spec.get("export", {}).get("hairQuality", "medium")
                 result["hairCards"] = []
-                for category in ("regular_hair", "face_hair"):
+                # HG exports the active brows as a skinned cap, even on bald presets.
+                for category in ("regular_hair", "face_hair", "eyebrows"):
                     if category == "face_hair" and human.gender != "male":
                         continue
                     hair = getattr(human.hair, category)

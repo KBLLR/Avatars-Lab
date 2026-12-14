@@ -91,51 +91,39 @@
 #avara-camera button:hover, .avara-feature__tabs button:hover { background: var(--bg-input); color: var(--fg1); }
 #avara-feature {
   position: absolute;
-  inset: 0 4% 0 auto;
-  width: 184px;
-  pointer-events: none;
-  --eye-label: 14%;
-  --nose-label: 58%;
-}
-.avara-feature__tabs button, .avara-sliders { position: absolute; pointer-events: auto; }
-.avara-feature__tabs button[data-feature] {
-  top: var(--eye-label);
-  padding: 0;
-  justify-items: start;
-  text-transform: uppercase;
-  font: 13px var(--font-body);
-  letter-spacing: .04em;
-}
-.avara-feature__tabs button[data-feature=nose] { top: var(--nose-label); }
-.avara-feature__tabs button[aria-pressed=true] { font-weight: 600; }
-.avara-feature__tabs small { font: 10px var(--font-mono); color: var(--fg2); text-transform: none; }
-#avara-close { top: var(--eye-label); right: 0; }
-.avara-sliders {
-  top: calc(var(--eye-label) + 40px);
-  width: 100%;
-  border-top: 1px dashed var(--border);
-}
-#avara-feature[data-active=nose] .avara-sliders { top: calc(var(--nose-label) + 40px); }
-#avara-feature.is-compact {
-  inset: auto 10px 56px auto;
-  padding: 8px 12px;
-  width: 200px;
-  background: var(--bg-surface);
-  backdrop-filter: blur(12px);
-  border: 1px dashed var(--border);
-}
-.is-compact .avara-feature__tabs { display: flex; justify-content: space-between; }
-.is-compact .avara-feature__tabs button, .is-compact .avara-sliders { position: static; }
-.is-compact .avara-feature__tabs small { display: none; }
-#avara-feature label {
+  z-index: 4;
+  inset: 36px 14px auto auto;
+  width: clamp(228px, 29%, 284px);
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-top: 8px;
-  font: 600 13px var(--font-heading);
+  flex-direction: column;
+  max-height: calc(100% - 150px);
+  gap: 0;
+  color: var(--fg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-glass, 16px);
+  background: var(--glass-regular);
+  backdrop-filter: blur(20px);
+  overflow: hidden;
 }
-#avara-feature small { font: 10px var(--font-mono); color: var(--fg2); text-transform: uppercase; }
-#avara-feature input { width: 100%; margin: 3px 0; accent-color: var(--fg1); cursor: ew-resize; }
+#avara-feature.is-compact { inset: auto 8px 58px 8px; width: auto; max-height: 46%; }
+.avara-feature__tabs { display: flex; padding: 6px 10px; align-items: center; border-bottom: 1px dashed var(--border); }
+#avara-region { flex: 1; border: 0; font: 600 14px var(--font-heading); text-transform: uppercase; letter-spacing: .06em; }
+#avara-close { border: 0; }
+.avara-feature__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; }
+#avara-feature .studio-row button { flex: 1; min-width: 0; padding: 4px; font-size: 12px; }
+#avara-feature label, #avara-print .studio-row { display: flex; align-items: center; justify-content: space-between;
+  margin-top: 8px; gap: 4px; font: 500 13px var(--font-heading); }
+#avara-feature small, #avara-feature p, #avara-print output { display: block; font: 11px/1.35 var(--font-mono);
+  color: var(--fg2); margin: 6px 0; overflow-wrap: anywhere; }
+#avara-feature input[type=range] { width: 100%; margin: 3px 0; accent-color: var(--fg1); cursor: ew-resize; }
+#avara-feature label input[type=range] { width: 48%; flex: none; }
+#avara-brows, #avara-print { border-top: 1px dashed var(--border); padding-top: 6px; margin-top: 8px; }
+#avara-print select, #avara-print [data-print=save] { display: block; width: 100%; margin-top: 6px; }
+#studio-floating { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px;
+  max-height: clamp(116px, 21vh, 250px); overflow-y: auto; }
+#studio-floating button { min-width: 0; height: auto; white-space: normal; display: grid; align-content: start; padding: 3px;
+  gap: 4px; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
+#studio-floating img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--bg2); }
 #avara-leader { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #avara-leader path { stroke: var(--fg1); stroke-opacity: .55; stroke-width: 1.25; fill: none; }
 #avara-leader circle { stroke: var(--fg1); fill: none; }

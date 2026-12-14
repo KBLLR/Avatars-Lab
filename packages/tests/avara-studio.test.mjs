@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { installedPreviews, localFile } from "../../scripts/avatars/avara-catalog.mjs";
 import { irisWeight, morphTargets } from "../../src/avara/live.ts";
 import { proposeNames } from "../../src/avara/naming.ts";
+import { acceptsArtwork, garmentKind } from "../../src/avara/wardrobe.ts";
 import schema from "../../docs/skills/humans-on-demand/human-spec.schema.json" with { type: "json" };
 
 test("private gallery requires matching installed content, ignores unlisted and linked files", async () => {
@@ -54,4 +55,22 @@ test("AVARA draws from the skill theme and excludes protected and existing ident
   const names = proposeNames(palette, spec, [result.names[0].toLowerCase().replace(" ", "-")]).names;
   assert.ok(!names.includes(result.names[0]));
   assert.equal(proposeNames(palette, spec, [], "Editorial").tone, "Editorial");
+});
+
+test("garment targeting excludes the body and shared brow/scalp materials", () => {
+  for (const name of ["Skin", "Teeth", "EyesInner", "Haircap", "FaceHairCards", "Eyebrows", "Tongue"])
+    assert.equal(garmentKind("Armature_" + name), undefined);
+  assert.equal(garmentKind("Armature_Skinny_Jeans_Male"), "trousers");
+  assert.equal(garmentKind("Armature_Suede_Dress_Shoe_Female"), "footwear");
+  assert.equal(garmentKind("Armature_TSHIRT_Male"), "outfit");
+  assert.equal(garmentKind("Armature_Sweater_2_Female"), "outfit");
+  assert.equal(garmentKind("Armature_Garden_Boots_Male"), "footwear");
+});
+
+test("project prints accept bounded raster files only", () => {
+  for (const type of ["image/png", "image/jpeg", "image/webp"])
+    assert.equal(acceptsArtwork(new Blob(["data"], { type })), true);
+  assert.equal(acceptsArtwork(new Blob(["data"], { type: "image/svg+xml" })), false);
+  assert.equal(acceptsArtwork(new Blob([], { type: "image/png" })), false);
+  assert.equal(acceptsArtwork({ type: "image/png", size: 8388609 }), false);
 });

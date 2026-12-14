@@ -14,6 +14,7 @@ import {
 import { AvaraWarehouse, type Human } from "./warehouse";
 import { alignHumanRig, standingArms } from "./stance";
 import { studio } from "./studio";
+import { forgetWardrobe } from "./wardrobe";
 import { attachFaceControls } from "./face-controls";
 import { Trash2, createElement } from "lucide";
 
@@ -82,6 +83,7 @@ const editor = studio(() => spec, (draft, key) => {
   const category = categories[key];
   if (category) { chosen.delete(category); done.add(category); }
   if (key === "age.years" || key === "height.cm") done.add(key.split(".")[0]);
+  if (key.startsWith("hair.eyebrows.")) chosen.delete("eyebrows");
   if (key.startsWith("body.")) chosen.delete("body");
   if (key.startsWith("hair.head.") && key !== "hair.head.style") chosen.delete("hair-color");
   if (key.startsWith("clothing.outfit.colors")) chosen.delete("clothing-color");
@@ -189,6 +191,7 @@ function systemPrompt(): string {
   for (const entry of ENTRIES) if (entry.genders.includes(spec.gender)) ids.set(entry.category, [...(ids.get(entry.category) ?? []), entry.id]);
   return [
     "You are AVARA, the Avatar Labs orchestrator, running the humans-on-demand skill: turn a short dialogue into a human-spec for Human Generator 4.0.38.",
+    "For brows use hair.eyebrows or the eyebrow vocabulary, preserving the preset unless asked. A numbered set is not a guaranteed shape. For project logos or custom fabric, direct the user to hover clothing in the built preview and use Print studio. Prints are browser-local, never part of specPatch or the GLB.",
     "Use sensible defaults. Ask only one question when an important preference is ambiguous. For a refinement change only the requested attributes and preserve the rest of the current spec. Never ask for key names. Confirm in plain words before building.",
     "Bodies and faces are clamped to calibrated safe ranges so every human stays a plausible realistic adult: vocabulary entries already sit inside them and 'very'/'extremely' only push to the safe edge, never past it. Do not promise caricature (bodybuilder, obese, alien-thin, giant eyes); offer the strongest realistic version instead. If no outfit is chosen, a casual outfit and sneakers are used.",
     "Supported: realistic adults aged " + SAFE_LIMITS.age.safeMin + "-" + SAFE_LIMITS.age.safeMax + ", height " + SAFE_LIMITS.heightCm.safeMin + "-" + SAFE_LIMITS.heightCm.safeMax + " cm. Unsupported (say so and offer the closest option): " + UNSUPPORTED.join("; ") + ".",
@@ -575,13 +578,7 @@ async function showHuman(human: Human) {
   try { await initHeadAudio(head, getDefaultHeadAudioConfig(), () => {}); } catch { /* lip sync needs HeadAudio; speech still plays */ }
   if (head !== preview) return;
   editor.attach(head);
-  detachControls = attachFaceControls(head, () => spec, (key, value) => {
-    if (building) return;
-    deepMerge(spec, { face: { [key]: value } });
-    ready = true;
-    renderSpec(true);
-    messageEl.textContent = "Rebuild as new to apply the new face proportions in a separate version.";
-  });
+  detachControls = attachFaceControls(head, () => spec, editor, human.id);
   avatarHost.dataset.state = "idle";
   avatarHost.dataset.idle = idle;
   setMode("idle");
@@ -614,6 +611,7 @@ async function deleteHuman(human: Human) {
   try {
     const response = await fetch(`/api/avara/humans/${encodeURIComponent(human.id)}`, { method: "DELETE" });
     if (!response.ok) throw new Error(`Could not delete the local build (HTTP ${response.status}).`);
+    await forgetWardrobe(human.id).catch(() => { galleryNote.textContent = "Could not clear local prints."; });
     if (avatarHost.dataset.humanId === human.id) {
       clearPreview();
       current = null;

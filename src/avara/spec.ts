@@ -147,6 +147,7 @@ export const STEPS: Step[] = [
   { id: "skin", category: "skin", question: "Which skin tone?" },
   { id: "hair-style", category: "hair-style", question: "Pick a hairstyle." },
   { id: "hair-color", category: "hair-color", question: "And the hair colour?" },
+  { id: "eyebrows", category: "eyebrows", question: "Any preference for the eyebrows?", optional: true },
   { id: "facial-hair", category: "facial-hair", question: "Any facial hair?", optional: true, genders: ["male"] },
   { id: "eyes", category: "eyes", question: "Eye colour?", optional: true },
   { id: "clothing", category: "clothing", question: "What are they wearing?" },
@@ -218,6 +219,8 @@ export function summarize(spec: Spec, chosen: Map<string, string>): Array<[strin
     ["Build", lookup("body", spec, chosen)],
     ["Skin", lookup("skin", spec, chosen) ?? s.skin?.texture],
     ["Hair", [lookup("hair-style", spec, chosen) ?? asset(s.hair?.head?.style), lookup("hair-color", spec, chosen)].filter(Boolean).join(", ") || undefined],
+    ["Eyebrows", lookup("eyebrows", spec, chosen) ?? asset(s.hair?.eyebrows?.style) ??
+      (s.hair?.eyebrows ? "Custom colour" : undefined)],
     ["Facial hair", lookup("facial-hair", spec, chosen) ?? asset(s.hair?.faceHair?.style)],
     ["Eyes", lookup("eyes", spec, chosen) ?? s.eyes?.irisColor],
     ["Outfit", [lookup("clothing", spec, chosen) ?? asset(s.clothing?.outfit?.item), lookup("clothing-color", spec, chosen)].filter(Boolean).join(", ") || undefined],
