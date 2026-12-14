@@ -52,7 +52,15 @@ def inspect_glb(path, visemes):
     tongue_meshes = where.get("tongueOut", set())
     th_tongue = bool(moving_where.get("viseme_TH", set()) & moving_where.get("tongueOut", set()))
     armature = any(node.get("name") == "Armature" for node in nodes)
+    # Check motion on the lash mesh itself. Body blink keys alone are insufficient.
+    lashes = [n for n in nodes if "mesh" in n and "eyelash" in n.get("name", "").lower()]
+    blink_keys = ("eyeBlinkLeft", "eyeBlinkRight", "eyesClosed")
+    bound = [n["name"] for n in lashes if "skin" in n and
+             all(n["name"] in moving_where.get(key, ()) for key in blink_keys)]
+    if not lashes or len(bound) != len(lashes):
+        raise ValueError("Missing skinned eyelashes with moving left, right and combined blink targets")
     return {
+        "eyelashes": {"meshes": bound, "blinkBound": bool(bound)},
         "skeleton": {"pass": armature and not missing_bones, "armature": armature, "missing": missing_bones},
         "arkit": {"pass": not missing_arkit, "present": len(set(CONTRACT["arkit"]) & morphs),
                   "missing": missing_arkit, "tongueOutMeshes": sorted(tongue_meshes)},
@@ -219,6 +227,17 @@ def bake_static_morphs_in_glb(path, keep):
         if not mesh["weights"]:
             mesh.pop("weights")
             mesh["extras"].pop("targetNames")
+    # HG collapses the outer layer into EyesInner when baking and zeros
+    # specular. Restore a smooth tear film without flattening the iris maps.
+    for material in gltf.get("materials", []):
+        if not material.get("name", "").endswith("_EyesInner"):
+            continue
+        extensions = material.setdefault("extensions", {})
+        extensions.setdefault("KHR_materials_specular", {})["specularFactor"] = 0.32
+        extensions["KHR_materials_clearcoat"] = {"clearcoatFactor": 0.7, "clearcoatRoughnessFactor": 0.17}
+        for key in ("KHR_materials_specular", "KHR_materials_clearcoat"):
+            if key not in gltf.setdefault("extensionsUsed", []):
+                gltf["extensionsUsed"].append(key)
     blob = json.dumps(gltf, separators=(",", ":")).encode()
     blob += b" " * (-len(blob) % 4)
     binary = data[20 + json_length:]
@@ -227,7 +246,17 @@ def bake_static_morphs_in_glb(path, keep):
     return report
 
 
-def export_human(human, stage, bake_textures, build_extras):
+def align_eye_keys(blocks):
+    # prepare_for_arkit only expands suffixes on the body. The separate
+    # skinned strips need identical names before we build eyesClosed.
+    for key in blocks:
+        if key.name.endswith(("_L", "_R")):
+            name = key.name[:-2] + ("Left" if key.name.endswith("_L") else "Right")
+            if name in CONTRACT["arkit"] and name.startswith(("eye", "cheekSquint", "brow")) and not blocks.get(name):
+                key.name = name
+
+
+def export_human(human, stage, bake_textures, build_extras, lash_quality="medium"):
     """Facial rig, ARKit keys, Mixamo game rig, tongue rename, Oculus visemes, GLB export.
 
     Shared with hg_build_from_spec.py (loaded through runpy). Expects a human whose
@@ -235,6 +264,10 @@ def export_human(human, stage, bake_textures, build_extras):
     """
     from HumGen3D.human.process.game_rig import convert_to_game_rig
 
+    lashes = human.hair.eyelashes
+    if not lashes.modifiers:
+        raise ValueError("This HG preset is missing its eyelash system")
+    lashes.convert_to_haircards(quality=lash_quality)
     human.expression.load_facial_rig()
     bpy.context.view_layer.objects.active = human.objects.rig
     bpy.ops.hg3d.prepare_for_arkit(suffix="long")
@@ -247,6 +280,8 @@ def export_human(human, stage, bake_textures, build_extras):
     # across every mesh, so the key can stay on the teeth mesh.
     for obj in bpy.context.scene.objects:
         blocks = getattr(getattr(getattr(obj, "data", None), "shape_keys", None), "key_blocks", None)
+        if blocks and ("eyelash" in obj.name.lower() or "brows" in obj.name.lower()):
+            align_eye_keys(blocks)
         if blocks and blocks.get("tongue_out") and not blocks.get("tongueOut"):
             blocks["tongue_out"].name = "tongueOut"
     build_extras(bpy.context.scene.objects, include_visemes=True)

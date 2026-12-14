@@ -13,6 +13,7 @@ import {
 } from "./spec";
 import { AvaraWarehouse, type Human } from "./warehouse";
 import { alignHumanRig, standingArms } from "./stance";
+import { finishHumanEyes } from "./eyes";
 import { studio } from "./studio";
 import { forgetWardrobe } from "./wardrobe";
 import { attachFaceControls } from "./face-controls";
@@ -70,6 +71,8 @@ let detachControls: (() => void) | undefined;
 let conversation = 0;
 let humans: Human[] = [];
 let metering = 0;
+const addLashes = $<HTMLInputElement>("avara-add-lashes");
+addLashes.onchange = () => renderSpec();
 const discard = $<HTMLButtonElement>("avara-discard");
 const categories: Record<string, string> = {
   "clothing.outfit.item": "clothing", "clothing.footwear.item": "footwear",
@@ -114,7 +117,7 @@ function renderSpec(refresh = false) {
   clampSpec(spec);
   const errors = validateSpec(spec);
   errorsEl.textContent = errors.length ? errors.slice(0, 3).join("; ") : "";
-  const unchanged = builtSignature !== "" && builtSignature === JSON.stringify(spec);
+  const unchanged = builtSignature !== "" && builtSignature === JSON.stringify(spec) && !addLashes.checked;
   buildBtn.textContent = current ? "Rebuild as new" : "Build human";
   discard.hidden = !current || !builtSignature || unchanged;
   if (current) saveBtn.disabled = building || !unchanged || current.source !== "local" ||
@@ -465,7 +468,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function build() {
   const errors = validateSpec(spec);
-  if (building || (current && !builtSignature) || !ready || JSON.stringify(spec) === builtSignature || errors.length) { errorsEl.textContent = errors.join("; "); return; }
+  if (building || (current && !builtSignature) || !ready || (!addLashes.checked && JSON.stringify(spec) === builtSignature) || errors.length) { errorsEl.textContent = errors.join("; "); return; }
   if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
   const sourceId = current?.metadata?.id ?? current?.id;
   const parentId = typeof sourceId === "string" && /^avara-\d{8}-\d{6}$/.test(sourceId) ? sourceId : undefined;
@@ -515,6 +518,7 @@ async function build() {
 }
 
 function clearPreview() {
+  addLashes.checked = false;
   conversation++;
   interruptSpeech();
   editor.attach();
@@ -564,6 +568,7 @@ async function showHuman(human: Human) {
   await preview.showAvatar({ url: human.glb, body: human.gender === "male" ? "M" : "F", avatarMood: "neutral" });
   if (head !== preview) { disposeHead(preview); return; }
   alignHumanRig(head.armature);
+  finishHumanEyes(head.armature);
   head.controls.minDistance = 1.15;
   head.controls.maxDistance = 16;
   head.controls.zoomToCursor = true;
@@ -578,6 +583,7 @@ async function showHuman(human: Human) {
   try { await initHeadAudio(head, getDefaultHeadAudioConfig(), () => {}); } catch { /* lip sync needs HeadAudio; speech still plays */ }
   if (head !== preview) return;
   editor.attach(head);
+  addLashes.disabled = !builtSignature;
   detachControls = attachFaceControls(head, () => spec, editor, human.id);
   avatarHost.dataset.state = "idle";
   avatarHost.dataset.idle = idle;
@@ -751,6 +757,7 @@ resetBtn.addEventListener("click", reset);
 discard.onclick = () => { if (!building && current) void showHuman(current); };
 cloneBtn.addEventListener("click", () => {
   if (!current?.spec || validateSpec(current.spec).length || building) return;
+  addLashes.checked = false;
   spec = structuredClone(spec);
   current = null;
   builtSignature = "";

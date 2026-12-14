@@ -117,7 +117,9 @@
   color: var(--fg2); margin: 6px 0; overflow-wrap: anywhere; }
 #avara-feature input[type=range] { width: 100%; margin: 3px 0; accent-color: var(--fg1); cursor: ew-resize; }
 #avara-feature label input[type=range] { width: 48%; flex: none; }
-#avara-brows, #avara-print { border-top: 1px dashed var(--border); padding-top: 6px; margin-top: 8px; }
+#avara-lashes, #avara-brows, #avara-print { border-top: 1px dashed var(--border); padding-top: 6px; margin-top: 8px; }
+#avara-lashes label:has(input[type=range]) { flex-wrap: wrap; }
+#avara-lashes label input[type=range] { width: 100%; }
 #avara-print select, #avara-print [data-print=save] { display: block; width: 100%; margin-top: 6px; }
 #studio-floating { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px;
   max-height: clamp(116px, 21vh, 250px); overflow-y: auto; }

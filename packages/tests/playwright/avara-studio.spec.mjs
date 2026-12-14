@@ -144,3 +144,42 @@ test("hover to style the human, save a print locally and restore the original", 
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("eye controls distinguish skinned lashes from a legacy recipe upgrade", async ({ page }) => {
+  const { humans } = await (await page.request.get("/api/avara/humans")).json();
+  const fresh = humans.find(h => h.metadata?.report?.eyelashes?.blinkBound);
+  const legacy = humans.find(h => h.spec && !h.metadata?.report?.eyelashes);
+  test.skip(!fresh || !legacy, "Needs a private lash build and a pre-lash recipe");
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (/shader error|VALIDATE_STATUS false/i.test(m.text())) errors.push(m.text()); });
+  await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
+  const open = async human => {
+    await page.locator(`.avara-card[data-human-id="${human.id}"]`).click();
+    await expect(page.locator("#avara-avatar")).toHaveAttribute("data-human-id", human.id);
+    await expect(page.locator("#avara-avatar")).toHaveAttribute("data-state", "idle", { timeout: 30000 });
+    await page.click('#avara-camera [data-view="head"]');
+  };
+  const strength = page.locator('#avara-lashes input[type="range"]');
+  const upgrade = page.locator("#avara-add-lashes");
+  await open(fresh);
+  await expect(upgrade).toBeHidden();
+  await strength.fill("42");
+  await expect(strength).toHaveValue("42");
+  await expect(page.locator("#avara-build")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.click("[data-studio=live]");
+  const blink = page.locator('[data-morph="eyeBlink"]');
+  await blink.fill("100");
+  await blink.fill("0");
+  await open(legacy);
+  await expect(strength).toBeHidden();
+  await expect(upgrade).toBeVisible();
+  await upgrade.check();
+  await expect(page.locator("#avara-build")).toBeEnabled();
+  const request = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/api/avara/build"));
+  await page.click("#avara-build");
+  // The suite blocks POSTs. Validate custody without running another bake.
+  expect((await request).postDataJSON()).toEqual({ parentId: legacy.id, spec: legacy.spec });
+  expect(errors).toEqual([]);
+});

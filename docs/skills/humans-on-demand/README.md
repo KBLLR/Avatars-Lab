@@ -25,3 +25,9 @@ The live strand sketch uses the HG EyesInner bounds to locate the brows on the m
 **Print studio** accepts a local PNG, JPEG or WebP up to 8 MB. Use transparent PNG for a single logo. Select the garment and adjust placement or switch to **Tile fabric**. Printed artwork stays in this browser on this origin and this version when saved. Save again after removing a print. Builds, private Warehouse receipts and exports omit browser prints.
 
 The optional OINK button uses a pinned local wordmark from the adjacent MonsteraKit design system. Set AVARA_OINK_LOGO to the same reviewed SVG in an isolated worktree. Only the exact SHA-256 accepted by scripts/avatars/avara-builder.mjs is served through the local development endpoint. No project artwork belongs in public assets.
+
+## Realistic eyes and eyelashes
+
+New exports convert Human Generator's eyelash system to skinned haircards (`HG_Haircap_Eyelashes`), expand `_L`/`_R` facial shape keys to ARKit `Left`/`Right` names before building `eyesClosed`, and fail validation unless the lash mesh is skinned with moving `eyeBlinkLeft`, `eyeBlinkRight` and `eyesClosed` targets. The GLB post-pass restores specular and clearcoat reflection on `*_EyesInner` materials that Blender texture baking otherwise zeroes out.
+
+At preview time, `finishHumanEyes` refits a smooth convex cornea normal dome over each recessed iris, adds subtle limbal-ring and sclera shading under the reflective coat so live iris colour changes keep clean catchlights, and pivots upper eyelash tips downward with the lid during blinks. Under **Edit → Eyes**, fresh lash builds expose a live **Eyelash opacity** slider (isolated from the shared scalp/brow haircap material), while older pre-lash humans with an editable recipe expose **Add lashes on rebuild** so **Rebuild as new** creates a lashed copy without altering the original build.

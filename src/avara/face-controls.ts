@@ -1,5 +1,6 @@
 import type { TalkingHead } from "@met4citizen/talkinghead";
 import { Quaternion, Vector3 } from "three";
+import { previewLashes } from "./eyes";
 import { morphTargets } from "./live";
 import { safeRange, type Spec } from "./spec";
 import type { studio } from "./studio";
@@ -41,6 +42,19 @@ export function attachFaceControls(head: TalkingHead, getSpec: () => Spec, edito
   const { camera, controls } = head;
   const events = new AbortController();
   const options = { signal: events.signal };
+  const lashPanel = panel.querySelector<HTMLElement>("#avara-lashes")!;
+  const lashes = previewLashes(head.armature, events.signal);
+  const opacity = lashPanel.querySelector<HTMLInputElement>("input[type=range]")!;
+  const add = lashPanel.querySelector<HTMLInputElement>("#avara-add-lashes")!;
+  opacity.parentElement!.hidden = !lashes.available;
+  add.parentElement!.hidden = lashes.available || add.disabled;
+  lashPanel.querySelector("p")!.textContent = lashes.available ? "Preview only" :
+    add.disabled ? "This human has no lashes or editable recipe." :
+    "Rebuild as new keeps the original and adds lashes to the copy.";
+  opacity.value = opacity.defaultValue;
+  const applyOpacity = () => lashes.setOpacity(opacity.valueAsNumber / 100);
+  applyOpacity();
+  opacity.addEventListener("input", applyOpacity, options);
   const print = wardrobe(head, id, events.signal);
   browPreview(head, events.signal);
   const browSet = panel.querySelector<HTMLElement>("#avara-brow-set")!;
@@ -101,7 +115,7 @@ export function attachFaceControls(head: TalkingHead, getSpec: () => Spec, edito
       return button;
     }));
     live.parentElement!.hidden = !field;
-    iris.parentElement!.hidden = feature !== "eyes";
+    lashPanel.hidden = iris.parentElement!.hidden = feature !== "eyes";
     iris.value = document.querySelector<HTMLInputElement>("#studio-iris")!.value;
     panel.querySelector<HTMLElement>("#avara-brows")!.hidden = feature !== "brows";
     editor.floating(libraries[feature as keyof typeof libraries]);
