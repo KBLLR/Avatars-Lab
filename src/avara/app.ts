@@ -3,10 +3,14 @@ import { disposeHead, getDefaultHeadAudioConfig, initHeadAudio } from "../avatar
 import { transcribeAudio } from "../avatar/audio-decoder";
 import { encodeWav } from "../avatar/encode-wav";
 import { getMlxConfig } from "../mlx-config";
-import { readResidentTextStatus } from "../runtime/model-registry";
 import { requestResidentReply } from "../runtime/openresponses-client";
 import { streamSpeech } from "../runtime/audio-stream";
 import { AvaraOrb, meter, type OrbMode } from "./orb";
+import {
+  describeRuntimeStatus, probeGatewayRuntime, resolveTtsSelection,
+  type GatewayRuntimeSnapshot, type TtsSelection,
+} from "./gateway-runtime";
+import { buildStartNarration, narrateBuildStage, synthesizeAndPlay } from "./speech";
 import {
   ENTRIES, STEPS, UNSUPPORTED, SAFE_LIMITS, applyEntry, clampSpec, deepMerge, entryById, matchText, nameFor, newSpec, nextStep,
   optionsFor, summarize, validateSpec, type Gender, type Option, type Spec,
@@ -20,6 +24,8 @@ import { attachFaceControls } from "./face-controls";
 import { Trash2, createElement } from "lucide";
 
 const RESIDENT_PROXY = "/api/llm";
+const AUDIO_PROXY = "/api/audio";
+const VOICE_PREF_KEY = "avatarLabs.avara.voiceMuted";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stageEl = $<HTMLElement>("avara-stage");
@@ -41,6 +47,9 @@ const logEl = $<HTMLElement>("avara-log");
 const form = $<HTMLFormElement>("avara-input");
 const textEl = $<HTMLInputElement>("avara-text");
 const talkBtn = $<HTMLButtonElement>("avara-talk");
+const voiceBtn = $<HTMLButtonElement>("avara-voice-toggle");
+const syncBtn = $<HTMLButtonElement>("avara-sync-gateway");
+const retryBtn = $<HTMLButtonElement>("avara-retry-gateway");
 const galleryEl = $<HTMLElement>("avara-gallery");
 const galleryNote = $<HTMLElement>("avara-gallery-note");
 
@@ -62,6 +71,25 @@ const history: Array<{ role: "user" | "assistant"; content: string }> = [];
 let mode: "gateway" | "guided" = "guided";
 let residentModel: string | undefined;
 let speechReady = false;
+let voiceMuted = (() => {
+  try { return localStorage.getItem(VOICE_PREF_KEY) === "1"; } catch { return false; }
+})();
+let audioLocked = false;
+let pendingSpeech: string | null = null;
+let lastSpokenText = "";
+let ttsError = "";
+let modeReason = "";
+let runtimeSnapshot: GatewayRuntimeSnapshot = {
+  gatewayOnline: false,
+  textService: { state: "offline" },
+  brokerMode: null,
+  pressureLabel: null,
+  audioStatus: "offline",
+  voices: [],
+  ttsModels: [],
+};
+let ttsSelection: TtsSelection = resolveTtsSelection(runtimeSnapshot, config);
+let syncingRuntime: Promise<GatewayRuntimeSnapshot> | null = null;
 let ready = false;
 let building = false;
 let builtSignature = ""; // spec of the last successful build; Build stays off until the spec changes
@@ -235,11 +263,29 @@ async function gatewayTurn(userText: string) {
       instructions: systemPrompt() + (repair ? "\nYour previous answer was invalid. Return the required JSON object with valid fields only." : ""),
       maxOutputTokens: 700, signal: AbortSignal.timeout(30_000),
     });
+    const sendWithWallSync = async (repair: boolean) => {
+      try {
+        return await request(repair);
+      } catch (error) {
+        if (session !== conversation) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        // If the operator switched models via Core-X Wall Menu Bar mid-session,
+        // re-sync the resident model once and retry transparently.
+        if (!/resident model changed|No resident model was admitted/i.test(message)) throw error;
+        const fresh = await syncGatewayRuntime({ promoteToGateway: true });
+        if (session !== conversation) throw error;
+        if (fresh.textService.state !== "ready") throw error;
+        residentModel = fresh.textService.model;
+        return await request(repair);
+      }
+    };
     let turn;
-    try { turn = parseTurn(await request(false)); }
-    catch {
+    try { turn = parseTurn(await sendWithWallSync(false)); }
+    catch (firstError) {
       if (session !== conversation) return;
-      turn = parseTurn(await request(true));
+      const detail = firstError instanceof Error ? firstError.message : String(firstError);
+      if (/No resident model was admitted|Gateway request unavailable|Gateway did not verify/i.test(detail)) throw firstError;
+      turn = parseTurn(await sendWithWallSync(true));
     }
     if (session !== conversation) return;
     history.pop(); // say() records the assistant message
@@ -333,52 +379,103 @@ async function handleText(text: string) {
 }
 
 let speechRequest: AbortController | undefined;
-let speechSource: AudioBufferSourceNode | undefined;
 function interruptSpeech() {
+  pendingSpeech = null;
   speechRequest?.abort();
   speechRequest = undefined;
-  try { speechSource?.stop(); } catch { /* already stopped */ }
-  speechSource = undefined;
+  stopMeter();
+}
+
+function updateVoiceButton() {
+  if (!speechReady) {
+    voiceBtn.textContent = "Voice offline";
+    voiceBtn.setAttribute("aria-pressed", "false");
+    voiceBtn.title = "Start mlx-audio in Core-X Wall to enable AVARA voice.";
+    orbHost.dataset.audioLocked = "false";
+    return;
+  }
+  if (voiceMuted) {
+    voiceBtn.textContent = "Voice muted";
+    voiceBtn.setAttribute("aria-pressed", "false");
+    voiceBtn.title = "Unmute AVARA speech.";
+    orbHost.dataset.audioLocked = "false";
+    return;
+  }
+  if (audioLocked) {
+    voiceBtn.textContent = "Enable voice";
+    voiceBtn.setAttribute("aria-pressed", "false");
+    voiceBtn.title = "Browser paused audio until you interact. Click to let AVARA speak.";
+    orbHost.dataset.audioLocked = "true";
+    return;
+  }
+  voiceBtn.textContent = "Voice on";
+  voiceBtn.setAttribute("aria-pressed", "true");
+  voiceBtn.title = `Speaking through Core-X Gateway (${ttsSelection.model} · ${ttsSelection.voice}). Click to mute.`;
+  orbHost.dataset.audioLocked = "false";
 }
 
 async function speak(text: string) {
-  if (!speechReady || talkBtn.getAttribute("aria-pressed") === "true") return;
+  const clean = text.trim();
+  if (!clean) return;
+  lastSpokenText = clean;
+  if (voiceMuted || !speechReady || talkBtn.getAttribute("aria-pressed") === "true") return;
   interruptSpeech();
   const request = new AbortController();
   speechRequest = request;
   try {
-    const ctx = head?.audioCtx ?? audioCtx;
-    if (ctx.state !== "running") await ctx.resume();
-    const chunks: Float32Array[] = [];
-    await streamSpeech({
-      input: text, voice: config.ttsVoice || "default", model: config.ttsModel || "tts/qwen",
-      destinationSampleRate: ctx.sampleRate, signal: request.signal, onChunk: (samples) => chunks.push(samples),
+    const activeHead = head;
+    const ctx = activeHead?.audioCtx ?? audioCtx;
+    // Connect upstream of head.audioAnalyzerNode so both HeadAudio lip-sync
+    // and the AVARA orb waveform meter receive the speech signal.
+    const output = activeHead ? activeHead.audioAnalyzerNode : analyser;
+    const outcome = await synthesizeAndPlay({
+      text: clean,
+      audioBaseUrl: AUDIO_PROXY,
+      selection: ttsSelection,
+      ctx,
+      output,
+      signal: request.signal,
+      stream: streamSpeech,
+      onPlaybackStart: () => {
+        if (request.signal.aborted) return;
+        audioLocked = false;
+        ttsError = "";
+        delete modeEl.dataset.tts;
+        startMeter(activeHead ? meter(activeHead.audioAnalyzerNode) : level);
+        setMode("speaking");
+        updateModeLabel(modeReason);
+      },
     });
-    const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    if (!length || request.signal.aborted) return;
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    let offset = 0;
-    for (const chunk of chunks) { buffer.copyToChannel(chunk as Float32Array<ArrayBuffer>, 0, offset); offset += chunk.length; }
-    const source = ctx.createBufferSource();
-    speechSource = source;
-    source.buffer = buffer;
-    if (head) {
-      source.connect(head.audioSpeechGainNode);
-      startMeter(meter(head.audioAnalyzerNode));
+    if (outcome.status === "locked") {
+      audioLocked = true;
+      pendingSpeech = clean;
+      updateModeLabel(modeReason);
     }
-    else { source.connect(analyser); startMeter(level); }
-    setMode("speaking");
-    await new Promise<void>((resolve) => { source.onended = () => resolve(); source.start(); });
   } catch (error) {
     if (request.signal.aborted) return;
+    ttsError = error instanceof Error ? error.message : String(error);
     modeEl.dataset.tts = "failed";
     console.warn("AVARA speech failed", error);
+    updateModeLabel(modeReason);
+    void syncGatewayRuntime({ promoteToGateway: false });
   } finally {
     if (speechRequest === request) {
-      speechRequest = undefined; speechSource = undefined;
+      speechRequest = undefined;
       stopMeter();
-      if (!building) setMode("idle");
+      setMode(building ? "building" : "idle");
     }
+  }
+}
+
+function unlockAudioFromGesture() {
+  if (audioCtx.state === "suspended") void audioCtx.resume().catch(() => undefined);
+  if (head?.audioCtx.state === "suspended") void head.audioCtx.resume().catch(() => undefined);
+  if (audioLocked && !voiceMuted && speechReady) {
+    audioLocked = false;
+    const queued = pendingSpeech;
+    pendingSpeech = null;
+    updateModeLabel(modeReason);
+    if (queued) void speak(queued);
   }
 }
 
@@ -393,6 +490,14 @@ async function toggleTalk() {
   stopOnOpen = false;
   interruptSpeech();
   discardRecording = false;
+  if (!speechReady) {
+    await syncGatewayRuntime({ promoteToGateway: false });
+    if (!speechReady) {
+      openingMic = false;
+      messageEl.textContent = "Gateway audio (mlx-audio) is offline. Start mlx-audio in Core-X Wall, or type your message.";
+      return;
+    }
+  }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (audioCtx.state !== "running") await audioCtx.resume();
@@ -479,14 +584,23 @@ async function build() {
     const response = await fetch("/api/avara/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec, parentId }) });
     const started = await response.json();
     if (!response.ok) throw new Error([started.error, ...(started.errors ?? [])].filter(Boolean).join(" "));
-    say(`Building ${spec.name} in Blender with baked skin. I'll show them when they're ready.`, []);
+    say(buildStartNarration(spec.name, Boolean(current)), []);
     let job = started;
+    let lastNarratedStage = "";
     activeBuildId = started.id;
     cancelBuild.hidden = false;
     cancelBuild.disabled = false;
     while (["running", "validating", "cancelling"].includes(job.state)) {
       buildStage.textContent = (job.stage || job.state) + (job.etaSeconds == null ? "" : ` · about ${job.etaSeconds}s remaining`);
       if (Number.isFinite(job.progress)) progressBar.value = job.progress;
+      if (job.stage && job.stage !== lastNarratedStage) {
+        const update = narrateBuildStage(job.stage);
+        if (update) {
+          lastNarratedStage = job.stage;
+          messageEl.textContent = update;
+          void speak(update);
+        }
+      }
       await sleep(1500);
       job = await (await fetch("/api/avara/build", { cache: "no-store" })).json();
       const lines: string[] = job.lines ?? [];
@@ -503,7 +617,7 @@ async function build() {
     builtSignature = JSON.stringify(spec);
     current = { ...job.human, source: "local" };
     await refreshGallery();
-    await showHuman(current!);
+    await showHuman(current!, { announce: false });
     say(`Here's ${current!.name}. Want to keep them in the Warehouse so the whole lab can use them?`,
       [{ id: "action:save", label: "Save to Warehouse" }, { id: "action:restart", label: "Create another" }]);
   } catch (error) {
@@ -534,7 +648,7 @@ function clearPreview() {
   setMode("idle");
 }
 
-async function showHuman(human: Human) {
+async function showHuman(human: Human, options: { announce?: boolean } = {}) {
   clearPreview();
   current = human;
   builtSignature = "";
@@ -590,6 +704,11 @@ async function showHuman(human: Human) {
   setMode("idle");
   renderSpec();
   for (const card of galleryEl.querySelectorAll<HTMLElement>(".avara-card")) card.setAttribute("aria-current", String(card.dataset.humanId === human.id));
+  if (options.announce !== false) {
+    void speak(builtSignature
+      ? `Loaded ${human.name}. Describe what to change, or hover the character to edit.`
+      : `Loaded ${human.name} for preview.`);
+  }
 }
 
 async function save() {
@@ -710,11 +829,76 @@ function reset() {
 }
 
 function updateModeLabel(reason = "") {
-  modeEl.textContent = mode === "gateway"
-    ? `Talking through the Core-X Gateway (${residentModel})${speechReady ? " with voice" : ""}.`
-    : `Guided mode${reason ? ` · ${reason}` : ""}. Human Generator options are available.`;
+  modeReason = reason;
+  modeEl.textContent = describeRuntimeStatus({
+    snapshot: runtimeSnapshot,
+    mode,
+    residentModel,
+    selection: ttsSelection,
+    voiceMuted,
+    audioLocked,
+    ttsError: ttsError || undefined,
+    reason,
+  });
   modeEl.dataset.mode = mode;
-  $<HTMLButtonElement>("avara-retry-gateway").hidden = mode === "gateway";
+  modeEl.dataset.gateway = runtimeSnapshot.gatewayOnline ? "online" : "offline";
+  modeEl.dataset.broker = runtimeSnapshot.brokerMode ?? "unknown";
+  modeEl.dataset.audio = runtimeSnapshot.audioStatus;
+  if (residentModel) modeEl.dataset.model = residentModel;
+  else delete modeEl.dataset.model;
+  retryBtn.hidden = mode === "gateway";
+  updateVoiceButton();
+}
+
+async function syncGatewayRuntime(options: { promoteToGateway?: boolean; announceChange?: boolean } = {}) {
+  if (syncingRuntime) return syncingRuntime;
+  syncingRuntime = (async () => {
+    const previousModel = residentModel;
+    const previousAudio = speechReady;
+    const snapshot = await probeGatewayRuntime({ llmBaseUrl: RESIDENT_PROXY, audioBaseUrl: AUDIO_PROXY });
+    runtimeSnapshot = snapshot;
+    speechReady = snapshot.audioStatus === "healthy";
+    ttsSelection = resolveTtsSelection(snapshot, config);
+    if (speechReady && !previousAudio) {
+      ttsError = "";
+      delete modeEl.dataset.tts;
+    }
+
+    let nextReason = modeReason;
+    if (snapshot.textService.state === "ready") {
+      residentModel = snapshot.textService.model;
+      if (options.promoteToGateway || mode === "gateway") {
+        mode = "gateway";
+        nextReason = "";
+      }
+    } else {
+      residentModel = undefined;
+      if (mode === "gateway") {
+        mode = "guided";
+        nextReason = "";
+      } else if (!modeReason || /offline|unavailable|empty|unverified/i.test(modeReason)) {
+        nextReason = "";
+      }
+    }
+
+    updateModeLabel(nextReason);
+
+    if (options.announceChange) {
+      if (residentModel && previousModel && residentModel !== previousModel) {
+        const line = `Switched to ${residentModel} from Core-X Wall.`;
+        messageEl.textContent = line;
+        void speak(line);
+      } else if (speechReady && !previousAudio && lastSpokenText) {
+        void speak("Voice is online through the Core-X Gateway.");
+      }
+    }
+    return snapshot;
+  })();
+  try {
+    return await syncingRuntime;
+  } finally {
+    syncingRuntime = null;
+  }
 }
 
 form.addEventListener("submit", (event) => {
@@ -766,31 +950,74 @@ cloneBtn.addEventListener("click", () => {
   ready = true;
   say("I copied this spec into a new draft. Tell me what to change or build a new version.", []);
 });
-document.addEventListener("pointerdown", () => { if (audioCtx.state !== "running") void audioCtx.resume(); }, { once: true });
+document.addEventListener("pointerdown", unlockAudioFromGesture);
+document.addEventListener("keydown", unlockAudioFromGesture);
 
-$<HTMLButtonElement>("avara-retry-gateway").onclick = async () => {
-  const button = $<HTMLButtonElement>("avara-retry-gateway");
-  button.disabled = true;
-  try {
-    const status = await readResidentTextStatus(RESIDENT_PROXY);
-    if (status.state === "ready") {
-      residentModel = status.model;
-      mode = "gateway";
-      updateModeLabel();
-      messageEl.textContent = "The resident model is ready. Send your next message to continue with this spec.";
-    } else updateModeLabel(status.state);
-  } finally { button.disabled = false; }
+orbHost.addEventListener("click", () => {
+  if (!speechReady || voiceMuted) return;
+  unlockAudioFromGesture();
+  if (!speechRequest && lastSpokenText) void speak(lastSpokenText);
+});
+
+voiceBtn.onclick = () => {
+  if (!speechReady) {
+    void syncGatewayRuntime({ promoteToGateway: true, announceChange: true });
+    return;
+  }
+  if (audioLocked && !voiceMuted) {
+    unlockAudioFromGesture();
+    return;
+  }
+  voiceMuted = !voiceMuted;
+  try { localStorage.setItem(VOICE_PREF_KEY, voiceMuted ? "1" : "0"); } catch { /* session only */ }
+  if (voiceMuted) {
+    interruptSpeech();
+    setMode(building ? "building" : "idle");
+  } else {
+    unlockAudioFromGesture();
+    if (lastSpokenText) void speak(lastSpokenText);
+  }
+  updateModeLabel(modeReason);
 };
+
+syncBtn.onclick = async () => {
+  syncBtn.disabled = true;
+  try {
+    await syncGatewayRuntime({ promoteToGateway: true, announceChange: true });
+  } finally {
+    syncBtn.disabled = false;
+  }
+};
+
+retryBtn.onclick = async () => {
+  retryBtn.disabled = true;
+  try {
+    const snapshot = await syncGatewayRuntime({ promoteToGateway: true });
+    if (snapshot.textService.state === "ready") {
+      const line = `The resident model ${snapshot.textService.model} is ready. Send your next message to continue with this spec.`;
+      messageEl.textContent = line;
+      void speak(line);
+    }
+  } finally { retryBtn.disabled = false; }
+};
+
+window.addEventListener("focus", () => {
+  if (!building && !recorder) void syncGatewayRuntime({ promoteToGateway: true, announceChange: true });
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !building && !recorder) {
+    void syncGatewayRuntime({ promoteToGateway: true, announceChange: true });
+  }
+});
+window.setInterval(() => {
+  if (document.visibilityState === "visible" && !building && !recorder) {
+    void syncGatewayRuntime({ promoteToGateway: true });
+  }
+}, 12_000);
 
 async function start() {
   setMode("thinking");
-  const status = await readResidentTextStatus(RESIDENT_PROXY);
-  try {
-    const health = await (await fetch(RESIDENT_PROXY + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json();
-    speechReady = health?.services?.["mlx-audio"]?.status === "healthy";
-  } catch { speechReady = false; }
-  if (status.state === "ready") { mode = "gateway"; residentModel = status.model; }
-  updateModeLabel(status.state === "ready" ? "" : status.state);
+  await syncGatewayRuntime({ promoteToGateway: true });
   setMode("idle");
   void refreshGallery();
   document.body.dataset.avaraReady = "true";

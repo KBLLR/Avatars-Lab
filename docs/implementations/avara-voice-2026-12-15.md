@@ -1,0 +1,6 @@
+# AVARA sphere narration, Gateway TTS & Wall Menu Bar awareness · 2026-12-15
+
+1. Add `src/avara/gateway-runtime.ts` to probe the browser-safe Core-X Gateway runtime endpoints mirrored in Core-X Wall Menu Bar (`GET /health`, `GET /v1/memory/state`, plus `GET /v1/audio/voices` and `GET /v1/models` when `mlx-audio` is healthy) via same-origin `/api/llm` and `/api/audio` proxies.
+2. Add `src/avara/speech.ts` for progressive Gateway PCM streaming (`/v1/audio/speech/stream`) with automatic WAV fallback (`/v1/audio/speech`), manifest voice resolution, non-blocking autoplay unlock detection, and Blender build-stage narration helpers.
+3. Wire live Wall Menu Bar sync (window focus, visibility, periodic poll, **Sync Wall**, and mid-turn resident-model switch recovery), **Voice on / muted / Enable voice** controls, upstream `audioAnalyzerNode` routing (so both TalkingHead lip-sync and orb waveform animate), and build-stage narration into `src/avara/app.ts`, `hg-harness.html`, and `src/styles/avara.css`.
+4. Cover Gateway runtime probing, TTS voice/streaming resolution, WAV fallback, autoplay locking, Wall Menu Bar model/audio switching, and build-stage narration with Node unit tests (`packages/tests/avara-voice.test.mjs`) and Playwright tests (`packages/tests/playwright/avara-chat.spec.mjs`).

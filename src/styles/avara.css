@@ -26,6 +26,13 @@
 .avara-chip[data-option-id^="action:"] { border-style: solid; font-weight: 600; }
 @keyframes avara-chip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .avara-mode { margin: 0; font-family: var(--font-mono, monospace); font-size: var(--text-xs, .7rem); color: var(--text-muted, inherit); }
+.avara-runtime-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2, .5rem); }
+.avara-runtime-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.avara-runtime-actions button { padding: .25rem .6rem; border: 1px dashed var(--border, currentColor); background: transparent; color: inherit; font-family: var(--font-mono, monospace); font-size: var(--text-xs, .7rem); cursor: pointer; }
+.avara-runtime-actions button[hidden] { display: none !important; }
+.avara-runtime-actions button:hover, .avara-runtime-actions button:focus-visible { border-style: solid; }
+.avara-runtime-actions button[aria-pressed="false"] { opacity: .65; }
+.avara-orb[data-audio-locked="true"] { cursor: pointer; }
 .avara-input { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2, .5rem); }
 .avara-input input { min-width: 0; padding: .6rem .8rem; border: 1px solid var(--border, currentColor); background: transparent; color: inherit; font: inherit; }
 .avara-input button, .avara-actions button { padding: .55rem 1rem; border: 1px solid var(--border, currentColor); background: transparent; color: inherit; font: inherit; cursor: pointer; }

@@ -36,13 +36,18 @@ test("AVARA talks a human into existence, builds it, shows it idle, and saves it
       return route.fulfill({ headers: cors, json: { text: "add a full beard" } });
     }
     // Never let the dev proxy forward to the live Gateway; only the AVARA build endpoint is real.
-    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/llm/")) return url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/avara/") ? route.abort() : route.continue();
+    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/llm/") && !url.pathname.startsWith("/api/audio/")) {
+      return url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/avara/") ? route.abort() : route.continue();
+    }
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (url.origin === GATEWAY || url.pathname.startsWith("/api/llm/")) {
-      url.pathname = url.pathname.replace(/^\/api\/llm/, "");
+    if (url.origin === GATEWAY || url.pathname.startsWith("/api/llm/") || url.pathname.startsWith("/api/audio/")) {
+      url.pathname = url.pathname.replace(/^\/api\/(?:llm|audio)/, "");
       gatewayCalls.push(url.pathname);
       if (url.pathname.endsWith("/health")) return route.fulfill({ headers: cors, json: { status: "ok", services: {
         "mlx-llm": { status: "healthy", model_loaded: true, current_model: "text/mock-avara" }, "mlx-audio": { status: "healthy" } } } });
+      if (url.pathname === "/v1/memory/state") return route.fulfill({ headers: cors, json: { broker_mode: "observe", pressure_label: "normal" } });
+      if (url.pathname === "/v1/audio/voices") return route.fulfill({ headers: cors, json: { voices: [{ name: "lullabot" }] } });
+      if (url.pathname === "/v1/models") return route.fulfill({ headers: cors, json: { data: [{ id: "tts/qwen", _service: "mlx-audio", _audio_lane: "tts" }] } });
       if (url.pathname === "/v1/audio/speech/stream") return route.fulfill({ headers: { ...cors, "Content-Type": "application/octet-stream", "X-Sample-Rate": "24000" }, body: pcm() });
       if (url.pathname === "/v1/audio/transcriptions") return route.fulfill({ headers: cors, json: { text: "add a full beard" } });
       if (url.pathname.endsWith("/v1/responses/resident")) {
@@ -139,7 +144,11 @@ test("AVARA talks a human into existence, builds it, shows it idle, and saves it
 });
 
 test("AVARA falls back to a guided flow when the Gateway is offline", async ({ page, baseURL }) => {
-  await page.route("**/*", (route) => new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort());
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    const localStatic = url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/llm/") && !url.pathname.startsWith("/api/audio/");
+    return localStatic ? route.continue() : route.abort();
+  });
   await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#avara-mode")).toContainText("Guided mode");
   await page.getByRole("button", { name: "Woman" }).click();
@@ -213,4 +222,144 @@ test("AVARA can retry resident discovery from guided mode", async ({ page, baseU
   await page.getByRole("button", { name: "Retry resident model" }).click();
   await expect(page.locator("#avara-mode")).toContainText("text/mock-avara");
   await expect(page.getByRole("button", { name: "Retry resident model" })).toBeHidden();
+});
+
+test("AVARA sphere narrates build stages via Gateway TTS and stays synced with Core-X Wall Menu Bar", async ({ page, baseURL }) => {
+  let residentModel = "text/gpt-oss-20b-optiq-4bit";
+  let brokerMode = "observe";
+  let audioOnline = false;
+  let streamFails = false;
+  const spoken = [];
+  const wavCalls = [];
+  let buildPoll = 0;
+
+  // Minimal 0.05s silent WAV for fallback verification.
+  const wavBuffer = (() => {
+    const samples = 1200;
+    const buf = Buffer.alloc(44 + samples * 2);
+    buf.write("RIFF", 0); buf.writeUInt32LE(36 + samples * 2, 4); buf.write("WAVE", 8);
+    buf.write("fmt ", 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+    buf.writeUInt32LE(24000, 24); buf.writeUInt32LE(48000, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+    buf.write("data", 36); buf.writeUInt32LE(samples * 2, 40);
+    return buf;
+  })();
+
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+
+    if (url.pathname.startsWith("/api/llm/") || url.pathname.startsWith("/api/audio/")) {
+      const path = url.pathname.replace(/^\/api\/(?:llm|audio)/, "");
+      if (path === "/health") {
+        return route.fulfill({
+          headers: cors,
+          json: {
+            status: "healthy",
+            services: {
+              "mlx-llm": { status: "healthy", model_loaded: true, current_model: residentModel },
+              "mlx-audio": { status: audioOnline ? "healthy" : "offline" },
+            },
+          },
+        });
+      }
+      if (path === "/v1/memory/state") {
+        return route.fulfill({ headers: cors, json: { broker_mode: brokerMode, pressure_label: "normal" } });
+      }
+      if (path === "/v1/audio/voices") {
+        return route.fulfill({ headers: cors, json: { voices: [{ name: "cloe" }, { name: "lullabot" }] } });
+      }
+      if (path === "/v1/models") {
+        return route.fulfill({ headers: cors, json: { data: [{ id: "tts/qwen", _service: "mlx-audio", _audio_lane: "tts" }] } });
+      }
+      if (path === "/v1/audio/speech/stream") {
+        const body = request.postDataJSON();
+        if (streamFails) return route.fulfill({ status: 400, headers: cors, json: { detail: "no stream" } });
+        spoken.push({ transport: "stream", voice: body.voice, input: body.input });
+        return route.fulfill({ headers: { ...cors, "Content-Type": "application/octet-stream", "X-Sample-Rate": "24000" }, body: pcm() });
+      }
+      if (path === "/v1/audio/speech") {
+        const body = request.postDataJSON();
+        wavCalls.push({ voice: body.voice, input: body.input });
+        spoken.push({ transport: "wav", voice: body.voice, input: body.input });
+        return route.fulfill({ headers: { ...cors, "Content-Type": "audio/wav" }, body: wavBuffer });
+      }
+      if (path === "/v1/responses/resident") {
+        const headers = { ...cors, "X-CoreX-Loaded-Model-Only": residentModel, "X-CoreX-Loaded-Model-Guard": "1" };
+        const body = {
+          message: "Ready to build Aria when you are.",
+          options: [],
+          specPatch: { gender: "female", age: { years: 30 }, height: { cm: 170 }, name: "Aria" },
+          ready: true,
+        };
+        return route.fulfill({ headers, json: { status: "completed", model: residentModel, output_text: JSON.stringify(body) } });
+      }
+      return route.abort();
+    }
+
+    if (url.pathname === "/api/avara/humans") return route.fulfill({ json: { humans: [] } });
+    if (url.pathname === "/api/avara/catalog") return route.fulfill({ json: { items: [], naming: null } });
+    if (url.pathname === "/api/avara/build" && request.method() === "POST") {
+      buildPoll = 0;
+      return route.fulfill({ status: 202, json: { id: "avara-20261215-020000", state: "running", stage: "Preparing human", progress: 15, lines: [] } });
+    }
+    if (url.pathname === "/api/avara/build" && request.method() === "GET") {
+      buildPoll += 1;
+      const stages = [
+        { state: "running", stage: "Adapting rig and visemes", progress: 35 },
+        { state: "running", stage: "Rendering preview", progress: 45 },
+        { state: "running", stage: "Baking and exporting GLB", progress: 65 },
+        {
+          state: "done", stage: "done", progress: 100,
+          human: {
+            id: "avara-20261215-020000", name: "Aria", gender: "female",
+            glb: "/fixture.glb", file: "fixture.glb",
+            spec: { specVersion: "1.0", name: "Aria", gender: "female", age: { years: 30 }, height: { cm: 170 } },
+          },
+        },
+      ];
+      const next = stages[Math.min(buildPoll - 1, stages.length - 1)];
+      return route.fulfill({ json: { id: "avara-20261215-020000", lines: [next.stage], ...next } });
+    }
+    if (url.pathname === "/fixture.glb") {
+      return route.fulfill({ path: "fixtures/avatars/brunette.glb", contentType: "model/gltf-binary" });
+    }
+    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/")) return route.continue();
+    return route.abort();
+  });
+
+  await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#avara-mode")).toContainText("text/gpt-oss-20b-optiq-4bit");
+  await expect(page.locator("#avara-mode")).toContainText("Wall broker: observe");
+  await expect(page.locator("#avara-mode")).toContainText("start mlx-audio in Core-X Wall");
+  await expect(page.locator("#avara-voice-toggle")).toHaveText("Voice offline");
+
+  // Simulate switching to Light model + enforce broker + starting mlx-audio from Core-X Wall Menu Bar.
+  residentModel = "text/qwen3.5-2b-optiq-4bit";
+  brokerMode = "enforce";
+  audioOnline = true;
+  await page.locator("#avara-sync-gateway").click();
+  await expect(page.locator("#avara-mode")).toContainText("text/qwen3.5-2b-optiq-4bit");
+  await expect(page.locator("#avara-mode")).toContainText("Wall broker: enforce");
+  await expect(page.locator("#avara-mode")).toContainText("voice ready (lullabot)");
+  await expect(page.locator("#avara-voice-toggle")).toHaveText("Voice on");
+
+  // Run a mocked build and confirm the sphere narrates start + Blender stages + completion via Gateway TTS.
+  await page.locator("#avara-build").click();
+  await expect(page.locator("#avara-message")).toContainText("Here's Aria", { timeout: 20_000 });
+  const texts = spoken.map((entry) => entry.input).join("\n");
+  expect(texts).toMatch(/Building Aria in Blender/);
+  expect(texts).toMatch(/Mixamo rig/);
+  expect(texts).toMatch(/preview portrait/);
+  expect(texts).toMatch(/eyes, and eyelashes/);
+  expect(texts).toMatch(/Here's Aria/);
+  expect(spoken.every((entry) => entry.voice === "lullabot")).toBe(true);
+
+  // Verify automatic fallback to /v1/audio/speech WAV if streaming fails.
+  streamFails = true;
+  await page.locator("#avara-voice-toggle").click(); // mute
+  await expect(page.locator("#avara-voice-toggle")).toHaveText("Voice muted");
+  await page.locator("#avara-voice-toggle").click(); // unmute -> replays latest line via WAV fallback
+  await expect.poll(() => wavCalls.length).toBeGreaterThan(0);
+  expect(wavCalls[0].voice).toBe("lullabot");
 });

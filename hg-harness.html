@@ -96,8 +96,14 @@
           <p id="avara-you" class="avara-you"></p>
           <p id="avara-message" class="avara-message" aria-live="polite"></p>
           <div id="avara-options" class="avara-options" role="group" aria-label="AVARA options"></div>
-          <p id="avara-mode" class="avara-mode"></p>
-          <button id="avara-retry-gateway" type="button" hidden>Retry resident model</button>
+          <div class="avara-runtime-bar">
+            <p id="avara-mode" class="avara-mode"></p>
+            <div class="avara-runtime-actions">
+              <button id="avara-voice-toggle" type="button" aria-pressed="true">Voice on</button>
+              <button id="avara-sync-gateway" type="button" title="Refresh Core-X Gateway &amp; Wall status">Sync Wall</button>
+              <button id="avara-retry-gateway" type="button" hidden>Retry resident model</button>
+            </div>
+          </div>
         </div>
         <form id="avara-input" class="avara-input">
           <label for="avara-text" class="avara-sr">Message AVARA</label>
