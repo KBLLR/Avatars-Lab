@@ -363,3 +363,130 @@ test("AVARA sphere narrates build stages via Gateway TTS and stays synced with C
   await expect.poll(() => wavCalls.length).toBeGreaterThan(0);
   expect(wavCalls[0].voice).toBe("lullabot");
 });
+
+test("AVARA interprets vibes without option quizzes, rolls random humans, and serially builds a 2-10 batch", async ({ page, baseURL }) => {
+  const builtSpecs = [];
+  let activeJob = null;
+  let pollCount = 0;
+
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+
+    if (url.pathname.startsWith("/api/llm/") || url.pathname.startsWith("/api/audio/")) {
+      const path = url.pathname.replace(/^\/api\/(?:llm|audio)/, "");
+      if (path === "/health") {
+        return route.fulfill({
+          headers: cors,
+          json: {
+            status: "healthy",
+            services: {
+              "mlx-llm": { status: "healthy", model_loaded: true, current_model: "text/mock-avara" },
+              "mlx-audio": { status: "offline" },
+            },
+          },
+        });
+      }
+      if (path === "/v1/memory/state") {
+        return route.fulfill({ headers: cors, json: { broker_mode: "observe", pressure_label: "normal" } });
+      }
+      if (path === "/v1/responses/resident") {
+        const input = request.postDataJSON().input;
+        const last = input.filter(({ role }) => role === "user").at(-1)?.content ?? "";
+        const headers = { ...cors, "X-CoreX-Loaded-Model-Only": "text/mock-avara", "X-CoreX-Loaded-Model-Guard": "1" };
+        let body = { message: "Tell me the vibe you're imagining — or roll a random human or group of 2 to 10." };
+        if (/berlin/i.test(last)) {
+          body = {
+            message: "I'm picturing Freya — late twenties, minimalist Berlin gallery energy with a sharp bob and dark smart-casual layers.",
+            specPatch: { gender: "female", name: "Freya Lind", age: { years: 28 }, height: { cm: 173 } },
+            vocabularyIds: ["slim", "hair-bob", "outfit-smart-casual"],
+            ready: true,
+          };
+        } else if (/trio|group of 3/i.test(last)) {
+          body = {
+            message: "Casting a 3-person Tokyo jazz trio: Sora, Kenji, and Mina. Ready whenever you want to build the group.",
+            batchCount: 3,
+            group: [
+              { name: "Sora Sato", gender: "female", age: 29, height: 167, vocabularyIds: ["slim", "hair-bob"] },
+              { name: "Kenji Park", gender: "male", age: 35, height: 179, vocabularyIds: ["athletic", "hair-short-curly"] },
+              { name: "Mina Vega", gender: "female", age: 31, height: 170, vocabularyIds: ["hair-bun"] },
+            ],
+            ready: true,
+          };
+        }
+        return route.fulfill({ headers, json: { status: "completed", model: "text/mock-avara", output_text: JSON.stringify(body) } });
+      }
+      return route.abort();
+    }
+
+    if (url.pathname === "/api/avara/humans") return route.fulfill({ json: { humans: [] } });
+    if (url.pathname === "/api/avara/catalog") return route.fulfill({ json: { items: [], naming: null } });
+    if (url.pathname === "/api/avara/build" && request.method() === "POST") {
+      const { spec } = request.postDataJSON();
+      builtSpecs.push(spec);
+      pollCount = 0;
+      activeJob = {
+        id: `avara-20261215-03000${builtSpecs.length}`,
+        name: spec.name,
+        spec,
+      };
+      return route.fulfill({ status: 202, json: { id: activeJob.id, state: "running", stage: "Preparing human", progress: 20, lines: [] } });
+    }
+    if (url.pathname === "/api/avara/build" && request.method() === "GET") {
+      pollCount += 1;
+      if (pollCount === 1) {
+        return route.fulfill({ json: { id: activeJob.id, state: "running", stage: "Baking and exporting GLB", progress: 70, lines: [] } });
+      }
+      return route.fulfill({
+        json: {
+          id: activeJob.id,
+          state: "done",
+          stage: "done",
+          progress: 100,
+          lines: [],
+          human: {
+            id: activeJob.id,
+            name: activeJob.name,
+            gender: activeJob.spec.gender,
+            glb: "/fixture.glb",
+            file: "fixture.glb",
+            spec: activeJob.spec,
+          },
+        },
+      });
+    }
+    if (url.pathname === "/fixture.glb") {
+      return route.fulfill({ path: "fixtures/avatars/brunette.glb", contentType: "model/gltf-binary" });
+    }
+    if (url.origin === new URL(baseURL).origin && !url.pathname.startsWith("/api/")) return route.continue();
+    return route.abort();
+  });
+
+  await page.goto("/hg-harness.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#avara-message")).toContainText("vibe");
+
+  // 1. Vibe-only prompt without options: model infers traits directly via vocabularyIds + specPatch.
+  await page.getByLabel("Message AVARA").fill("moody Berlin gallery curator vibe");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator("#avara-message")).toContainText("Freya");
+  await expect(page.locator("#studio-name")).toHaveValue("Freya Lind");
+  await expect(page.locator("#avara-build")).toBeEnabled();
+
+  // 2. Random button rolls a fresh valid human immediately.
+  await page.locator("#avara-random").click();
+  await expect(page.locator("#avara-message")).toContainText("Rolled a random human");
+  await expect(page.locator("#studio-name")).not.toHaveValue("Freya Lind");
+  await expect(page.locator("#avara-build")).toBeEnabled();
+
+  // 3. Batch group of 3 via fluent chat, then build all 3 serially.
+  await page.getByLabel("Message AVARA").fill("make a 90s Tokyo jazz trio");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator("#avara-batch-count")).toHaveValue("3");
+  await expect(page.locator("#avara-batch-roster li")).toHaveCount(3);
+  await expect(page.locator("#avara-build")).toHaveText("Build group (3)");
+
+  await page.locator("#avara-build").click();
+  await expect(page.locator("#avara-message")).toContainText("Finished all 3 humans in the group", { timeout: 25_000 });
+  expect(builtSpecs.map((item) => item.name)).toEqual(["Sora Sato", "Kenji Park", "Mina Vega"]);
+});

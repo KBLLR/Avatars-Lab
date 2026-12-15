@@ -12,6 +12,10 @@ import {
 } from "./gateway-runtime";
 import { buildStartNarration, narrateBuildStage, synthesizeAndPlay } from "./speech";
 import {
+  clampBatchCount, describeHumanBriefly, generateBatchGroup, generateRandomHuman, parseVibeIntent,
+  type BatchMember, type GroupMemberProposal, type SpecTools,
+} from "./random-batch";
+import {
   ENTRIES, STEPS, UNSUPPORTED, SAFE_LIMITS, applyEntry, clampSpec, deepMerge, entryById, matchText, nameFor, newSpec, nextStep,
   optionsFor, summarize, validateSpec, type Gender, type Option, type Spec,
 } from "./spec";
@@ -38,6 +42,10 @@ const modeEl = $<HTMLElement>("avara-mode");
 const summaryEl = $<HTMLElement>("avara-spec-summary");
 const errorsEl = $<HTMLElement>("avara-spec-errors");
 const buildBtn = $<HTMLButtonElement>("avara-build");
+const randomBtn = $<HTMLButtonElement>("avara-random");
+const batchSelect = $<HTMLSelectElement>("avara-batch-count");
+const batchRerollBtn = $<HTMLButtonElement>("avara-batch-reroll");
+const batchRosterEl = $<HTMLOListElement>("avara-batch-roster");
 const saveBtn = $<HTMLButtonElement>("avara-save");
 const cloneBtn = $<HTMLButtonElement>("avara-clone");
 const resetBtn = $<HTMLButtonElement>("avara-reset");
@@ -64,10 +72,18 @@ analyser.fftSize = 1024;
 analyser.connect(audioCtx.destination);
 const level = meter(analyser);
 
+const specTools: SpecTools = {
+  entries: ENTRIES, safeLimits: SAFE_LIMITS, entryById, newSpec, applyEntry, clampSpec, validateSpec, deepMerge,
+};
 let spec: Spec = newSpec();
 const chosen = new Map<string, string>();
 const done = new Set<string>();
 const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+let batchCount = 1;
+let batchMode: "random" | "vibe" = "vibe";
+let batchQueue: BatchMember[] = [];
+let batchSelectedIndex = 0;
+let batchCancelled = false;
 let mode: "gateway" | "guided" = "guided";
 let residentModel: string | undefined;
 let speechReady = false;
@@ -122,6 +138,10 @@ const editor = studio(() => spec, (draft, key) => {
   // never launch a stream of spoken prompts or clear a pending question.
   if (mode === "guided" && previousStep && previousStep === category && key !== "eyes.irisColor") guidedNext();
   if (key !== "name" && (done.has("gender") || mode === "gateway")) ready = true;
+  if (batchCount >= 2 && batchQueue[batchSelectedIndex]) {
+    batchQueue[batchSelectedIndex].spec = spec;
+    batchQueue[batchSelectedIndex].chosen = new Map(chosen);
+  }
   renderSpec();
 }, () => humans.map(human => human.name));
 
@@ -133,9 +153,54 @@ const startMeter = (source: () => number) => {
 };
 const stopMeter = () => { cancelAnimationFrame(metering); orb.setLevel(0); };
 
+function renderBatchRoster() {
+  const isBatch = batchCount >= 2 && batchQueue.length >= 2;
+  batchSelect.value = String(batchCount);
+  batchRerollBtn.hidden = !isBatch;
+  batchRosterEl.hidden = !isBatch;
+  if (!isBatch) {
+    batchRosterEl.replaceChildren();
+    return;
+  }
+  batchRosterEl.replaceChildren(...batchQueue.map((member, index) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "avara-batch-item";
+    button.setAttribute("aria-current", String(index === batchSelectedIndex));
+    button.disabled = building;
+    const s = member.spec as Record<string, any>;
+    const left = document.createElement("span");
+    const strong = document.createElement("strong");
+    strong.textContent = `${index + 1}. ${member.spec.name}`;
+    const meta = document.createElement("small");
+    meta.className = "avara-batch-item__meta";
+    meta.textContent = [
+      member.spec.gender === "female" ? "Woman" : "Man",
+      typeof s.age?.years === "number" ? `${s.age.years} y` : null,
+      typeof s.height?.cm === "number" ? `${s.height.cm} cm` : null,
+    ].filter(Boolean).join(" · ");
+    left.append(strong, meta);
+    const badge = document.createElement("span");
+    badge.className = "avara-batch-item__status";
+    badge.textContent = member.status;
+    button.append(left, badge);
+    button.onclick = () => {
+      if (building) return;
+      batchSelectedIndex = index;
+      spec = member.spec;
+      chosen.clear();
+      for (const [k, v] of member.chosen) chosen.set(k, v);
+      renderSpec(true);
+    };
+    li.append(button);
+    return li;
+  }));
+}
+
 function renderSpec(refresh = false) {
   editor.sync(refresh);
-  for (const element of [form, optionsEl, galleryEl, cloneBtn, resetBtn, discard, $("avara-studio"), $("avara-feature")])
+  for (const element of [form, optionsEl, galleryEl, cloneBtn, resetBtn, discard, randomBtn, batchSelect, batchRerollBtn, $("avara-studio"), $("avara-feature")])
     element.inert = building;
   summaryEl.replaceChildren(...summarize(spec, chosen).flatMap(([key, value]) => {
     const dt = document.createElement("dt"); dt.textContent = key;
@@ -145,15 +210,88 @@ function renderSpec(refresh = false) {
   clampSpec(spec);
   const errors = validateSpec(spec);
   errorsEl.textContent = errors.length ? errors.slice(0, 3).join("; ") : "";
-  const unchanged = builtSignature !== "" && builtSignature === JSON.stringify(spec) && !addLashes.checked;
-  buildBtn.textContent = current ? "Rebuild as new" : "Build human";
-  discard.hidden = !current || !builtSignature || unchanged;
+  const isBatch = batchCount >= 2 && batchQueue.length >= 2;
+  const unchanged = !isBatch && builtSignature !== "" && builtSignature === JSON.stringify(spec) && !addLashes.checked;
+  buildBtn.textContent = isBatch ? `Build group (${batchQueue.length})` : current ? "Rebuild as new" : "Build human";
+  discard.hidden = isBatch || !current || !builtSignature || unchanged;
   if (current) saveBtn.disabled = building || !unchanged || current.source !== "local" ||
     humans.some(item => item.source === "warehouse" && item.id === current!.id);
-  const previewOnly = Boolean(current && !builtSignature);
-  buildBtn.disabled = building || previewOnly || !ready || errors.length > 0 || unchanged;
+  const previewOnly = !isBatch && Boolean(current && !builtSignature);
+  const batchHasQueued = isBatch && batchQueue.some((member) => member.status === "queued" || member.status === "failed");
+  buildBtn.disabled = building || previewOnly || (!isBatch && !ready) || (isBatch && !batchHasQueued) || errors.length > 0 || unchanged;
   buildBtn.title = unchanged ? "Already built. Change something to build again." : "";
-  stageEl.dataset.ready = String(ready);
+  stageEl.dataset.ready = String(ready || batchHasQueued);
+  renderBatchRoster();
+}
+
+function setBatchGroup(options: {
+  count: number;
+  mode: "random" | "vibe";
+  proposals?: readonly GroupMemberProposal[];
+  genderLock?: Gender;
+  announce?: boolean;
+}) {
+  const nextCount = clampBatchCount(options.count);
+  batchCount = nextCount;
+  batchMode = options.mode;
+  batchSelectedIndex = 0;
+  if (nextCount < 2) {
+    batchQueue = [];
+    renderSpec(true);
+    return;
+  }
+  current = null;
+  builtSignature = "";
+  cloneBtn.disabled = true;
+  saveBtn.disabled = true;
+  const hasSeed = chosen.size > 0 || Boolean((spec as Record<string, any>).age?.years) || Boolean((spec as Record<string, any>).clothing);
+  batchQueue = generateBatchGroup(specTools, {
+    count: nextCount,
+    mode: options.mode === "vibe" && (hasSeed || options.proposals?.length) ? "vibe" : "random",
+    baseSpec: hasSeed ? spec : undefined,
+    baseChosen: hasSeed ? chosen : undefined,
+    proposals: options.proposals,
+    genderLock: options.genderLock,
+    existingNames: humans.map((item) => item.name),
+  });
+  spec = batchQueue[0].spec;
+  chosen.clear();
+  for (const [k, v] of batchQueue[0].chosen) chosen.set(k, v);
+  for (const step of STEPS) done.add(step.id);
+  ready = true;
+  renderSpec(true);
+  if (options.announce) {
+    const names = batchQueue.map((member) => member.spec.name).join(", ");
+    say(`Prepared a group of ${batchQueue.length}: ${names}. Click any member on the right to tweak, or build the whole group.`,
+      [{ id: "action:build", label: `Build group (${batchQueue.length})` }, { id: "action:random", label: "Re-roll group" }]);
+  }
+}
+
+function rollRandom(announce = true) {
+  if (building) return;
+  if (batchCount >= 2) {
+    setBatchGroup({ count: batchCount, mode: "random", announce });
+    return;
+  }
+  clearPreview();
+  current = null;
+  builtSignature = "";
+  cloneBtn.disabled = true;
+  saveBtn.disabled = true;
+  stageEl.dataset.view = "orb";
+  avatarHost.hidden = true;
+  const rolled = generateRandomHuman(specTools, { existingNames: humans.map((item) => item.name) });
+  spec = rolled.spec;
+  chosen.clear();
+  for (const [k, v] of rolled.chosen) chosen.set(k, v);
+  for (const step of STEPS) done.add(step.id);
+  ready = true;
+  renderSpec(true);
+  if (announce) {
+    const brief = describeHumanBriefly(spec, chosen, entryById);
+    say(`Rolled a random human: ${brief}. Want to build them or roll another?`,
+      [{ id: "action:build", label: "Build human" }, { id: "action:random", label: "Roll again" }]);
+  }
 }
 
 function say(message: string, options: Option[]) {
@@ -219,29 +357,50 @@ function guidedNext(prefix = "") {
 
 function systemPrompt(): string {
   const ids = new Map<string, string[]>();
-  for (const entry of ENTRIES) if (entry.genders.includes(spec.gender)) ids.set(entry.category, [...(ids.get(entry.category) ?? []), entry.id]);
+  for (const entry of ENTRIES) {
+    ids.set(entry.category, [...(ids.get(entry.category) ?? []), entry.id]);
+  }
   return [
-    "You are AVARA, the Avatar Labs orchestrator, running the humans-on-demand skill: turn a short dialogue into a human-spec for Human Generator 4.0.38.",
-    "For brows use hair.eyebrows or the eyebrow vocabulary, preserving the preset unless asked. A numbered set is not a guaranteed shape. For project logos or custom fabric, direct the user to hover clothing in the built preview and use Print studio. Prints are browser-local, never part of specPatch or the GLB.",
-    "Use sensible defaults. Ask only one question when an important preference is ambiguous. For a refinement change only the requested attributes and preserve the rest of the current spec. Never ask for key names. Confirm in plain words before building.",
-    "Bodies and faces are clamped to calibrated safe ranges so every human stays a plausible realistic adult: vocabulary entries already sit inside them and 'very'/'extremely' only push to the safe edge, never past it. Do not promise caricature (bodybuilder, obese, alien-thin, giant eyes); offer the strongest realistic version instead. If no outfit is chosen, a casual outfit and sneakers are used.",
-    "Supported: realistic adults aged " + SAFE_LIMITS.age.safeMin + "-" + SAFE_LIMITS.age.safeMax + ", height " + SAFE_LIMITS.heightCm.safeMin + "-" + SAFE_LIMITS.heightCm.safeMax + " cm. Unsupported (say so and offer the closest option): " + UNSUPPORTED.join("; ") + ".",
-    "Reply with ONE JSON object and nothing else: {\"message\": string, \"options\": [{\"label\": string, \"vocabularyId\"?: string}], \"specPatch\": object, \"ready\": boolean}.",
-    "Prefer options that carry a vocabularyId from this list (the client applies them). specPatch uses only schema fields: age.years, height.cm, name, gender.",
-    "Set ready=true only when the user has confirmed the summary.",
-    "Vocabulary ids by category: " + [...ids].map(([category, list]) => category + ": " + list.slice(0, 24).join(", ")).join(" | "),
-    "Current spec: " + JSON.stringify(spec),
+    "You are AVARA, the Avatar Labs orchestrator, running the humans-on-demand skill: have a fluent, natural creative conversation that turns vibes, moods, archetypes, stories, or specific details into realistic Human Generator 4.0.38 humans.",
+    "Be fluent and creative: do NOT quiz the user step by step or force them through option lists. When the user gives even a loose vibe (like 'moody Berlin DJ', 'warm Italian grandmother', 'minimalist architect', '90s jazz trio'), immediately interpret what they mean, fill in a complete coherent character (or group of 2-10 if asked), describe who you pictured in 1-2 natural sentences, and set ready=true so they can build right away or riff further.",
+    "Leave \"options\": [] by default! Only include 1-3 short optional ideas if the user asks for suggestions or seems undecided. For the opening greeting, invite a vibe, a random roll, or a group of 2-10 in one warm sentence.",
+    "You can apply traits directly with \"vocabularyIds\" (real IDs from the list below) plus \"specPatch\" (gender, name, age.years, height.cm, eyes.irisColor). If the user asks for a random human or surprise, set \"randomize\": true. If the user asks for a group/batch/cast/team of 2 to 10 humans, set \"batchCount\" (2-10) and optionally include \"group\": [{\"name\", \"gender\", \"age\", \"height\", \"vocabularyIds\"}] so every member is distinct yet fits the vibe.",
+    "For brows use hair.eyebrows or eyebrow vocabulary, preserving the preset unless asked. For logos or custom fabric prints, direct the user to hover clothing in the built preview and use Print studio (browser-local, never part of specPatch).",
+    "For refinements, change only the requested attributes and preserve the rest of the current spec. Bodies and faces are clamped to realistic adult ranges: aged " + SAFE_LIMITS.age.safeMin + "-" + SAFE_LIMITS.age.safeMax + ", height " + SAFE_LIMITS.heightCm.safeMin + "-" + SAFE_LIMITS.heightCm.safeMax + " cm. Unsupported (note kindly and offer the closest realistic version): " + UNSUPPORTED.join("; ") + ".",
+    "Reply with ONE JSON object and nothing else: {\"message\": string, \"vocabularyIds\"?: string[], \"specPatch\"?: object, \"ready\"?: boolean, \"randomize\"?: boolean, \"batchCount\"?: number, \"group\"?: [{\"name\"?: string, \"gender\"?: \"female\"|\"male\", \"age\"?: number, \"height\"?: number, \"vocabularyIds\"?: string[]}], \"options\"?: [{\"label\": string, \"vocabularyId\"?: string}]}.",
+    "Vocabulary ids by category: " + [...ids].map(([category, list]) => category + ": " + [...new Set(list)].slice(0, 28).join(", ")).join(" | "),
+    "Current spec (batchCount=" + batchCount + "): " + JSON.stringify(spec),
   ].join("\n");
 }
 
-function parseTurn(text: string) {
+interface AvaraTurn {
+  message: string;
+  options: Array<{ label: string; vocabularyId?: string }>;
+  vocabularyIds?: string[];
+  specPatch?: Record<string, unknown>;
+  ready?: boolean;
+  randomize?: boolean;
+  batchCount?: number;
+  group?: GroupMemberProposal[];
+}
+
+function parseTurn(text: string): AvaraTurn {
   const clean = text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
   const turn = JSON.parse(clean);
-  if (!turn || typeof turn.message !== "string" || !turn.message.trim() || turn.message.length > 1500 ||
-      !Array.isArray(turn.options) || turn.options.length > 12 ||
-      !turn.options.every((option: any) => option && typeof option.label === "string" && option.label.length <= 100 &&
+  if (!turn || typeof turn.message !== "string" || !turn.message.trim() || turn.message.length > 1500) {
+    throw new Error("AVARA reply does not match the turn contract.");
+  }
+  const options = turn.options === undefined ? [] : turn.options;
+  if (!Array.isArray(options) || options.length > 12 ||
+      !options.every((option: any) => option && typeof option.label === "string" && option.label.length <= 100 &&
         (option.vocabularyId === undefined || typeof option.vocabularyId === "string")) ||
       (turn.ready !== undefined && typeof turn.ready !== "boolean") ||
+      (turn.randomize !== undefined && typeof turn.randomize !== "boolean") ||
+      (turn.batchCount !== undefined && (typeof turn.batchCount !== "number" || !Number.isFinite(turn.batchCount))) ||
+      (turn.vocabularyIds !== undefined && (!Array.isArray(turn.vocabularyIds) || turn.vocabularyIds.length > 24 ||
+        !turn.vocabularyIds.every((id: unknown) => typeof id === "string"))) ||
+      (turn.group !== undefined && (!Array.isArray(turn.group) || turn.group.length > 10 ||
+        !turn.group.every((member: any) => member && typeof member === "object" && !Array.isArray(member)))) ||
       (turn.specPatch !== undefined && (!turn.specPatch || typeof turn.specPatch !== "object" || Array.isArray(turn.specPatch)))) {
     throw new Error("AVARA reply does not match the turn contract.");
   }
@@ -250,18 +409,19 @@ function parseTurn(text: string) {
     clampSpec(trial);
     if (validateSpec(trial).length) throw new Error("AVARA proposed an invalid change.");
   }
-  return turn as { message: string; options: Array<{ label: string; vocabularyId?: string }>; specPatch?: Record<string, unknown>; ready?: boolean };
+  return { ...turn, options } as AvaraTurn;
 }
 
 async function gatewayTurn(userText: string) {
   const session = conversation;
+  const intent = parseVibeIntent(userText);
   setMode("thinking");
   history.push({ role: "user", content: userText });
   try {
     const request = (repair: boolean) => requestResidentReply({
       baseUrl: RESIDENT_PROXY, expectedModel: residentModel, input: history.slice(-16),
       instructions: systemPrompt() + (repair ? "\nYour previous answer was invalid. Return the required JSON object with valid fields only." : ""),
-      maxOutputTokens: 700, signal: AbortSignal.timeout(30_000),
+      maxOutputTokens: 900, signal: AbortSignal.timeout(30_000),
     });
     const sendWithWallSync = async (repair: boolean) => {
       try {
@@ -279,7 +439,7 @@ async function gatewayTurn(userText: string) {
         return await request(repair);
       }
     };
-    let turn;
+    let turn: AvaraTurn;
     try { turn = parseTurn(await sendWithWallSync(false)); }
     catch (firstError) {
       if (session !== conversation) return;
@@ -289,23 +449,79 @@ async function gatewayTurn(userText: string) {
     }
     if (session !== conversation) return;
     history.pop(); // say() records the assistant message
+
+    const requestedBatch = turn.group && turn.group.length >= 2
+      ? clampBatchCount(turn.group.length)
+      : turn.batchCount && turn.batchCount >= 2
+        ? clampBatchCount(turn.batchCount)
+        : intent.batchCount;
+
+    if (turn.randomize && !requestedBatch) {
+      const rolled = generateRandomHuman(specTools, {
+        gender: (turn.specPatch?.gender === "female" || turn.specPatch?.gender === "male") ? turn.specPatch.gender : intent.genderLock,
+        existingNames: humans.map((item) => item.name),
+      });
+      spec = rolled.spec;
+      chosen.clear();
+      for (const [k, v] of rolled.chosen) chosen.set(k, v);
+      for (const step of STEPS) done.add(step.id);
+    }
+
+    let appliedSpecChange = Boolean(turn.randomize);
     if (turn.specPatch && typeof turn.specPatch === "object") {
+      const prevGender = spec.gender;
       const trial = deepMerge(structuredClone(spec), turn.specPatch);
       clampSpec(trial);
       const errors = validateSpec(trial);
       if (errors.length) errorsEl.textContent = "Ignored an invalid change from AVARA: " + errors[0];
-      else spec = trial as Spec;
+      else {
+        if (trial.gender !== prevGender) { chosen.clear(); }
+        spec = trial as Spec;
+        appliedSpecChange = true;
+      }
     }
+
+    if (turn.vocabularyIds?.length) {
+      for (const id of turn.vocabularyIds) {
+        const entry = entryById(id);
+        if (!entry || !entry.genders.includes(spec.gender)) continue;
+        const trial = structuredClone(spec);
+        applyEntry(trial, entry);
+        clampSpec(trial);
+        if (!validateSpec(trial).length) {
+          spec = trial;
+          chosen.set(entry.category, entry.id);
+          const step = stepFor(entry.category);
+          if (step) done.add(step.id);
+          appliedSpecChange = true;
+        }
+      }
+    }
+
     const options: Option[] = (turn.options ?? []).slice(0, 12).flatMap((option) => {
       const entry = option.vocabularyId ? entryById(option.vocabularyId) : undefined;
       if (entry) return [{ id: entry.id, label: option.label || entry.phrases[0] }];
       return option.label ? [{ id: "say:" + option.label, label: option.label }] : [];
     });
-    ready = (Boolean(current) || Boolean(turn.ready)) && !validateSpec(spec).length;
-    if (ready) {
-      if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
-      options.unshift({ id: "action:build", label: "Build human" });
+
+    if (requestedBatch && requestedBatch >= 2) {
+      setBatchGroup({
+        count: requestedBatch,
+        mode: turn.randomize || intent.random ? "random" : "vibe",
+        proposals: turn.group,
+        genderLock: intent.genderLock,
+        announce: false,
+      });
+      options.unshift({ id: "action:build", label: `Build group (${batchQueue.length})` });
+    } else {
+      const isInitialGreeting = history.length === 0 && /^Hi AVARA/i.test(userText);
+      ready = (Boolean(current) || Boolean(turn.ready) || (!isInitialGreeting && appliedSpecChange)) && !validateSpec(spec).length;
+      if (ready) {
+        if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
+        options.unshift({ id: "action:build", label: "Build human" });
+      }
     }
+
     setMode("idle");
     say(turn.message, options);
   } catch (error) {
@@ -321,6 +537,7 @@ async function choose(option: Option) {
   if (option.id === "action:build") return build();
   if (option.id === "action:restart") return reset();
   if (option.id === "action:save") return save();
+  if (option.id === "action:random") { rollRandom(true); return; }
   youEl.textContent = "You: " + option.label;
   if (option.id.startsWith("say:")) return handleText(option.label);
   const applied = applyOption(option);
@@ -333,6 +550,7 @@ async function handleText(text: string) {
   const value = text.trim();
   if (!value) return;
   youEl.textContent = "You: " + value;
+  const intent = parseVibeIntent(value);
   if (mode === "gateway") {
     // Resolve supported appearance terms locally so a conversational summary
     // cannot claim a hairstyle without also updating the build spec.
@@ -350,6 +568,20 @@ async function handleText(text: string) {
       }
     }
     return gatewayTurn(value);
+  }
+  if (intent.batchCount && intent.batchCount >= 2) {
+    matchText(value, spec);
+    setBatchGroup({
+      count: intent.batchCount,
+      mode: intent.random ? "random" : "vibe",
+      genderLock: intent.genderLock,
+      announce: true,
+    });
+    return;
+  }
+  if (intent.random) {
+    rollRandom(true);
+    return;
   }
   if (current && /\b(older|younger)\b/i.test(value)) {
     const age = Number((spec.age as { years?: number } | undefined)?.years ?? 35);
@@ -559,6 +791,7 @@ let activeBuildId: string | undefined;
 const cancelBuild = $<HTMLButtonElement>("avara-cancel-build");
 const buildStage = $<HTMLOutputElement>("avara-build-stage");
 cancelBuild.onclick = async () => {
+  batchCancelled = true;
   if (!activeBuildId) return;
   cancelBuild.disabled = true;
   try {
@@ -571,51 +804,155 @@ cancelBuild.onclick = async () => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function runBlenderBuild(
+  targetSpec: Spec,
+  options: { parentId?: string; isRebuild?: boolean; batchIndex?: number; batchTotal?: number },
+): Promise<{ state: "done"; human: Human } | { state: "cancelled" } | { state: "failed"; error: string }> {
+  const response = await fetch("/api/avara/build", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spec: targetSpec, parentId: options.parentId }),
+  });
+  const started = await response.json();
+  if (!response.ok) {
+    return { state: "failed", error: [started.error, ...(started.errors ?? [])].filter(Boolean).join(" ") || `HTTP ${response.status}` };
+  }
+  const prefix = options.batchTotal ? `[${options.batchIndex! + 1}/${options.batchTotal}] ${targetSpec.name} · ` : "";
+  if (options.batchTotal) {
+    const startLine = `Building ${options.batchIndex! + 1} of ${options.batchTotal}: ${targetSpec.name}.`;
+    messageEl.textContent = startLine;
+    void speak(startLine);
+  } else {
+    say(buildStartNarration(targetSpec.name, Boolean(options.isRebuild)), []);
+  }
+  let job = started;
+  let lastNarratedStage = "";
+  activeBuildId = started.id;
+  cancelBuild.hidden = false;
+  cancelBuild.disabled = false;
+  while (["running", "validating", "cancelling"].includes(job.state)) {
+    buildStage.textContent = prefix + (job.stage || job.state) + (job.etaSeconds == null ? "" : ` · about ${job.etaSeconds}s remaining`);
+    if (Number.isFinite(job.progress)) {
+      progressBar.value = options.batchTotal
+        ? ((options.batchIndex! + job.progress / 100) / options.batchTotal) * 100
+        : job.progress;
+    }
+    if (job.stage && job.stage !== lastNarratedStage) {
+      const update = narrateBuildStage(job.stage);
+      if (update) {
+        lastNarratedStage = job.stage;
+        messageEl.textContent = options.batchTotal ? `${targetSpec.name}: ${update}` : update;
+        void speak(options.batchTotal ? `${targetSpec.name}: ${update}` : update);
+      }
+    }
+    await sleep(1500);
+    job = await (await fetch("/api/avara/build", { cache: "no-store" })).json();
+    const lines: string[] = job.lines ?? [];
+    logEl.textContent = lines.slice(-8).join("\n");
+    if (job.id !== activeBuildId) return { state: "failed", error: "The active build changed." };
+  }
+  buildStage.textContent = prefix + (job.stage || job.state);
+  if (job.state === "cancelled") return { state: "cancelled" };
+  if (job.state !== "done" || !job.human) {
+    return { state: "failed", error: "The build failed: " + ((job.errors ?? []).join(" ") || (job.lines ?? []).slice(-3).join(" ")) };
+  }
+  return { state: "done", human: { ...job.human, source: "local" } };
+}
+
+async function buildBatch() {
+  if (building || batchQueue.length < 2) return;
+  conversation++;
+  building = true;
+  batchCancelled = false;
+  renderSpec();
+  setMode("building");
+  progressEl.hidden = false;
+  progressBar.value = 1;
+  logEl.textContent = "";
+  const total = batchQueue.length;
+  let completed = 0;
+  let lastBuilt: Human | null = null;
+  try {
+    for (let index = 0; index < total; index += 1) {
+      const member = batchQueue[index];
+      if (member.status === "done") { completed += 1; continue; }
+      if (batchCancelled) {
+        member.status = "cancelled";
+        renderBatchRoster();
+        continue;
+      }
+      batchSelectedIndex = index;
+      spec = member.spec;
+      chosen.clear();
+      for (const [k, v] of member.chosen) chosen.set(k, v);
+      member.status = "building";
+      renderSpec(true);
+
+      const outcome = await runBlenderBuild(member.spec, { batchIndex: index, batchTotal: total });
+      if (outcome.state === "done") {
+        member.status = "done";
+        member.builtId = outcome.human.id;
+        completed += 1;
+        lastBuilt = outcome.human;
+        progressBar.value = (completed / total) * 100;
+        await refreshGallery();
+        renderBatchRoster();
+      } else if (outcome.state === "cancelled") {
+        member.status = "cancelled";
+        batchCancelled = true;
+        renderBatchRoster();
+      } else {
+        member.status = "failed";
+        member.error = outcome.error;
+        renderBatchRoster();
+        messageEl.textContent = `${member.spec.name} failed: ${outcome.error}`;
+      }
+    }
+    if (lastBuilt) {
+      current = lastBuilt;
+      builtSignature = JSON.stringify(lastBuilt.spec ?? spec);
+      await showHuman(lastBuilt, { announce: false });
+    }
+    if (batchCancelled) {
+      say(`Batch cancelled after ${completed} of ${total} humans. Completed builds are in the gallery.`,
+        [{ id: "action:random", label: "New random group" }, { id: "action:restart", label: "Start over" }]);
+    } else if (completed === total) {
+      progressBar.value = 100;
+      say(`Finished all ${total} humans in the group. Open any of them in the gallery to inspect or save to Warehouse.`,
+        [{ id: "action:random", label: "Roll another group" }, { id: "action:restart", label: "Start over" }]);
+    } else {
+      say(`Finished ${completed} of ${total} humans in the group. Check the queue for details or retry failed builds.`,
+        [{ id: "action:build", label: "Retry remaining" }, { id: "action:restart", label: "Start over" }]);
+    }
+  } finally {
+    activeBuildId = undefined;
+    cancelBuild.hidden = true;
+    building = false;
+    if (stageEl.dataset.view !== "avatar") setMode("idle");
+    renderSpec();
+  }
+}
+
 async function build() {
+  if (batchCount >= 2 && batchQueue.length >= 2) return buildBatch();
   const errors = validateSpec(spec);
   if (building || (current && !builtSignature) || !ready || (!addLashes.checked && JSON.stringify(spec) === builtSignature) || errors.length) { errorsEl.textContent = errors.join("; "); return; }
   if (!spec.name || spec.name === "AVARA human") spec.name = nameFor(spec, chosen);
   const sourceId = current?.metadata?.id ?? current?.id;
   const parentId = typeof sourceId === "string" && /^avara-\d{8}-\d{6}$/.test(sourceId) ? sourceId : undefined;
   conversation++;
-  building = true; renderSpec(); setMode("building");
+  building = true; batchCancelled = false; renderSpec(); setMode("building");
   progressEl.hidden = false; progressBar.value = 2; logEl.textContent = "";
   try {
-    const response = await fetch("/api/avara/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec, parentId }) });
-    const started = await response.json();
-    if (!response.ok) throw new Error([started.error, ...(started.errors ?? [])].filter(Boolean).join(" "));
-    say(buildStartNarration(spec.name, Boolean(current)), []);
-    let job = started;
-    let lastNarratedStage = "";
-    activeBuildId = started.id;
-    cancelBuild.hidden = false;
-    cancelBuild.disabled = false;
-    while (["running", "validating", "cancelling"].includes(job.state)) {
-      buildStage.textContent = (job.stage || job.state) + (job.etaSeconds == null ? "" : ` · about ${job.etaSeconds}s remaining`);
-      if (Number.isFinite(job.progress)) progressBar.value = job.progress;
-      if (job.stage && job.stage !== lastNarratedStage) {
-        const update = narrateBuildStage(job.stage);
-        if (update) {
-          lastNarratedStage = job.stage;
-          messageEl.textContent = update;
-          void speak(update);
-        }
-      }
-      await sleep(1500);
-      job = await (await fetch("/api/avara/build", { cache: "no-store" })).json();
-      const lines: string[] = job.lines ?? [];
-      logEl.textContent = lines.slice(-8).join("\n");
-      if (job.id !== activeBuildId) throw new Error("The active build changed.");
-    }
-    buildStage.textContent = job.stage || job.state;
-    if (job.state === "cancelled") {
+    const outcome = await runBlenderBuild(spec, { parentId, isRebuild: Boolean(current) });
+    if (outcome.state === "cancelled") {
       say("Build cancelled. You can revise the spec or rebuild.", []);
       return;
     }
-    if (job.state !== "done" || !job.human) throw new Error("The build failed: " + ((job.errors ?? []).join(" ") || (job.lines ?? []).slice(-3).join(" ")));
+    if (outcome.state === "failed") throw new Error(outcome.error);
     progressBar.value = 100;
     builtSignature = JSON.stringify(spec);
-    current = { ...job.human, source: "local" };
+    current = outcome.human;
     await refreshGallery();
     await showHuman(current!, { announce: false });
     say(`Here's ${current!.name}. Want to keep them in the Warehouse so the whole lab can use them?`,
@@ -797,7 +1134,12 @@ async function refreshGallery() {
     badge.className = "lab-badge avara-card__badge";
     badge.textContent = human.source === "warehouse" ? "Saved" : "Local";
     card.append(thumb, text, badge);
-    card.addEventListener("click", () => void showHuman(human));
+    card.addEventListener("click", () => {
+      batchCount = 1;
+      batchQueue = [];
+      batchSelectedIndex = 0;
+      void showHuman(human);
+    });
     if (human.source !== "local") return card;
     const row = document.createElement("div");
     row.className = "avara-local-row";
@@ -818,6 +1160,9 @@ function reset() {
   clearPreview();
   builtSignature = "";
   current = null;
+  batchCount = 1;
+  batchQueue = [];
+  batchSelectedIndex = 0;
   cloneBtn.disabled = true;
   spec = newSpec(); chosen.clear(); done.clear(); ready = false; history.length = 0;
   youEl.textContent = ""; errorsEl.textContent = ""; progressEl.hidden = true;
@@ -936,6 +1281,16 @@ $<HTMLButtonElement>("avara-cancel-talk").onclick = () => {
   if (recorder?.state === "recording") recorder.stop();
 };
 buildBtn.addEventListener("click", () => void build());
+randomBtn.addEventListener("click", () => rollRandom(true));
+batchSelect.addEventListener("change", () => {
+  if (building) return;
+  const next = clampBatchCount(Number(batchSelect.value));
+  setBatchGroup({ count: next, mode: batchMode, announce: next >= 2 });
+});
+batchRerollBtn.addEventListener("click", () => {
+  if (building || batchCount < 2) return;
+  setBatchGroup({ count: batchCount, mode: "random", announce: true });
+});
 saveBtn.addEventListener("click", () => void save());
 resetBtn.addEventListener("click", reset);
 discard.onclick = () => { if (!building && current) void showHuman(current); };
