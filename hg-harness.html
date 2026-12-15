@@ -107,7 +107,7 @@
         </div>
         <form id="avara-input" class="avara-input">
           <label for="avara-text" class="avara-sr">Message AVARA</label>
-          <input id="avara-text" type="text" autocomplete="off" placeholder="Describe the person, or pick an option" />
+          <input id="avara-text" type="text" autocomplete="off" placeholder="Describe a vibe, ask for a random human, or a group of 2–10" />
           <button id="avara-send" type="submit">Send</button>
           <button id="avara-cancel-talk" type="button" hidden>Cancel recording</button>
           <button id="avara-talk" type="button" aria-pressed="false">Talk</button>
@@ -142,6 +142,26 @@
           </div>
           <details class="studio-summary"><summary>Recipe details</summary><dl id="avara-spec-summary"></dl></details>
           <p id="avara-spec-errors" class="avara-errors"></p>
+          <div class="avara-batch-bar">
+            <button id="avara-random" type="button" title="Generate a fresh random human (or random group)">Random</button>
+            <label class="avara-batch-select">
+              <span>Batch</span>
+              <select id="avara-batch-count" aria-label="Batch group size">
+                <option value="1" selected>Single (1)</option>
+                <option value="2">Group of 2</option>
+                <option value="3">Group of 3</option>
+                <option value="4">Group of 4</option>
+                <option value="5">Group of 5</option>
+                <option value="6">Group of 6</option>
+                <option value="7">Group of 7</option>
+                <option value="8">Group of 8</option>
+                <option value="9">Group of 9</option>
+                <option value="10">Group of 10</option>
+              </select>
+            </label>
+            <button id="avara-batch-reroll" type="button" hidden>Re-roll group</button>
+          </div>
+          <ol id="avara-batch-roster" class="avara-batch-roster" aria-label="Batch group queue" hidden></ol>
           <div class="avara-actions">
             <button id="avara-build" type="button" disabled>Build human</button>
             <button id="avara-save" type="button" disabled>Save to Warehouse</button>

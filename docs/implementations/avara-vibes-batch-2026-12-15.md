@@ -1,0 +1,6 @@
+# AVARA fluent vibe chat, Random & Batch groups (2–10) · 2026-12-15
+
+1. Add `src/avara/random-batch.ts` with schema-safe random human generation (`generateRandomHuman`), 2–10 group generation (`generateBatchGroup` supporting random, vibe-seeded, and LLM-proposed member casts), batch clamping (`2..10`), and natural-language vibe/batch intent parsing (`parseVibeIntent`).
+2. Upgrade AVARA's Gateway system prompt and turn parser (`src/avara/app.ts`) so the model interprets open-ended vibes directly via `vocabularyIds`, `specPatch`, `randomize`, `batchCount`, and `group` with `options` optional (empty by default), enabling one-turn fluent creation without rigid option quizzes.
+3. Add **Random**, **Batch (`1` / `2–10`)**, **Re-roll group**, and an interactive **Group queue** roster to `hg-harness.html` and `src/styles/avara.css`, wired to a strictly serial Blender batch runner (`buildBatch`) with aggregate progress, live gallery refresh per completed member, sphere narration, and clean cancellation.
+4. Cover random generation, 2–10 batch bounds, natural-language intent parsing, vibe-only Gateway replies, and serial 3-human batch building in Node (`packages/tests/avara-vibes-batch.test.mjs`) and Playwright (`packages/tests/playwright/avara-chat.spec.mjs`).
